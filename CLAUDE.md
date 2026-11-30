@@ -169,6 +169,13 @@ Contract: `docs/time-logging-docs.md`; module `timelog/`, table `time_entry` (V2
 - **Every time-entry write path** (including future Jira worklog imports) must take the project row lock before the transaction-scoped PostgreSQL advisory lock `pg_advisory_xact_lock(hashtextextended(cast(? as text), 0))`, with key `sprintory:time:<workspaceId>:<userId>`. For inserts/updates, validate the 1440-minute daily cap under that lock across all projects in the workspace, excluding the edited entry; deletes take the same lock and only reduce usage. Use READ COMMITTED so the sum sees preceding committed writes after waiting. Do not bypass this with raw SQL imports. Entries on soft-deleted tasks still consume capacity; soft-deleted entries do not.
 - Keep lifecycle and permission checks around the project lock; read lifecycle from the database after locking rather than using a cached entity. Read endpoints use a consistent repeatable-read snapshot. Notes are plain text and never copied into public task history.
 
+## Time reporting (R19, PMP-50)
+
+Contract: `docs/time-reporting-docs.md`; `TimeReportService` authorizes the read and resolves the effective user before calling `TimeReportRepository`. `TIME_VIEW_ALL` is granted only to Project Manager, Product Owner and Scrum Master; workspace admin status alone never grants report access. Preserve the original PMP-49 personal-list array (`mine=true`, omitted scope, or `scope=mine`). Explicit `scope=all` returns the paginated task/subtask report.
+
+- The SQL repository uses one project-bound predicate for the page and every aggregate, excluding deleted entries and tasks. Use repeatable read for a consistent authorization, page and totals snapshot. Do not calculate totals from the visible page or fetch entries from another project. The V24 partial project/date index supports range reads.
+- Sprint and milestone filters follow the task's current parent association for subtasks; they are not historical worklog snapshots. Former members remain visible by author ID and current user name; deleted accounts have a safe fallback. Reports are read-only and must not bypass the time-entry write rules above. Reuse these filtered reads for PMP-55 rather than introducing a second source of truth.
+
 ## Sprints (R14, R15: PMP-119, PMP-40, PMP-41)
 
 **`docs/sprints-docs.md` is the sprints contract** (planning, close preview, close, cancel, carry-over, capacity, Scrum board fields, errors). Change the code and that file in the same PR. Tables are in `V15__sprint_planning.sql` and `V16__sprint_close_cancel.sql`; both are merged or about to be, so a schema change is a new version.

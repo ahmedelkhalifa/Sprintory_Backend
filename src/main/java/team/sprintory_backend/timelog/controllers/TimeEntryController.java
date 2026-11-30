@@ -10,6 +10,12 @@ import team.sprintory_backend.timelog.dto.TimeEntryRequest;
 import team.sprintory_backend.timelog.dto.TimeEntryResponse;
 import team.sprintory_backend.timelog.dto.TimeSummaryResponse;
 import team.sprintory_backend.timelog.services.TimeEntryService;
+import team.sprintory_backend.timelog.dto.TimeReportFilter;
+import team.sprintory_backend.timelog.dto.TimeReportResponse;
+import team.sprintory_backend.exceptionHandler.BadRequestException;
+import team.sprintory_backend.timelog.services.TimeReportService;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -17,6 +23,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TimeEntryController {
     private final TimeEntryService time;
+    private final TimeReportService reports;
 
     @PostMapping("/tasks/{taskId}/time-entries")
     public ResponseEntity<TimeEntryResponse> create(@AuthenticationPrincipal AppUserDetails principal,
@@ -36,10 +43,30 @@ public class TimeEntryController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/tasks/{taskId}/time-entries")
+    @GetMapping(value = "/tasks/{taskId}/time-entries", params = "scope!=all")
     public List<TimeEntryResponse> mine(@AuthenticationPrincipal AppUserDetails principal,
-            @PathVariable Long taskId, @RequestParam(defaultValue = "true") boolean mine) {
+            @PathVariable Long taskId, @RequestParam(defaultValue = "true") boolean mine,
+            @RequestParam(defaultValue = "mine") String scope) {
+        if (!"mine".equals(scope)) throw new BadRequestException("Scope must be mine or all.");
         return time.mine(principal.getUser(), taskId, mine);
+    }
+
+    @GetMapping(value = "/tasks/{taskId}/time-entries", params = "scope=all")
+    public TimeReportResponse all(@AuthenticationPrincipal AppUserDetails principal, @PathVariable Long taskId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return reports.allForTask(principal.getUser(), taskId, page, size);
+    }
+
+    @GetMapping("/projects/{projectId}/time-entries")
+    public TimeReportResponse project(@AuthenticationPrincipal AppUserDetails principal, @PathVariable Long projectId,
+            @RequestParam(required = false) Long userId, @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) Long sprintId, @RequestParam(required = false) Long milestoneId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return reports.forProject(principal.getUser(), projectId,
+                new TimeReportFilter(userId, taskId, sprintId, milestoneId, q, from, to, page, size));
     }
 
     @GetMapping("/tasks/{taskId}/time-summary")

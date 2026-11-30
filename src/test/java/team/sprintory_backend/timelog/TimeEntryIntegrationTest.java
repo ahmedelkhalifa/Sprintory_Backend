@@ -298,6 +298,148 @@ class TimeEntryIntegrationTest extends AbstractIntegrationTest {
         assertEquals(45, time.create(dev, task.id(), request(45)).minutes());
     }
 
+    @Test void reportTaskScopeAuthorizationAndLegacyMine() {
+        var parent = create("Report parent");
+        var child = subtasks.create(pm, projectId, parent.id(), new CreateSubtaskRequest("Report child", null, null, null));
+        time.create(dev, parent.id(), new TimeEntryRequest(date(), 90, "private dev note"));
+        time.create(pm, child.id(), request(30));
+        String path = "/api/v1/tasks/" + parent.id() + "/time-entries";
+        var report = http(pm, HttpMethod.GET, path + "?scope=all&size=1", null);
+        assertEquals(200, report.status());
+        assertEquals(120, report.body().get("totalMinutes").asLong());
+        assertEquals(time.summary(pm, parent.id()).totalMinutes(), report.body().get("totalMinutes").asLong());
+        assertEquals(2, report.body().get("entries").get("totalElements").asLong());
+        assertEquals(1, report.body().get("entries").get("content").size());
+        assertEquals(child.id().longValue(), report.body().get("entries").get("content").get(0).get("taskId").asLong());
+        assertEquals(2, report.body().get("byUser").size());
+        assertEquals(2, report.body().get("byTask").size());
+        assertEquals(403, http(dev, HttpMethod.GET, path + "?scope=all", null).status());
+        assertEquals(403, http(viewer, HttpMethod.GET, path + "?scope=all", null).status());
+        assertEquals(404, http(admin, HttpMethod.GET, path + "?scope=all", null).status());
+        assertEquals(404, http(outsider, HttpMethod.GET, path + "?scope=all", null).status());
+        assertEquals(1, http(dev, HttpMethod.GET, path + "?mine=true", null).body().size());
+        assertEquals(1, http(dev, HttpMethod.GET, path + "?scope=mine", null).body().size());
+        assertEquals(0, http(viewer, HttpMethod.GET, path, null).body().size());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?mine=false", null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?scope=invalid", null).status());
+        for (ProjectRole role : List.of(ProjectRole.PRODUCT_OWNER, ProjectRole.SCRUM_MASTER)) {
+            tx.executeWithoutResult(status -> {
+                var member = projectMembers.findWithRolesByProjectIdAndUserId(projectId, dev.getId()).orElseThrow();
+                member.getRoles().clear();
+                member.getRoles().add(role);
+            });
+            assertEquals(120, http(dev, HttpMethod.GET, path + "?scope=all", null).body().get("totalMinutes").asLong());
+        }
+        tasks.delete(pm, projectId, child.id());
+        assertEquals(90, http(pm, HttpMethod.GET, path + "?scope=all", null).body().get("totalMinutes").asLong());
+        assertEquals(404, http(pm, HttpMethod.GET, "/api/v1/tasks/" + child.id() + "/time-entries?scope=all", null).status());
+        tasks.restore(pm, projectId, child.id());
+        assertEquals(120, http(pm, HttpMethod.GET, path + "?scope=all", null).body().get("totalMinutes").asLong());
+    }
+
+    @Test void reportProjectVisibilityAndDepartedAuthors() {
+        var a = create("Visible"); var b = create(pm, foreignProjectId, "Other", null);
+        var own = time.create(dev, a.id(), request(70));
+        time.create(pm, a.id(), request(50));
+        time.create(dev, b.id(), request(100));
+        String path = "/api/v1/projects/" + projectId + "/time-entries";
+        var manager = http(pm, HttpMethod.GET, path, null);
+        assertEquals(200, manager.status());
+        assertEquals(120, manager.body().get("totalMinutes").asLong());
+        assertEquals(LocalDate.now().minusDays(13).toString(), manager.body().get("from").asText());
+        assertEquals(LocalDate.now().toString(), manager.body().get("to").asText());
+        assertEquals(2, manager.body().get("byUser").size());
+        assertEquals(0, http(pm, HttpMethod.GET, path + "?taskId=" + b.id(), null).body().get("totalMinutes").asLong());
+        assertTrue(manager.body().get("canViewAll").asBoolean());
+        var personal = http(dev, HttpMethod.GET, path, null);
+        assertEquals(70, personal.body().get("totalMinutes").asLong());
+        assertFalse(personal.body().get("canViewAll").asBoolean());
+        assertEquals(1, personal.body().get("byUser").size());
+        assertEquals(403, http(dev, HttpMethod.GET, path + "?userId=" + pm.getId(), null).status());
+        assertEquals(0, http(viewer, HttpMethod.GET, path, null).body().get("totalMinutes").asLong());
+        assertEquals(404, http(outsider, HttpMethod.GET, path, null).status());
+        assertEquals(404, http(admin, HttpMethod.GET, path, null).status());
+        assertEquals(70, http(pm, HttpMethod.GET, path + "?userId=" + dev.getId(), null).body().get("totalMinutes").asLong());
+        time.update(dev, own.id(), request(80));
+        assertEquals(80, http(dev, HttpMethod.GET, path, null).body().get("totalMinutes").asLong());
+        tx.executeWithoutResult(status -> projectMembers.deleteByProjectIdAndUserId(projectId, dev.getId()));
+        var departed = http(pm, HttpMethod.GET, path + "?userId=" + dev.getId(), null);
+        assertEquals(80, departed.body().get("totalMinutes").asLong());
+        assertEquals("dev Time logging test", departed.body().get("byUser").get(0).get("user").get("name").asText());
+        assertEquals(404, http(dev, HttpMethod.GET, path, null).status());
+        for (String state : List.of("COMPLETED", "ARCHIVED")) {
+            jdbc.update("update projects set lifecycle_status=? where id=?", state, projectId);
+            assertEquals(130, http(pm, HttpMethod.GET, path, null).body().get("totalMinutes").asLong());
+            assertEquals(130, http(pm, HttpMethod.GET, "/api/v1/tasks/" + a.id() + "/time-entries?scope=all", null).body().get("totalMinutes").asLong());
+        }
+    }
+
+    @Test void reportFiltersIncludeInheritedSprintAndMilestoneAndLiteralSearch() {
+        var parent = create("Parent");
+        var child = subtasks.create(pm, projectId, parent.id(), new CreateSubtaskRequest("Child 50_", null, null, null));
+        var other = create("Child 500");
+        tx.executeWithoutResult(status -> projectMembers.findWithRolesByProjectIdAndUserId(projectId, dev.getId())
+                .orElseThrow().getRoles().add(ProjectRole.SCRUM_MASTER));
+        var sprint = sprints.create(dev, projectId, new SprintRequest("Report sprint", "Reporting", null, null, null));
+        sprints.move(dev, projectId, new MoveSprintTaskRequest(parent.id(), sprint.id(), null));
+        Long milestone = jdbc.queryForObject("insert into milestones(project_id,name,target_date) values (?,?,?) returning id",
+                Long.class, projectId, "Report milestone", date());
+        jdbc.update("update tasks set milestone_id=? where id=?", milestone, parent.id());
+        time.create(dev, parent.id(), request(10));
+        var childLog = time.create(dev, child.id(), request(20));
+        time.create(dev, other.id(), request(40));
+        time.create(dev, other.id(), new TimeEntryRequest(date().minusDays(30), 50, null));
+        String path = "/api/v1/projects/" + projectId + "/time-entries";
+        assertEquals(70, http(pm, HttpMethod.GET, path, null).body().get("totalMinutes").asLong());
+        assertEquals(30, http(pm, HttpMethod.GET, path + "?sprintId=" + sprint.id() + "&milestoneId=" + milestone, null).body().get("totalMinutes").asLong());
+        assertEquals(20, http(pm, HttpMethod.GET, path + "?taskId=" + child.id(), null).body().get("totalMinutes").asLong());
+        assertEquals(20, http(pm, HttpMethod.GET, path + "?q=" + child.key(), null).body().get("totalMinutes").asLong());
+        // The underscore must be matched literally, not as a SQL wildcard.
+        assertEquals(20, http(pm, HttpMethod.GET, path + "?q=50_", null).body().get("totalMinutes").asLong());
+        assertEquals(120, http(pm, HttpMethod.GET, path + "?from=" + date().minusDays(31), null).body().get("totalMinutes").asLong());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?from=" + date() + "&to=" + date().minusDays(1), null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?size=51", null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, "/api/v1/projects/" + foreignProjectId + "/time-entries?sprintId=" + sprint.id(), null).status());
+        time.delete(dev, childLog.id());
+        assertEquals(10, http(pm, HttpMethod.GET, path + "?sprintId=" + sprint.id(), null).body().get("totalMinutes").asLong());
+        assertEquals(0, http(pm, HttpMethod.GET, path + "?taskId=" + child.id(), null).body().get("totalMinutes").asLong());
+    }
+
+    @Test void reportPaginationAggregatesAcrossFiveThousandEntries() {
+        var task = create("Report benchmark");
+        // Fixture only: 1 minute per entry spread over 14 dates, well below the daily cap.
+        jdbc.update("""
+                insert into time_entry(workspace_id,project_id,task_id,user_id,work_date,minutes)
+                select ?,?,?,?,cast(? as date) - (g % 14),1 from generate_series(1,5000) g
+                """, workspaceId, projectId, task.id(), dev.getId(), LocalDate.now());
+        String path = "/api/v1/projects/" + projectId + "/time-entries";
+        var first = http(pm, HttpMethod.GET, path, null);
+        assertEquals(200, first.status());
+        long start = System.nanoTime();
+        var second = http(pm, HttpMethod.GET, path + "?page=1", null);
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        System.out.println("PMP-50 benchmark: 5000 entries, HTTP response " + millis + " ms");
+        assertEquals(200, second.status());
+        for (var result : List.of(first, second)) {
+            var body = result.body();
+            assertEquals(5000, body.get("totalMinutes").asLong());
+            assertEquals(5000, body.get("entries").get("totalElements").asLong());
+            assertEquals(100, body.get("entries").get("totalPages").asInt());
+            assertEquals(50, body.get("entries").get("content").size());
+            assertEquals(5000, body.get("byUser").get(0).get("totalMinutes").asLong());
+            assertEquals(5000, body.get("byTask").get(0).get("totalMinutes").asLong());
+            long dayTotal = 0;
+            for (int i = 0; i < body.get("byDay").size(); i++)
+                dayTotal += body.get("byDay").get(i).get("totalMinutes").asLong();
+            assertEquals(5000, dayTotal);
+        }
+        assertNotEquals(first.body().get("entries").get("content").get(0).get("id").asLong(),
+                second.body().get("entries").get("content").get(0).get("id").asLong());
+        var emptyPage = http(pm, HttpMethod.GET, path + "?page=100", null).body();
+        assertEquals(0, emptyPage.get("entries").get("content").size());
+        assertEquals(5000, emptyPage.get("totalMinutes").asLong());
+    }
+
     private static void assertError(int status, String code, HttpResult result) {
         assertEquals(status, result.status());
         assertEquals(code, result.body().get("code").asText());

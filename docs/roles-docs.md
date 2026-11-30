@@ -64,6 +64,7 @@ The creator of a workspace is its first admin; people who accept an invitation j
 | `EDIT_CHARTER` | Edit charter goals, scope and stakeholders | R08 / PMP-116 | ✓ | ✓ | | | | |
 | `DEPENDENCY_MANAGE` | Add/remove task dependencies | PMP-45 | ✓ | ✓ | ✓ | ✓ | | |
 | `LOG_TIME` | Log time and edit/delete only own entries (PMP-49) | R19 | ✓ | ✓ | ✓ | ✓ | | |
+| `TIME_VIEW_ALL` | Read all time entries inside the project (PMP-50) | R19 | ✓ | ✓ | ✓ | | | |
 | `RETRO_MANAGE` | Open a sprint retrospective, add action items, close it, delete anyone's card | R31 / PMP-44 | ✓ | ✓ | ✓ | | | |
 | `RETRO_CONTRIBUTE` | Add, edit and delete own retrospective cards; vote | R31 / PMP-44 | ✓ | ✓ | ✓ | ✓ | | |
 | `MILESTONE_MANAGE` | Create, edit, delete and restore milestones | R12 / PMP-46 | ✓ | ✓ | | | | |
@@ -112,7 +113,7 @@ Example project response for a Scrum Master who is also Product Owner:
   "name": "Mobile App",
   "template": "SCRUM",
   "roles": ["PRODUCT_OWNER", "SCRUM_MASTER"],
-  "permissions": ["VIEW_PROJECT", "VIEW_WORK", "MANAGE_BACKLOG", "MANAGE_SPRINTS", "CANCEL_SPRINTS", "EDIT_TASKS", "COMMENT", "EDIT_CHARTER", "LOG_TIME", "RETRO_MANAGE", "RETRO_CONTRIBUTE", "DEPENDENCY_MANAGE", "MILESTONE_MANAGE", "MILESTONE_LINK"]
+  "permissions": ["VIEW_PROJECT", "VIEW_WORK", "MANAGE_BACKLOG", "MANAGE_SPRINTS", "CANCEL_SPRINTS", "EDIT_TASKS", "COMMENT", "EDIT_CHARTER", "LOG_TIME", "TIME_VIEW_ALL", "RETRO_MANAGE", "RETRO_CONTRIBUTE", "DEPENDENCY_MANAGE", "MILESTONE_MANAGE", "MILESTONE_LINK"]
 }
 ```
 
