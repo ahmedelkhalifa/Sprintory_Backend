@@ -1,6 +1,6 @@
 # Sprintory — Time logging API (R19, PMP-49 / PMP-144)
 
-**Frontend handoff:** PMP-145 (Mobeen). Backend PR #35 (`features/time-logging-pmp-49`). Migration **V23** follows V22, which is already merged into main. This story implements personal work logs and task totals, not PMP-50 reporting.
+**Frontend handoff:** PMP-145 (Mobeen). Backend PR #35 (`features/time-logging-pmp-49`). Migration **V23** follows V22, which is already merged into main. This story implements personal work logs and task totals. For the PMP-50 read-only reports, see [time-reporting-docs.md](./time-reporting-docs.md).
 
 ## 1. Endpoints
 
@@ -56,7 +56,7 @@ All paths are under `/api/v1`. Use existing cookie authentication (`credentials:
 
 ### 1.4 My entries
 
-`GET /api/v1/tasks/42/time-entries?mine=true` returns a plain JSON array of entry objects (not a PageResponse). An empty list is `[]`. Sorted by work date descending, then id descending. Omitting `mine` defaults to true; `mine=false` returns 400. Parent lists only contain entries directly on the parent, not entries on subtasks. Viewers can read their own former entries but cannot edit/delete them. Nobody can fetch another person's entry list in this story.
+`GET /api/v1/tasks/42/time-entries?mine=true` returns a plain JSON array of entry objects (not a PageResponse). An empty list is `[]`. Sorted by work date descending, then id descending. Omitting `mine` defaults to true; `mine=false` returns 400. Parent lists only contain entries directly on the parent, not entries on subtasks. Viewers can read their own former entries but cannot edit/delete them. This endpoint remains the personal-list contract. PMP-50 adds an explicit `scope=all` view with separate authorization and a paginated response; see [time reporting](./time-reporting-docs.md).
 
 ### 1.5 Summary
 
@@ -76,7 +76,7 @@ All totals include all authors, even departed members, but exclude deleted entri
 
 ## 2. Permissions and lifecycle
 
-The existing permission enum is `LOG_TIME`, not a new `TIME_LOG` permission. Existing role matrix remains unchanged. All project members including Viewers may see the summary and their own entries. Only non-Viewers with `LOG_TIME` can create. Edit/delete requires the same permission **and** ownership, including Project Managers and workspace admins. Decision: a workspace admin without project membership gets 404, deliberately stricter than the ordinary task endpoints (403), following PMP-49’s non-member rule. Non-members and missing/deleted tasks also get 404; missing/deleted/inaccessible entry IDs give the same entry 404.
+The existing permission enum is `LOG_TIME`, not a new `TIME_LOG` permission. PMP-49 does not change the role matrix; PMP-50 adds the separate `TIME_VIEW_ALL` permission. All project members including Viewers may see the summary and their own entries. Only non-Viewers with `LOG_TIME` can create. Edit/delete requires the same permission **and** ownership, including Project Managers and workspace admins. Decision: a workspace admin without project membership gets 404, deliberately stricter than the ordinary task endpoints (403), following PMP-49’s non-member rule. Non-members and missing/deleted tasks also get 404; missing/deleted/inaccessible entry IDs give the same entry 404.
 
 COMPLETED or ARCHIVED project and archived workspace: read-only. No create/edit/delete, but summary and own list remain readable. A DONE task, backlog task, active sprint task or ended sprint task in an active project may receive time logs. Scrum and Kanban both supported. Reassigning a task never changes authorship. Membership removal does not delete entries.
 

@@ -46,6 +46,8 @@ public enum ProjectPermission {
     EDIT_CHARTER,
     /** Log time on tasks (R19). */
     LOG_TIME,
+    /** Read other authors' time entries inside the project (PMP-50). */
+    TIME_VIEW_ALL,
     /**
      * Open a sprint retrospective, add its action items, close it, and delete anyone's card
      * (R31, PMP-44). Project Manager, Product Owner and Scrum Master.
