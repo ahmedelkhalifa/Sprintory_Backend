@@ -28,8 +28,6 @@ import team.sprintory_backend.user.repositories.UserRepository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,6 +46,7 @@ public class JiraImportService {
     private static final int MAX_SPRINT_JSON_BYTES = 1_000_000;
 
     private final JiraCsvReader csvReader;
+    private final JiraDescriptionConverter descriptionConverter;
     private final ObjectMapper mapper;
     private final ProjectAccess projectAccess;
     private final ProjectRepository projects;
@@ -366,7 +365,7 @@ public class JiraImportService {
         if (epics > 0) warnings.add("Skipped " + epics + " Epics; imported children retain Jira Epic keys in provenance.");
         if (existing > 0) warnings.add(existing + " issues were already imported; they will not be updated.");
         if (top + subtasks > 0 && parsed.issues().stream().anyMatch(i -> !i.description().isBlank())) {
-            warnings.add("Some Jira-specific description formatting may appear as plain text.");
+            warnings.add("Supported Jira wiki formatting is converted to rich text; unsupported Jira syntax remains text.");
         }
         if (parsed.issues().stream().anyMatch(i -> !i.comments().isEmpty())) {
             warnings.add("Imported comments show the import date; the original author and date are kept in the comment text.");
@@ -424,7 +423,7 @@ public class JiraImportService {
                         : TaskPriority.valueOf(source.priority().toUpperCase(Locale.ROOT)))
                 .status(column).assignee(assigned.get(source.assigneeId()))
                 .estimate(estimate).estimateMinutes(null)
-                .description(richText(source.description()))
+                .description(descriptionConverter.convert(source.description()))
                 .labels(labels).parent(parent).sprint(sprint).sprintPosition(sprintPosition)
                 .boardPosition(boardPosition).backlogRank(rank).build();
         return tasks.save(task);
@@ -433,31 +432,12 @@ public class JiraImportService {
     private int importComment(JiraCsvReader.Issue issue, Task task, Map<String, User> assigned) {
         int imported = 0;
         for (String raw : issue.comments()) {
-            String[] parts = raw.split(";", 3);
-            String originalDate = parts.length == 3 ? parts[0] : "unknown date";
-            String originalAuthor = parts.length == 3 ? parts[1] : "unknown author";
-            String body = parts.length == 3 ? parts[2] : raw;
-            String note = "Imported from Jira (" + originalDate + ", " + originalAuthor + "):\n" + body;
-            comments.save(TaskComment.builder().task(task).author(assigned.get(originalAuthor))
-                    .body(richText(note)).build());
+            var source = descriptionConverter.comment(raw);
+            comments.save(TaskComment.builder().task(task).author(assigned.get(source.originalAuthor()))
+                    .body(descriptionConverter.convertComment(raw)).build());
             imported++;
         }
         return imported;
-    }
-
-    /** Text is encoded as text nodes, never interpolated as markup or HTML. */
-    private String richText(String source) {
-        if (source == null || source.isBlank()) return null;
-        ObjectNode root = mapper.createObjectNode(); root.put("type", "doc");
-        ArrayNode paragraphs = root.putArray("content");
-        for (String line : source.split("\\R", -1)) {
-            ObjectNode paragraph = paragraphs.addObject(); paragraph.put("type", "paragraph");
-            if (!line.isEmpty()) {
-                ObjectNode value = paragraph.putArray("content").addObject();
-                value.put("type", "text"); value.put("text", line);
-            }
-        }
-        return mapper.writeValueAsString(root);
     }
 
     private List<SourceSprint> parseSprints(byte[] jsonBytes) {
