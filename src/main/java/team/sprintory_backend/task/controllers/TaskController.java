@@ -21,6 +21,8 @@ import team.sprintory_backend.task.dto.TaskHistoryEntryResponse;
 import team.sprintory_backend.task.dto.UpdateTaskRequest;
 import team.sprintory_backend.task.services.TaskApiService;
 
+import java.util.List;
+
 /** PMP-105: REST shape and validation; actual persistence belongs to PMP-104. */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/tasks")
@@ -50,10 +52,13 @@ public class TaskController {
                                            @RequestParam(required = false) Boolean blockedOnly,
                                            @RequestParam(required = false) Long milestoneId,
                                            @RequestParam(required = false) Boolean noMilestone,
+                                           @RequestParam(required = false) List<Long> assigneeIds,
+                                           @RequestParam(required = false) Boolean includeSubtaskAssignees,
                                            @RequestParam(required = false) String order,
                                            Pageable pageable) {
         TaskSearchFilters filters = new TaskSearchFilters(q, type, priority,
-                statusId, assigneeId, label, sprintId, noSprint, blockedOnly, milestoneId, noMilestone);
+                statusId, assigneeId, label, sprintId, noSprint, blockedOnly, milestoneId, noMilestone,
+                assigneeIds, includeSubtaskAssignees);
         return taskApiService.list(principal.getUser(), projectId, filters, TaskListOrder.fromQuery(order),
                 Pageables.withoutSort(pageable));
     }

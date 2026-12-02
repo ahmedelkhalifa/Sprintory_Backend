@@ -3,6 +3,9 @@ package team.sprintory_backend.task.api;
 import org.junit.jupiter.api.Test;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class TaskSearchFiltersTest {
@@ -76,6 +79,27 @@ class TaskSearchFiltersTest {
                 () -> TaskSearchFilters.fromQuery(null, null, null, null, 0L, null));
         assertThrows(BadRequestException.class,
                 () -> TaskSearchFilters.fromQuery(null, null, null, null, -1L, null));
+    }
+
+    @Test
+    void assigneeListsAreValidatedDeduplicatedAndModeDefaultsOff() {
+        var filters = assignees(null, List.of(9L, 7L, 9L), null);
+        assertEquals(List.of(7L, 9L), filters.effectiveAssigneeIds());
+        assertNull(filters.includeSubtaskAssignees());
+        assertFalse(filters.isUnfiltered());
+        assertEquals(List.of(7L), assignees(7L, null, true).effectiveAssigneeIds());
+        assertTrue(assignees(7L, null, true).includeSubtaskAssignees());
+        assertTrue(assignees(null, List.of(), true).isUnfiltered());
+        assertNull(assignees(null, List.of(), true).includeSubtaskAssignees());
+        assertThrows(BadRequestException.class, () -> assignees(7L, List.of(9L), true));
+        assertThrows(BadRequestException.class, () -> assignees(null, List.of(0L), true));
+        assertThrows(BadRequestException.class, () -> assignees(null, List.of(-1L), true));
+        assertThrows(BadRequestException.class, () -> assignees(null, Arrays.asList(7L, null), true));
+    }
+
+    private static TaskSearchFilters assignees(Long legacy, List<Long> ids, Boolean include) {
+        return new TaskSearchFilters(null, null, null, null, legacy, null,
+                null, null, null, null, null, ids, include);
     }
 
     @Test
