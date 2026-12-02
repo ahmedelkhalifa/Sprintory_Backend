@@ -58,6 +58,9 @@ Comments, task descriptions and subtask descriptions are [TipTap](https://tiptap
 | `blockquote` | block nodes | none |
 | `codeBlock` | `text` without marks | `language`: at most 30 characters of `a-z 0-9 + # -`, or `null` |
 | `horizontalRule` | nothing | none |
+| `table` | one or more `tableRow`, all with the same cell count | none |
+| `tableRow` | one or more `tableCell` / `tableHeader` | none |
+| `tableCell`, `tableHeader` | one or more ordinary blocks (no directly nested table) | default 1×1 cell; no merged cells or custom widths |
 | `text` | (leaf) | `text` (required, not empty) and `marks` |
 | `hardBreak` | nothing | none |
 | `mention` | nothing | `kind`, `id`, `label` (see 2.3) |

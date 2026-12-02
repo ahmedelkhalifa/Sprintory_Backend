@@ -34,7 +34,7 @@ public class RichTextParser {
     static final String NOT_A_DOCUMENT = "The text is not a valid document.";
 
     private static final Set<String> BLOCKS = Set.of(
-            "paragraph", "heading", "bulletList", "orderedList", "blockquote", "codeBlock", "horizontalRule");
+            "paragraph", "heading", "bulletList", "orderedList", "blockquote", "codeBlock", "horizontalRule", "table");
     private static final Set<String> INLINE = Set.of("text", "hardBreak", "mention");
     private static final Set<String> MARKS = Set.of("bold", "italic", "underline", "strike", "code", "link");
 
@@ -51,6 +51,10 @@ public class RichTextParser {
             Map.entry("listItem", BLOCKS),
             Map.entry("blockquote", BLOCKS),
             Map.entry("codeBlock", Set.of("text")),
+            Map.entry("table", Set.of("tableRow")),
+            Map.entry("tableRow", Set.of("tableCell", "tableHeader")),
+            Map.entry("tableCell", Set.of("paragraph", "heading", "bulletList", "orderedList", "blockquote", "codeBlock", "horizontalRule")),
+            Map.entry("tableHeader", Set.of("paragraph", "heading", "bulletList", "orderedList", "blockquote", "codeBlock", "horizontalRule")),
             Map.entry("horizontalRule", Set.of()),
             Map.entry("text", Set.of()),
             Map.entry("hardBreak", Set.of()),
@@ -108,6 +112,7 @@ public class RichTextParser {
             case "codeBlock" -> putLanguage(out, node.get("attrs"));
             case "mention" -> out.set("attrs", mention(node.get("attrs"), mentions));
             case "text" -> out.put("text", text(node));
+            case "tableCell", "tableHeader" -> validateTableCell(node.get("attrs"));
             default -> { }
         }
         if (INLINE.contains(type)) {
@@ -134,6 +139,18 @@ public class RichTextParser {
             }
             if (!children.isEmpty()) {
                 out.set("content", children);
+            }
+        }
+        // The import and editor use rectangular tables with no merged cells or custom widths.
+        if (Set.of("table", "tableRow", "tableCell", "tableHeader").contains(type) && !out.has("content")) {
+            throw new InvalidRichTextException("Table nodes cannot be empty.");
+        }
+        if ("table".equals(type)) {
+            int width = -1;
+            for (JsonNode row : out.get("content")) {
+                int cells = row.get("content").size();
+                if (width == -1) width = cells;
+                else if (cells != width) throw new InvalidRichTextException("Table rows must have the same number of cells.");
             }
         }
         if ("doc".equals(type) && !out.has("content")) {
@@ -168,6 +185,15 @@ public class RichTextParser {
             throw new InvalidRichTextException(NOT_A_DOCUMENT);
         }
         return text.stringValue();
+    }
+
+    private static void validateTableCell(JsonNode attrs) {
+        if (attrs == null || attrs.isNull()) return;
+        for (String name : Set.of("colspan", "rowspan")) {
+            JsonNode span = attrs.get(name);
+            if (span != null && !span.isNull() && (!span.isIntegralNumber() || !span.canConvertToLong() || span.longValue() != 1))
+                throw new InvalidRichTextException("Merged table cells are not supported.");
+        }
     }
 
     private static int headingLevel(JsonNode attrs) {
