@@ -3,6 +3,7 @@ package team.sprintory_backend.task.repositories;
 import team.sprintory_backend.project.models.BoardColumnCategory;
 import team.sprintory_backend.dependency.models.TaskDependency;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -43,8 +44,23 @@ public final class TaskSpecifications {
             if (filters.statusId() != null) {
                 predicates.add(cb.equal(root.get("status").get("id"), filters.statusId()));
             }
-            if (filters.assigneeId() != null) {
-                predicates.add(cb.equal(root.get("assignee").get("id"), filters.assigneeId()));
+            List<Long> assigneeIds = filters.effectiveAssigneeIds();
+            if (!assigneeIds.isEmpty()) {
+                if (Boolean.TRUE.equals(filters.includeSubtaskAssignees())) {
+                    // A left join keeps unassigned parents eligible. EXISTS never multiplies parent rows,
+                    // so filtering and pagination remain correct even if several children match.
+                    Predicate parentMatches = root.join("assignee", JoinType.LEFT).get("id").in(assigneeIds);
+                    Subquery<Integer> matchingChild = query.subquery(Integer.class);
+                    Root<Task> child = matchingChild.from(Task.class);
+                    matchingChild.select(cb.literal(1)).where(
+                            cb.equal(child.get("parent").get("id"), root.get("id")),
+                            cb.equal(child.get("project").get("id"), projectId),
+                            cb.isNull(child.get("deletedAt")),
+                            child.get("assignee").get("id").in(assigneeIds));
+                    predicates.add(cb.or(parentMatches, cb.exists(matchingChild)));
+                } else {
+                    predicates.add(root.get("assignee").get("id").in(assigneeIds));
+                }
             }
             if (filters.sprintId() != null) {
                 predicates.add(cb.equal(root.get("sprint").get("id"), filters.sprintId()));

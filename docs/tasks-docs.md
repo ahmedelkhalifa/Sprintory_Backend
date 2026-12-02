@@ -150,7 +150,9 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
   | `type` | `STORY`, `TASK`, `BUG`, ignoring case |
   | `priority` | `HIGHEST` … `LOWEST`, ignoring case |
   | `statusId` | tasks in that column |
-  | `assigneeId` | tasks assigned to that user |
+  | `assigneeId` | tasks assigned to that user (legacy single-assignee parameter) |
+  | `assigneeIds` | comma-separated positive user IDs; matches any selected user. Mutually exclusive with `assigneeId`. |
+  | `includeSubtaskAssignees=true` | extend either assignee filter to include top-level tasks with a matching non-deleted direct subtask. Defaults off; without selected IDs it has no effect. |
   | `label` | tasks with that label, ignoring case |
   | `milestoneId` | tasks linked to that milestone (PMP-46, [milestones-docs.md §5](./milestones-docs.md#5-changes-to-tasks)) |
   | `noMilestone=true` | tasks with no milestone; together with `milestoneId` → `400` |
@@ -167,7 +169,11 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
 - **Response `200`:** `PageResponse<TaskResponse>`. Deleted tasks are never included.
 - **Errors:** `400 BAD_REQUEST` "Invalid 'type' filter." / "Invalid 'priority' filter." / "'statusId' must be a positive ID." / "'assigneeId' must be a positive ID." / "Invalid 'order': use newest, board or backlog."; `401`; `403` (an admin not in the project); `404` "Project not found.".
 
-A `statusId` or `assigneeId` that does not belong to the project simply finds nothing.
+A `statusId` or assignee ID that does not belong to the project simply finds nothing.
+For SPR-153, `?assigneeIds=7,9&includeSubtaskAssignees=true&type=BUG` returns each matching parent BUG once,
+including unassigned parents with a matching live subtask. Other filters still apply to the parent, not the subtask.
+Subtasks themselves never appear in the task list. Deleted subtasks are excluded, and the same predicate is used
+for pagination and total counts. Invalid IDs or combining the singular and plural parameters returns `400`.
 
 ### 3.3 Get a task
 

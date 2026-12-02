@@ -2,6 +2,7 @@ package team.sprintory_backend.task.api;
 
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -25,7 +26,9 @@ public record TaskSearchFilters(
         Boolean noSprint,
         Boolean blockedOnly,
         Long milestoneId,
-        Boolean noMilestone
+        Boolean noMilestone,
+        List<Long> assigneeIds,
+        Boolean includeSubtaskAssignees
 ) {
     private static final Set<String> TYPES = Set.of("STORY", "TASK", "BUG");
     private static final Set<String> PRIORITIES = Set.of("HIGHEST", "HIGH", "MEDIUM", "LOW", "LOWEST");
@@ -36,6 +39,15 @@ public record TaskSearchFilters(
         priority = optionalChoice(priority, PRIORITIES, "priority");
         statusId = optionalPositiveId(statusId, "statusId");
         assigneeId = optionalPositiveId(assigneeId, "assigneeId");
+        assigneeIds = assigneeIds == null ? List.of() : assigneeIds.stream().map(id -> {
+            if (id == null) throw new BadRequestException("'assigneeIds' must contain positive IDs.");
+            return optionalPositiveId(id, "assigneeIds");
+        }).distinct().sorted().toList();
+        if (assigneeId != null && !assigneeIds.isEmpty()) {
+            throw new BadRequestException("Choose assigneeId or assigneeIds, not both.");
+        }
+        includeSubtaskAssignees = Boolean.TRUE.equals(includeSubtaskAssignees)
+                && (assigneeId != null || !assigneeIds.isEmpty()) ? true : null;
         label = optionalText(label);
         sprintId = optionalPositiveId(sprintId, "sprintId");
         noSprint = Boolean.TRUE.equals(noSprint) ? true : null;
@@ -48,6 +60,18 @@ public record TaskSearchFilters(
         if (milestoneId != null && noMilestone != null) {
             throw new BadRequestException("Choose milestoneId or noMilestone, not both.");
         }
+    }
+
+    /** Existing callers retain the single-assignee contract. */
+    public TaskSearchFilters(String q, String type, String priority, Long statusId, Long assigneeId,
+                             String label, Long sprintId, Boolean noSprint, Boolean blockedOnly,
+                             Long milestoneId, Boolean noMilestone) {
+        this(q, type, priority, statusId, assigneeId, label, sprintId, noSprint, blockedOnly,
+                milestoneId, noMilestone, null, null);
+    }
+
+    public List<Long> effectiveAssigneeIds() {
+        return assigneeId == null ? assigneeIds : List.of(assigneeId);
     }
 
     /** Backwards-compatible constructor for callers without sprint filtering. */
@@ -84,7 +108,7 @@ public record TaskSearchFilters(
 
     public boolean isUnfiltered() {
         return q == null && type == null && priority == null
-                && statusId == null && assigneeId == null && label == null
+                && statusId == null && effectiveAssigneeIds().isEmpty() && label == null
                 && sprintId == null && noSprint == null && blockedOnly == null
                 && milestoneId == null && noMilestone == null;
     }

@@ -27,6 +27,7 @@ import team.sprintory_backend.task.api.TaskHistoryOrder;
 import team.sprintory_backend.task.api.TaskListOrder;
 import team.sprintory_backend.task.api.TaskSearchFilters;
 import team.sprintory_backend.task.dto.CreateTaskRequest;
+import team.sprintory_backend.task.dto.CreateSubtaskRequest;
 import team.sprintory_backend.task.dto.MoveTaskRequest;
 import team.sprintory_backend.task.dto.ReorderBacklogRequest;
 import team.sprintory_backend.task.dto.TaskHistoryEntryResponse;
@@ -36,6 +37,7 @@ import team.sprintory_backend.task.dto.UpdateTaskRequest;
 import team.sprintory_backend.task.models.TaskPriority;
 import team.sprintory_backend.task.models.TaskType;
 import team.sprintory_backend.task.services.TaskApiService;
+import team.sprintory_backend.task.services.SubtaskService;
 import team.sprintory_backend.user.models.Role;
 import team.sprintory_backend.user.models.User;
 import team.sprintory_backend.user.repositories.UserRepository;
@@ -70,6 +72,7 @@ class TaskIntegrationTest extends AbstractIntegrationTest {
     @Autowired private ProjectService projects;
     @Autowired private ProjectBoardService boards;
     @Autowired private TaskApiService tasks;
+    @Autowired private SubtaskService subtasks;
     @Autowired private WorkspaceService workspaces;
 
     private User owner;
@@ -276,6 +279,76 @@ class TaskIntegrationTest extends AbstractIntegrationTest {
         Long toDo = columns(scrum).get("To Do");
         assertEquals(3, tasks.list(owner, scrum.id(), new TaskSearchFilters(null, null, null, toDo, null, null),
                 TaskListOrder.NEWEST, PageRequest.of(0, 2)).totalElements());
+    }
+
+    @Test
+    void boardAssigneeFilterIncludesMatchingLiveSubtasksOnlyWhenEnabled() {
+        // Both templates use the same paginated query; the Scrum UI further restricts the board to its active sprint.
+        entityManager.persist(ProjectMember.builder().project(projectRepository.getReferenceById(kanban.id()))
+                .user(grace).roles(new HashSet<>(Set.of(ProjectRole.MEMBER))).build());
+        entityManager.flush();
+        for (ProjectResponse project : List.of(scrum, kanban)) {
+            var parentMatch = tasks.create(owner, project.id(), new CreateTaskRequest("Parent match", TaskType.BUG,
+                    TaskPriority.HIGH, grace.getId(), null, List.of("api"), null));
+            var childMatch = tasks.create(owner, project.id(), new CreateTaskRequest("Child match", TaskType.BUG,
+                    TaskPriority.HIGH, null, null, List.of("api"), null));
+            var otherParent = tasks.create(owner, project.id(), new CreateTaskRequest("Other parent", TaskType.TASK,
+                    null, owner.getId(), null, null, null));
+            var ownerChildMatch = create(project, "Other selected user child only");
+            var deletedMatch = create(project, "Deleted child only");
+            var neither = create(project, "Neither");
+            subtasks.create(owner, project.id(), childMatch.id(), new CreateSubtaskRequest("Child one", grace.getId(), null, null));
+            subtasks.create(owner, project.id(), childMatch.id(), new CreateSubtaskRequest("Child two", grace.getId(), null, null));
+            subtasks.create(owner, project.id(), childMatch.id(), new CreateSubtaskRequest("Child three", owner.getId(), null, null));
+            subtasks.create(owner, project.id(), ownerChildMatch.id(), new CreateSubtaskRequest("Owner only", owner.getId(), null, null));
+            subtasks.create(owner, project.id(), parentMatch.id(), new CreateSubtaskRequest("Both match", grace.getId(), null, null));
+            subtasks.create(owner, project.id(), otherParent.id(), new CreateSubtaskRequest("Other parent child", grace.getId(), null, null));
+            var deleted = subtasks.create(owner, project.id(), deletedMatch.id(),
+                    new CreateSubtaskRequest("Deleted child", grace.getId(), null, null));
+            tasks.delete(owner, project.id(), deleted.id());
+            entityManager.flush();
+            entityManager.clear();
+            owner = entityManager.find(User.class, owner.getId());
+            grace = entityManager.find(User.class, grace.getId());
+
+            var selected = List.of(grace.getId());
+            assertEquals(List.of(parentMatch.key()), keys(project,
+                    new TaskSearchFilters(null, null, null, null, grace.getId(), null), TaskListOrder.BOARD));
+            assertEquals(Set.of(parentMatch.key()), Set.copyOf(keys(project,
+                    assigneeFilter(selected, false, null), TaskListOrder.BOARD)));
+            var matches = keys(project, assigneeFilter(selected, true, null), TaskListOrder.BOARD);
+            assertEquals(3, matches.size(), "one row per parent, never subtasks");
+            assertEquals(Set.of(parentMatch.key(), childMatch.key(), otherParent.key()), Set.copyOf(matches));
+            var multi = List.of(owner.getId(), grace.getId());
+            assertEquals(Set.of(parentMatch.key(), otherParent.key()), Set.copyOf(keys(project,
+                    assigneeFilter(multi, false, null), TaskListOrder.BOARD)));
+            assertEquals(Set.of(parentMatch.key(), childMatch.key(), otherParent.key(), ownerChildMatch.key()), Set.copyOf(keys(project,
+                    assigneeFilter(multi, true, null), TaskListOrder.BOARD)));
+            assertEquals(Set.of(parentMatch.key(), childMatch.key()), Set.copyOf(keys(project,
+                    assigneeFilter(multi, true, "BUG"), TaskListOrder.BOARD)));
+            var combined = new TaskSearchFilters("Child match", "BUG", "HIGH", childMatch.statusId(), null, "API",
+                    null, null, null, null, null, multi, true);
+            assertEquals(List.of(childMatch.key()), keys(project, combined, TaskListOrder.BOARD));
+            assertEquals(6, keys(project, assigneeFilter(List.of(), true, null), TaskListOrder.BOARD).size());
+            var paged = tasks.list(owner, project.id(), assigneeFilter(multi, true, null),
+                    TaskListOrder.BOARD, PageRequest.of(0, 1));
+            assertEquals(4, paged.totalElements());
+            assertEquals(4, paged.totalPages());
+            assertEquals(1, paged.content().size());
+            assertFalse(matches.contains(deletedMatch.key()));
+            assertFalse(matches.contains(neither.key()));
+            tasks.restore(owner, project.id(), deleted.id());
+            entityManager.flush();
+            entityManager.clear();
+            owner = entityManager.find(User.class, owner.getId());
+            grace = entityManager.find(User.class, grace.getId());
+            assertTrue(keys(project, assigneeFilter(selected, true, null), TaskListOrder.BOARD).contains(deletedMatch.key()));
+        }
+    }
+
+    private static TaskSearchFilters assigneeFilter(List<Long> ids, boolean include, String type) {
+        return new TaskSearchFilters(null, type, null, null, null, null,
+                null, null, null, null, null, ids, include);
     }
 
     // --- board order ---

@@ -3,6 +3,11 @@ package team.sprintory_backend.task.controllers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.http.HttpStatus;
 import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
@@ -25,6 +30,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Controller tests without fabricated task entities or database. */
 class TaskControllerTest {
@@ -65,8 +72,45 @@ class TaskControllerTest {
         when(service.list(user, 3L, filters, TaskListOrder.BOARD, expectedPage)).thenReturn(result);
 
         assertSame(result, controller.list(principal, 3L, " PMP- ", "bug", "high",
-                5L, 7L, " backend ", null, null, null, null, null, "board", inputPage));
+                5L, 7L, " backend ", null, null, null, null, null, null, null, "board", inputPage));
         verify(service).list(user, 3L, filters, TaskListOrder.BOARD, expectedPage);
+    }
+
+    @Test
+    void listDelegatesMultiAssigneeFilterAndSubtaskMode() {
+        var filters = new TaskSearchFilters(null, null, null, null, null, null,
+                null, null, null, null, null, List.of(7L, 9L), true);
+        var pageable = PageRequest.of(0, 20);
+        var result = new PageResponse<>(List.of(task), 0, 20, 1, 1);
+        when(service.list(user, 3L, filters, TaskListOrder.BOARD, pageable)).thenReturn(result);
+        assertSame(result, controller.list(principal, 3L, null, null, null, null, null,
+                null, null, null, null, null, null, List.of(9L, 7L, 9L), true, "board", pageable));
+    }
+
+    @Test
+    void httpBindsCommaSeparatedAssigneeIds() throws Exception {
+        var filters = new TaskSearchFilters(null, null, null, null, null, null,
+                null, null, null, null, null, List.of(7L, 9L), true);
+        var pageable = PageRequest.of(0, 20);
+        when(service.list(user, 3L, filters, TaskListOrder.BOARD, pageable))
+                .thenReturn(new PageResponse<>(List.of(task), 0, 20, 1, 1));
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+        SecurityContextHolder.setContext(context);
+        try {
+            var mvc = MockMvcBuilders.standaloneSetup(controller)
+                    .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver(),
+                            new PageableHandlerMethodArgumentResolver()).build();
+            mvc.perform(get("/api/v1/projects/3/tasks")
+                            .param("assigneeIds", "9,7,9")
+                            .param("includeSubtaskAssignees", "true")
+                            .param("order", "board")
+                            .param("page", "0").param("size", "20"))
+                    .andExpect(status().isOk());
+            verify(service).list(user, 3L, filters, TaskListOrder.BOARD, pageable);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
