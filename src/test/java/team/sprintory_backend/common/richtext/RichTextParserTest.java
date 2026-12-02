@@ -162,6 +162,19 @@ class RichTextParserTest {
         assertEquals("Hi @Old name and @team", document.plainText());
     }
 
+    @Test
+    void rectangularTablesAreNormalizedAndRaggedOrMergedTablesAreRejected() {
+        String cell = "{\"type\":\"tableCell\",\"content\":[" + paragraph(text("Cell")) + "]}";
+        String row = "{\"type\":\"tableRow\",\"content\":[" + cell + "]}";
+        String table = "{\"type\":\"table\",\"content\":[" + row + "]}";
+        assertEquals("Cell", parser.parse(doc(table)).plainText());
+        String merged = table.replace("\"type\":\"tableCell\"", "\"type\":\"tableCell\",\"attrs\":{\"colspan\":2}");
+        assertRefused(doc(merged), "Merged table cells are not supported.");
+        String wideRow = "{\"type\":\"tableRow\",\"content\":[" + cell + "," + cell + "]}";
+        assertRefused(doc("{\"type\":\"table\",\"content\":[" + row + "," + wideRow + "]}"),
+                "Table rows must have the same number of cells.");
+    }
+
     // --- refused ---
 
     @Test
@@ -180,7 +193,7 @@ class RichTextParserTest {
     @Test
     void unknownNodesAndMarksAreRefused() {
         assertRefused(doc("{\"type\":\"image\",\"attrs\":{\"src\":\"x.png\"}}"), "Node type 'image' is not allowed.");
-        assertRefused(doc("{\"type\":\"table\"}"), "Node type 'table' is not allowed.");
+        assertRefused(doc("{\"type\":\"table\"}"), "Table nodes cannot be empty.");
         assertRefused(doc(paragraph("{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"textStyle\"}]}")),
                 "Mark type 'textStyle' is not allowed.");
         assertRefused(doc(paragraph("{\"type\":\"text\",\"text\":\"x\",\"marks\":[{\"type\":\"highlight\"}]}")),

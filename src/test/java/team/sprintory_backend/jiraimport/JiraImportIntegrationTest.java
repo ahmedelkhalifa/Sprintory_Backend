@@ -37,9 +37,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** End-to-end against disposable Postgres + Flyway V17; never uses a developer's local database. */
 @Transactional
-@TestPropertySource(properties = "sprintory.jira-import.enabled=true")
+@TestPropertySource(properties = {"sprintory.jira-import.enabled=true", "sprintory.jira-format-repair.enabled=true"})
 class JiraImportIntegrationTest extends AbstractIntegrationTest {
     @Autowired private JiraImportService importer;
+    @Autowired private team.sprintory_backend.jiraimport.services.JiraFormatRepairService repair;
+    @Autowired private team.sprintory_backend.jiraimport.services.JiraDescriptionConverter converter;
+    @Autowired private team.sprintory_backend.jiraimport.services.JiraCsvReader csvReader;
+    @Autowired private team.sprintory_backend.common.richtext.RichTextParser richText;
     @Autowired private ProjectService projectService;
     @Autowired private JiraIssueLinkRepository issueLinks;
     @Autowired private JiraSprintLinkRepository sprintLinks;
@@ -250,6 +254,146 @@ class JiraImportIntegrationTest extends AbstractIntegrationTest {
                    "endDate":"2026-11-16T18:53:00.000Z","goal":"Second"}
                 ]}
                 """).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The real export stays outside Git. Opt in with an absolute path; uses only Testcontainers. */
+    @Test void realCsvImportAndAllRichTextAreValid() throws java.io.IOException {
+        String fixture = System.getenv("SPRINTORY_JIRA_REGRESSION_CSV");
+        org.junit.jupiter.api.Assumptions.assumeTrue(fixture != null && !fixture.isBlank(),
+                "Set SPRINTORY_JIRA_REGRESSION_CSV to the supplied Jira(2)(1).csv");
+        byte[] source = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(fixture));
+        var parsed = csvReader.parse(source);
+        assertEquals(159, parsed.issues().size());
+        var byId = parsed.issues().stream().collect(java.util.stream.Collectors.toMap(i -> i.issueId(), i -> i));
+        var preview = importer.preview(pm, projectId, source, null);
+        assertTrue(preview.ready(), preview.blockers().toString());
+        assertEquals(53, preview.newTopLevelItems());
+        assertEquals(96, preview.newSubtasks());
+        var result = importer.execute(pm, projectId, source, null, "", "IMPORT");
+        assertEquals(149, result.createdTopLevel() + result.createdSubtasks());
+        em.flush(); em.clear();
+        int descriptions = 0, tableDescriptions = 0, commentCount = 0;
+        for (var link : issueLinks.findByProjectId(projectId)) {
+            var issue = byId.get(link.getJiraIssueId());
+            var task = link.getTask();
+            assertEquals(converter.convert(issue.description()), task.getDescription(), issue.key());
+            if (task.getDescription() != null) {
+                descriptions++;
+                assertFalse(richText.parse(task.getDescription()).isEmpty(), issue.key());
+                if (task.getDescription().contains("\"type\":\"table\"")) tableDescriptions++;
+            }
+            var thread = comments.findByTaskIdOrderByCreatedAtAscIdAsc(task.getId(), org.springframework.data.domain.PageRequest.of(0, 100));
+            assertEquals(issue.comments().size(), thread.getTotalElements(), issue.key());
+            for (var comment : thread) {
+                commentCount++;
+                assertTrue(issue.comments().stream().anyMatch(raw -> converter.convertComment(raw).equals(comment.getBody())));
+                assertFalse(richText.parse(comment.getBody()).isEmpty());
+            }
+        }
+        assertEquals(60, descriptions);
+        assertEquals(8, tableDescriptions);
+        assertEquals(result.commentsImported(), commentCount);
+        assertEquals(149, importer.execute(pm, projectId, source, null, "", "IMPORT").skippedExisting());
+        assertEquals(0, repair.preview(pm, projectId, source).eligible());
+        // Recreate the legacy serialization of this real fixture, then exercise the repair.
+        int legacyChanges = 0;
+        for (var link : issueLinks.findByProjectId(projectId)) {
+            var issue = byId.get(link.getJiraIssueId());
+            String legacy = converter.legacy(issue.description());
+            if (!java.util.Objects.equals(legacy, converter.convert(issue.description()))) {
+                legacyChanges++;
+                em.createNativeQuery("update tasks set description=:v where id=:id")
+                        .setParameter("v", legacy).setParameter("id", link.getTask().getId()).executeUpdate();
+            }
+        }
+        em.clear();
+        assertEquals(40, legacyChanges);
+        var plan = repair.preview(pm, projectId, source);
+        assertEquals(legacyChanges, plan.eligible());
+        assertEquals(legacyChanges, repair.execute(pm, projectId, source, plan.planToken(), "REPAIR").updated());
+        em.clear();
+        for (var link : issueLinks.findByProjectId(projectId))
+            assertEquals(converter.convert(byId.get(link.getJiraIssueId()).description()), link.getTask().getDescription(), link.getJiraKey());
+        assertEquals(0, repair.preview(pm, projectId, source).eligible());
+    }
+
+    @Test void repairsOnlyExactLegacyDescriptionsAndCommentsAndIsIdempotent() {
+        byte[] source = formattedCsv();
+        importer.execute(pm, projectId, source, null, "", "IMPORT");
+        var link = issueLinks.findByProjectId(projectId).stream().filter(l -> l.getJiraKey().equals("PMP-11")).findFirst().orElseThrow();
+        long taskId = link.getTask().getId();
+        long commentId = comments.findByTaskIdOrderByCreatedAtAscIdAsc(taskId, org.springframework.data.domain.PageRequest.of(0, 10)).getContent().get(0).getId();
+        String oldDescription = converter.legacy("*Line one*\nLine two");
+        String oldComment = converter.legacyComment("05/Nov/26 8:16 PM;jira-user-1;*Nice!*");
+        em.flush();
+        em.createNativeQuery("update tasks set description=:v where id=:id").setParameter("v", oldDescription).setParameter("id", taskId).executeUpdate();
+        em.createNativeQuery("update task_comments set body=:v where id=:id").setParameter("v", oldComment).setParameter("id", commentId).executeUpdate();
+        em.clear();
+        var plan = repair.preview(pm, projectId, source);
+        assertEquals(2, plan.eligible());
+        assertEquals(oldDescription, tasks.findById(taskId).orElseThrow().getDescription());
+        assertEquals(oldComment, comments.findById(commentId).orElseThrow().getBody());
+        assertEquals(2, repair.execute(pm, projectId, source, plan.planToken(), "REPAIR").updated());
+        em.clear();
+        assertEquals(converter.convert("*Line one*\nLine two"), tasks.findById(taskId).orElseThrow().getDescription());
+        assertEquals(converter.convertComment("05/Nov/26 8:16 PM;jira-user-1;*Nice!*"), comments.findById(commentId).orElseThrow().getBody());
+        assertEquals(0, repair.preview(pm, projectId, source).eligible());
+    }
+
+    @Test void changedDescriptionAndEditedCommentAreNeverEligible() {
+        byte[] source = formattedCsv();
+        importer.execute(pm, projectId, source, null, "", "IMPORT");
+        var link = issueLinks.findByProjectId(projectId).stream().filter(l -> l.getJiraKey().equals("PMP-11")).findFirst().orElseThrow();
+        long id = link.getTask().getId();
+        em.flush();
+        em.createNativeQuery("update tasks set description=:v where id=:id").setParameter("v", converter.convert("My updated description")).setParameter("id", id).executeUpdate();
+        em.createNativeQuery("update task_comments set body=:v, edited_at=now() where task_id=:id")
+                .setParameter("v", converter.legacyComment("05/Nov/26 8:16 PM;jira-user-1;*Nice!*")).setParameter("id", id).executeUpdate();
+        em.clear();
+        var plan = repair.preview(pm, projectId, source);
+        assertEquals(0, plan.eligible());
+        assertTrue(plan.findings().stream().anyMatch(f -> f.status().equals("EDITED_OR_SOURCE_DIFFERS")));
+        assertTrue(plan.findings().stream().anyMatch(f -> f.status().equals("EDITED_OR_DELETED_COMMENT")));
+        assertEquals(0, repair.execute(pm, projectId, source, plan.planToken(), "REPAIR").updated());
+        assertEquals(converter.convert("My updated description"), tasks.findById(id).orElseThrow().getDescription());
+    }
+
+    @Test void ambiguousCommentsAndPreviouslyEditedDescriptionsAreSkipped() {
+        byte[] source = formattedCsv();
+        importer.execute(pm, projectId, source, null, "", "IMPORT");
+        var link = issueLinks.findByProjectId(projectId).stream().filter(l -> l.getJiraKey().equals("PMP-11")).findFirst().orElseThrow();
+        long id = link.getTask().getId();
+        String oldComment = converter.legacyComment("05/Nov/26 8:16 PM;jira-user-1;*Nice!*");
+        em.flush();
+        em.createNativeQuery("update tasks set description=:v where id=:id").setParameter("v", converter.legacy("*Line one*\nLine two")).setParameter("id", id).executeUpdate();
+        em.createNativeQuery("insert into task_history (task_id,type,field,actor_id,actor_name,occurred_at) values (:id,'FIELD_CHANGED','DESCRIPTION',:actor,'Test actor',now())")
+                .setParameter("id", id).setParameter("actor", pm.getId()).executeUpdate();
+        em.createNativeQuery("update task_comments set body=:v where task_id=:id").setParameter("v", oldComment).setParameter("id", id).executeUpdate();
+        em.createNativeQuery("insert into task_comments (task_id,body) values (:id,:v)").setParameter("v", oldComment).setParameter("id", id).executeUpdate();
+        em.clear();
+        var plan = repair.preview(pm, projectId, source);
+        assertEquals(0, plan.eligible());
+        assertTrue(plan.findings().stream().anyMatch(f -> f.status().equals("AMBIGUOUS_COMMENT")));
+        assertTrue(plan.findings().stream().anyMatch(f -> f.status().equals("EDITED_OR_SOURCE_DIFFERS")));
+    }
+
+    @Test void staleRepairPlanCannotBeApplied() {
+        byte[] source = formattedCsv();
+        importer.execute(pm, projectId, source, null, "", "IMPORT");
+        var link = issueLinks.findByProjectId(projectId).stream().filter(l -> l.getJiraKey().equals("PMP-11")).findFirst().orElseThrow();
+        long id = link.getTask().getId();
+        em.flush();
+        em.createNativeQuery("update tasks set description=:v where id=:id").setParameter("v", converter.legacy("*Line one*\nLine two")).setParameter("id", id).executeUpdate();
+        em.clear();
+        var plan = repair.preview(pm, projectId, source);
+        assertEquals(1, plan.eligible());
+        em.createNativeQuery("update tasks set description=:v where id=:id").setParameter("v", converter.convert("Changed after preview")).setParameter("id", id).executeUpdate();
+        em.clear();
+        assertThrows(BadRequestException.class, () -> repair.execute(pm, projectId, source, plan.planToken(), "REPAIR"));
+    }
+
+    private static byte[] formattedCsv() {
+        return new String(csv(), StandardCharsets.UTF_8).replace("Line one", "*Line one*").replace(";Nice!", ";*Nice!*").getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] csv() {
