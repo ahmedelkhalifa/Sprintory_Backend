@@ -473,3 +473,7 @@ Task creation and editing accept `startDate` and `dueDate` together. To remove b
 ## Milestones (PMP-46)
 
 `TaskResponse` adds `milestone` (`{ id, name, targetDate }` or `null`; a subtask shows its parent's). The list accepts `milestoneId={id}` or `noMilestone=true`. A task is linked or unlinked through `PUT /api/v1/tasks/{taskId}/milestone` (permission `MILESTONE_LINK`), never through the task PATCH; only top-level tasks can be linked. The change is a `FIELD_CHANGED` history entry with field `MILESTONE`. See [milestones-docs.md](./milestones-docs.md) for exact fields, errors and flows.
+
+## Allocations (PMP-52)
+
+A top-level task can carry **task allocations**: a person's planned share of their time for that task over a period, as a breakdown of their project allocation. They are read through `GET /api/v1/tasks/{taskId}/allocations` and created through `POST /api/v1/projects/{projectId}/allocations` with a `taskId`; `TaskResponse` does not change. Subtasks cannot be allocated. The allocation dialog suggests the task's `startDate` and `dueDate` as the period. Soft-deleting a task hides and ignores its allocations, and restoring it brings them back unchanged. See [allocations-docs.md](./allocations-docs.md) for exact fields, errors and flows.

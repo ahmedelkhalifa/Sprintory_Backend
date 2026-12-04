@@ -33,6 +33,10 @@ public enum AuditAction {
     MILESTONE_UPDATED(AuditArea.PROJECT),
     MILESTONE_DELETED(AuditArea.PROJECT),
     MILESTONE_RESTORED(AuditArea.PROJECT),
+    /** Allocations (PMP-52); the target is the allocated person. */
+    ALLOCATION_CREATED(AuditArea.PROJECT),
+    ALLOCATION_UPDATED(AuditArea.PROJECT),
+    ALLOCATION_DELETED(AuditArea.PROJECT),
 
     TASK_DELETED(AuditArea.TASK),
     /** Written by the task restore endpoint (PMP-131). */

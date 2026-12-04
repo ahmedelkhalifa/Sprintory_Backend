@@ -60,12 +60,22 @@ public enum ProjectPermission {
     /** Create, edit, delete and restore milestones (R12, PMP-46). Project Manager and Product Owner. */
     MILESTONE_MANAGE,
     /** Link tasks to a milestone and unlink them (R12, PMP-46). Everyone but the Viewer. */
-    MILESTONE_LINK;
+    MILESTONE_LINK,
+    /**
+     * Create, edit and delete allocations, and see all of them (R20, PMP-52). Project Manager, and
+     * workspace admins in every project of their workspace.
+     */
+    ALLOCATION_MANAGE,
+    /** See every allocation of the project, read-only (R20, PMP-52). Project Manager, Product Owner, Scrum Master. */
+    ALLOCATION_VIEW_ALL,
+    /** See one's own allocations (R20, PMP-52). Everyone but the Viewer; only its holders can be allocated. */
+    ALLOCATION_VIEW_OWN;
 
     /**
      * What a workspace admin may do in every project of their workspace, member or not: manage
-     * it, but not see its work unless they are a member (story 7).
+     * it, and allocate its people, but not see its work unless they are a member (story 7).
      */
     public static final Set<ProjectPermission> WORKSPACE_ADMIN = Collections.unmodifiableSet(EnumSet.of(
-            VIEW_PROJECT, EDIT_SETTINGS, ARCHIVE_PROJECT, MANAGE_MEMBERS, MANAGE_ROLES, CONFIGURE_BOARD));
+            VIEW_PROJECT, EDIT_SETTINGS, ARCHIVE_PROJECT, MANAGE_MEMBERS, MANAGE_ROLES, CONFIGURE_BOARD,
+            ALLOCATION_MANAGE));
 }
