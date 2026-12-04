@@ -61,6 +61,11 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
     List<Long> findCapacityUserIds(@Param("projectId") Long projectId,
                                    @Param("viewer") ProjectRole viewer);
 
+    /** Every member of the project with their user and roles, e.g. the rows of the Allocations page. */
+    @Query("select distinct pm from ProjectMember pm join fetch pm.user left join fetch pm.roles "
+            + "where pm.project.id = :projectId")
+    List<ProjectMember> findAllWithUserAndRolesByProjectId(@Param("projectId") Long projectId);
+
     /** The user's membership in the project with its roles loaded, or empty if they are not in it. */
     @Query("select pm from ProjectMember pm left join fetch pm.roles "
             + "where pm.project.id = :projectId and pm.user.id = :userId")

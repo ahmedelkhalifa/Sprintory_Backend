@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import team.sprintory_backend.allocation.repositories.AllocationRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -79,6 +80,7 @@ public class ProjectService {
     private final ProjectBoardService projectBoardService;
     private final TaskRepository taskRepository;
     private final TaskWatcherRepository taskWatcherRepository;
+    private final AllocationRepository allocationRepository;
     private final AuditLogService auditLog;
     private final ApplicationEventPublisher events;
 
@@ -255,6 +257,8 @@ public class ProjectService {
         taskRepository.unassignInProject(project.getId(), userId);
         // Nothing more from this project reaches them (docs/notifications-docs.md §7).
         taskWatcherRepository.deleteInProject(project.getId(), userId);
+        // Running allocations end today, future ones go (docs/allocations-docs.md §5).
+        allocationRepository.endOrDeleteInProject(project.getId(), userId);
         if (deleted > 0 && removed != null) {
             auditLog.record(project.getWorkspace(), user, AuditAction.PROJECT_MEMBER_REMOVED, removed, project,
                     AuditChange.of("roles", oldRoles, null));
@@ -282,6 +286,10 @@ public class ProjectService {
         target.getRoles().clear();
         target.getRoles().addAll(wanted);
         ProjectMember saved = projectMemberRepository.save(target);
+        // Only people who hold ALLOCATION_VIEW_OWN can be allocated: a Viewer-only member loses theirs.
+        if (!ProjectRole.permissionsOf(wanted).contains(ProjectPermission.ALLOCATION_VIEW_OWN)) {
+            allocationRepository.endOrDeleteInProject(project.getId(), userId);
+        }
         String newRoles = rolesText(wanted);
         if (!newRoles.equals(oldRoles)) {
             auditLog.record(project.getWorkspace(), user, AuditAction.PROJECT_ROLES_CHANGED,

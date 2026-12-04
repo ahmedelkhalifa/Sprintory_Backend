@@ -80,6 +80,9 @@ public class NotificationEmails {
                     : "You were mentioned in the " + subject.project().getName() + " chat";
             case PROJECT_MEMBER_ADDED -> "You were added to " + subject.project().getName();
             case PROJECT_ROLES_CHANGED -> "Your roles in " + subject.project().getName() + " changed";
+            case ALLOCATION_ADDED -> "You were allocated to " + subject.project().getName();
+            case ALLOCATION_CHANGED -> "Your allocation in " + subject.project().getName() + " changed";
+            case ALLOCATION_REMOVED -> "Your allocation in " + subject.project().getName() + " was removed";
             case SPRINT_STARTED -> "A sprint started in " + subject.project().getName();
             case SPRINT_COMPLETED -> "A sprint was completed in " + subject.project().getName();
             case SPRINT_CANCELLED -> "A sprint was cancelled in " + subject.project().getName();

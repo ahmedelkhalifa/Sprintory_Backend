@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import team.sprintory_backend.allocation.repositories.AllocationRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -55,6 +56,7 @@ public class WorkspaceService {
     private final TeamMemberRepository teamMemberRepository;
     private final TaskRepository taskRepository;
     private final TaskWatcherRepository taskWatcherRepository;
+    private final AllocationRepository allocationRepository;
     private final AuditLogService auditLog;
 
     /** Creates an empty workspace and makes the caller its admin. */
@@ -194,6 +196,7 @@ public class WorkspaceService {
         String oldRole = target.getRole().name();
         taskRepository.unassignInWorkspace(workspaceId, userId);
         taskWatcherRepository.deleteInWorkspace(workspaceId, userId);
+        allocationRepository.endOrDeleteInWorkspace(workspaceId, userId);
         workspaceMemberRepository.delete(target);
         auditLog.record(caller.getWorkspace(), user,
                 leaving ? AuditAction.MEMBER_LEFT : AuditAction.MEMBER_REMOVED,

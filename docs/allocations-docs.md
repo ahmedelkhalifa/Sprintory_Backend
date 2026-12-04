@@ -63,7 +63,7 @@ All paths are under `/api/v1`. Bodies are JSON in `camelCase`. Every endpoint ne
 | 3.4 | DELETE | `/allocations/{allocationId}` | none | `204` | `ALLOCATION_MANAGE` |
 | 3.5 | GET | `/projects/{projectId}/allocations/load?userId=&startDate=&endDate=&percent=&taskId=&excludeAllocationId=` | none | `200` + `AllocationLoadResponse` | `ALLOCATION_MANAGE` |
 | 3.6 | GET | `/tasks/{taskId}/allocations` | none | `200` + `TaskAllocationsResponse` | as 3.1 |
-| 3.7 | GET | `/projects/{projectId}/team-capacity/summary` | none | `200` + `TeamCapacitySummary` | as 3.1 |
+| 3.7 | GET | `/projects/{projectId}/team-capacity/summary` | none | `200` + `TeamCapacitySummaryResponse` | as 3.1 |
 
 Also changed:
 
@@ -157,7 +157,7 @@ There is no endpoint that reads one allocation by id; the list carries everythin
   "allocations": [ /* AllocationResponse of this task, by startDate then id */ ]
 }
 
-// TeamCapacitySummary (3.7); PMP-53 adds fields to it later
+// TeamCapacitySummaryResponse (3.7); PMP-53 adds fields to it later
 {
   "scope": "ALL",                 // as in 3.1
   "canManage": true,
@@ -290,6 +290,7 @@ Every error has the usual shape ([API conventions §4](./api-conventions.md)). B
 | `400 BAD_REQUEST` | 3.2, 3.5, a task that is missing, deleted or in another project | "Only live tasks of this project can be allocated." |
 | `400 BAD_REQUEST` | 3.2, 3.5, 3.6, a subtask | "Subtasks cannot be allocated. Allocate the parent task." |
 | `400 BAD_REQUEST` | 3.5, a missing or invalid parameter | "'userId' is required." / "Invalid value for 'startDate'." and the like |
+| `400 BAD_REQUEST` | 3.5, `percent` outside 1–100 | "'percent' must be between 1 and 100." |
 | `403 ACCESS_DENIED` | any, without the permission | "You do not have access to this resource." |
 | `404 RESOURCE_NOT_FOUND` | 3.1, 3.2, 3.5, 3.7 | "Project not found." |
 | `404 RESOURCE_NOT_FOUND` | 3.3, 3.4 | "Allocation not found." |
@@ -344,6 +345,7 @@ A task allocation is a breakdown of the person's project allocation. For every d
 | The project becomes **`COMPLETED` / `ARCHIVED`** (PMP-63) | Allocations are read-only (`409 CONFLICT`) and no longer count in the person's total seen from other projects. |
 | A person's **account is deleted** | Their allocations are deleted with it. |
 
+- The ending or deleting on removal also covers allocations on soft-deleted tasks, so restoring such a task never brings back an allocation of someone who left.
 - The ending or deleting on removal writes **no audit entry and no notification**. The removal itself is logged once, as for tasks and teams ([audit-log-docs.md](./audit-log-docs.md)).
 - Allocations do not change task assignees, sprint capacity (PMP-39) or time logs, and none of those change allocations.
 
@@ -356,7 +358,7 @@ A task allocation is a breakdown of the person's project allocation. For every d
 | `action` | Written when | `changes` |
 | --- | --- | --- |
 | `ALLOCATION_CREATED` | 3.2 succeeds | `task`: null → `MOB-42 Fix login` (task allocations only); `percent`: null → `60`; `startDate`: null → date; `endDate`: null → date (only when given); `note`: null → text (only when given) |
-| `ALLOCATION_UPDATED` | 3.3 changes at least one field | only the fields that changed, in this order: `percent`, `startDate`, `endDate`, `note` (old → new; `null` = until further notice / no note); plus `task` (unchanged, as context) for a task allocation |
+| `ALLOCATION_UPDATED` | 3.3 changes at least one field | for a task allocation first `task` (the same value on both sides, as context); then only the fields that changed, in this order: `percent`, `startDate`, `endDate`, `note` (old → new; `null` = until further notice / no note) |
 | `ALLOCATION_DELETED` | 3.4 succeeds | `task` (task allocations only), `percent`, `startDate`, `endDate`: the values → null |
 
 Refused requests, saves that change nothing and the automatic ending on removal write nothing.
@@ -494,11 +496,11 @@ As of 4 Dec 2026:
 | This contract | Written before the code (4 Dec), agreed with the backend owner |
 | Permissions `ALLOCATION_MANAGE`, `ALLOCATION_VIEW_ALL`, `ALLOCATION_VIEW_OWN` | Done; matrix tested in `ProjectRoleTest` |
 | `V25__allocations.sql`, entity, repository | Done; V25 applies on PostgreSQL 16 and `ddl-auto=validate` passes |
-| `AllocationLoad` (peak, task-share warnings) | Not started |
-| Create, list, edit, delete (3.1–3.4, 3.6), audit entries | Not started |
-| Load check (3.5) and save warnings | Not started |
-| Team capacity summary (3.7) | Not started |
-| Notifications | Not started |
-| Ending and deleting on member removal (§5) | Not started |
-| Integration test on PostgreSQL (including two concurrent overlapping saves, criterion 27) | Not started |
+| `AllocationLoad` (peak, task-share warnings) | Done; `AllocationLoadTest` |
+| Create, list, edit, delete (3.1–3.4, 3.6), audit entries | Done; `AllocationServiceTest` |
+| Load check (3.5) and save warnings | Done; `AllocationServiceTest` |
+| Team capacity summary (3.7) | Done; `AllocationServiceTest` |
+| Notifications | Done; `AllocationServiceTest`, `NotificationListenerTest` |
+| Ending and deleting on member removal (§5) | Done; `ProjectServiceTest`, `WorkspaceServiceTest` |
+| Integration test on PostgreSQL (including two concurrent overlapping saves, criterion 27) | Done; `AllocationIntegrationTest`; `clean verify` green 4 Dec 2026 (1201 tests) |
 | Frontend (Alex) and acceptance test (Amir) | Not started |

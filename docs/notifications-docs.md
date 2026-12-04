@@ -494,7 +494,7 @@ As of 4 Nov 2026, on branch `features/notifications`:
 | Chat mentions (PMP-137) | Done (6 Nov 2026). `ChatService` publishes `ProjectChatMentioned` on send and edit, with the newly added ids only; `NotificationListenerTest`, `NotificationEmailsTest`, and `MentionIntegrationTest` end to end on PostgreSQL |
 | Producers for sprints (PMP-119, PMP-41) | Done: start, close and cancel publish their events; `SprintReminderJob` publishes `SprintOverdue` daily (V16 adds the type) |
 | Retrospectives (PMP-44) | Done (25 Nov 2026): `RETRO_REMINDER`, `RETRO_OPENED`, `RETRO_CLOSED` and card mentions, the `sprint` part and the `SPRINT` open target (V18 adds the types and columns); `NotificationListenerTest`, `NotificationServiceTest`, `NotificationEmailsTest`, `RetroServiceTest` |
-| Allocations (PMP-52) | Contract written (4 Dec 2026), code not started: `ALLOCATION_ADDED`, `ALLOCATION_CHANGED`, `ALLOCATION_REMOVED` ([allocations-docs.md §6](./allocations-docs.md#6-audit-log-and-notifications)) |
+| Allocations (PMP-52) | Written (4 Dec 2026): `AllocationChanged` → `ALLOCATION_ADDED`, `ALLOCATION_CHANGED`, `ALLOCATION_REMOVED` ([allocations-docs.md §6](./allocations-docs.md#6-audit-log-and-notifications)); `NotificationListenerTest` |
 | Frontend (PMP-114) and acceptance test (PMP-115) | Not started |
 
 ---

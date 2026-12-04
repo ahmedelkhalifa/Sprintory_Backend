@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -66,6 +67,17 @@ public class Allocation extends BaseEntity {
     @JoinColumn(name = "task_id", updatable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Task task;
+
+    /**
+     * The same {@code task_id} column, read-only, for queries only. A join-fetched {@code task}
+     * hides a deleted task ({@code @SQLRestriction} on Task), so {@code a.task is null} would be
+     * true for it; {@code a.taskId} always tests the column (AllocationRepository.LIVE_TASK).
+     * Null in memory until reloaded; code uses {@link #getTask()}.
+     */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @Column(name = "task_id", insertable = false, updatable = false)
+    private Long taskId;
 
     /** Share of full working time, 1–100 ({@code ck_allocations_percent}). */
     @Column(nullable = false)

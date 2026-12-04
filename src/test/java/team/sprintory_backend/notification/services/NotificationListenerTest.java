@@ -3,6 +3,7 @@ package team.sprintory_backend.notification.services;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -23,6 +24,8 @@ import team.sprintory_backend.notification.events.ProjectChatMentioned;
 import team.sprintory_backend.notification.events.PasswordReset;
 import team.sprintory_backend.notification.events.ProjectMemberAdded;
 import team.sprintory_backend.notification.events.ProjectRolesChanged;
+import team.sprintory_backend.notification.events.AllocationChanged;
+import team.sprintory_backend.allocation.models.Allocation;
 import team.sprintory_backend.notification.events.RepeatedLoginFailures;
 import team.sprintory_backend.notification.events.RetroClosed;
 import team.sprintory_backend.notification.events.RetroMentioned;
@@ -351,6 +354,24 @@ class NotificationListenerTest {
 
         verifyNotified(17L, NotificationType.PROJECT_ROLES_CHANGED,
                 "Damir Gabaidullin changed your roles in \"Mobile App\" to Project Manager, Member");
+    }
+
+    // --- allocations (PMP-52) ---
+
+    @Test
+    void anAllocationIsToldOnlyToTheAllocatedPersonAndATaskAllocationOpensTheTask() {
+        Allocation onTask = new Allocation(project, ada, task, 25, LocalDate.of(2027, 1, 5), null, "secret note");
+        Allocation own = new Allocation(project, damir, null, 60, LocalDate.of(2027, 1, 5), LocalDate.of(2027, 1, 30), null);
+
+        listener.on(new AllocationChanged(AllocationChanged.Kind.ADDED, onTask, damir));
+        listener.on(new AllocationChanged(AllocationChanged.Kind.REMOVED, own, damir));
+
+        verify(notifications).create(eq(17L), eq(NotificationType.ALLOCATION_ADDED),
+                argThat(subject -> subject.task() == task),
+                eq("Damir Gabaidullin allocated you 25% to MOB-42 \"Fix login\" from 5 Jan 2027 until further notice"),
+                isNull());
+        verifyNotNotified(31L);
+        verifyNotNotified(18L);
     }
 
     // --- sprints ---
