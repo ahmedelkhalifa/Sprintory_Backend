@@ -1,6 +1,9 @@
 package team.sprintory_backend.allocation.services;
 
 import team.sprintory_backend.allocation.dto.AllocationWarning;
+import team.sprintory_backend.allocation.dto.WorkloadResponse;
+
+import java.time.DayOfWeek;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -83,6 +86,66 @@ public final class AllocationLoad {
             warnings.add(exceeded);
         }
         return warnings;
+    }
+
+    /** Expand the existing sweep into daily values for a bounded, inclusive reporting range. */
+    public static List<Peak> daily(List<Span> here, List<Span> others, LocalDate from, LocalDate to) {
+        List<Step> changes = steps(from, to, here, others);
+        List<Peak> days = new ArrayList<>();
+        int step = 0;
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            while (step + 1 < changes.size() && !changes.get(step + 1).day().isAfter(day)) step++;
+            int[] totals = changes.get(step).totals();
+            days.add(new Peak(day, totals[0], totals[1]));
+        }
+        return List.copyOf(days);
+    }
+
+    /** Weekly buckets end on Sunday (or the requested end); partial boundary weeks are clipped. */
+    public static List<WorkloadResponse.Bucket> buckets(List<Peak> days, boolean weekly) {
+        List<WorkloadResponse.Bucket> result = new ArrayList<>();
+        int start = 0;
+        while (start < days.size()) {
+            int end = start;
+            if (weekly) {
+                while (end + 1 < days.size() && days.get(end).date().getDayOfWeek() != DayOfWeek.SUNDAY) end++;
+            }
+            Peak peak = days.get(start);
+            List<LocalDate> dates = new ArrayList<>();
+            for (int i = start; i <= end; i++) {
+                Peak candidate = days.get(i);
+                if (candidate.total() > peak.total()) {
+                    peak = candidate;
+                    dates.clear();
+                }
+                if (candidate.total() == peak.total()) dates.add(candidate.date());
+            }
+            result.add(new WorkloadResponse.Bucket(days.get(start).date(), days.get(end).date(),
+                    peak.thisProject(), peak.otherProjects(), peak.total(),
+                    WorkloadResponse.Level.of(peak.total()), List.copyOf(dates)));
+            start = end + 1;
+        }
+        return List.copyOf(result);
+    }
+
+    /** Merge consecutive overloaded days, regardless of changes in the percentage or week. */
+    public static List<WorkloadResponse.Warning> warnings(Long userId, List<Peak> days) {
+        List<WorkloadResponse.Warning> result = new ArrayList<>();
+        LocalDate start = null, end = null;
+        int peak = 0;
+        for (Peak day : days) {
+            if (WorkloadResponse.Level.of(day.total()) == WorkloadResponse.Level.OVERALLOCATED) {
+                if (start == null) start = day.date();
+                end = day.date();
+                peak = Math.max(peak, day.total());
+            } else if (start != null) {
+                result.add(new WorkloadResponse.Warning(userId, start, end, peak));
+                start = null;
+                peak = 0;
+            }
+        }
+        if (start != null) result.add(new WorkloadResponse.Warning(userId, start, end, peak));
+        return List.copyOf(result);
     }
 
     /** From {@code day} until the next step, list {@code i} totals {@code totals[i]}. */

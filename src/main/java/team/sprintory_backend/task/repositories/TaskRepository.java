@@ -43,6 +43,17 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
             nativeQuery = true)
     int clearSprintAssignmentsIncludingDeleted(@Param("sprintId") Long sprintId);
 
+    /** PMP-53: open assigned top-level tasks, grouped by the requested people in this project. */
+    @Query("""
+            select t.assignee.id, count(t) from Task t
+            where t.project.id = :projectId and t.parent is null
+              and t.assignee.id in :userIds and t.status.category <> :done
+            group by t.assignee.id
+            """)
+    List<Object[]> countOpenAssignedTopLevel(@Param("projectId") Long projectId,
+                                            @Param("userIds") Collection<Long> userIds,
+                                            @Param("done") BoardColumnCategory done);
+
     /** Only live top-level tasks count for board WIP. */
     long countByProjectIdAndStatusIdAndParentIsNull(Long projectId, Long statusId);
 

@@ -81,7 +81,8 @@ class AllocationServiceTest {
         access = mock(ProjectAccess.class);
         audit = mock(AuditLogService.class);
         events = mock(ApplicationEventPublisher.class);
-        service = new AllocationService(allocations, members, tasks, projects, access, audit, events);
+        service = new AllocationService(allocations, members, tasks, projects, access, audit, events,
+                new WorkloadService(allocations, members, tasks, access));
 
         workspace = Workspace.builder().id(1L).name("Acme").slug("acme").build();
         project = Project.builder().id(10L).workspace(workspace).name("Mobile").key("MOB")
@@ -112,7 +113,8 @@ class AllocationServiceTest {
     }
 
     private ProjectAccessResult accessAs(User caller, ProjectRole role) {
-        return accessWith(caller, ProjectRole.permissionsOf(List.of(role)));
+        return new ProjectAccessResult(project, WorkspaceMember.builder().workspace(workspace).user(caller).build(),
+                member(caller, role), ProjectRole.permissionsOf(List.of(role)));
     }
 
     private ProjectMember member(User user, ProjectRole role) {

@@ -232,6 +232,11 @@ Contract: `docs/time-reporting-docs.md`; `TimeReportService` authorizes the read
 - **Leaving:** every path that takes someone out of a project or workspace, or makes them unable to be allocated, calls `AllocationRepository.endOrDeleteInProject` / `endOrDeleteInWorkspace` next to `unassignIn...` (running allocations end today, future ones are soft-deleted; no audit, no notification).
 - Audit `ALLOCATION_CREATED/UPDATED/DELETED` (target: the person) and the `AllocationChanged` event only on real changes.
 
+## Workload (PMP-53)
+
+- Contract: `docs/workload-docs.md`. Read-only on V25, no new migration or permissions. `WorkloadService` uses the existing `AllocationLoad` sweep line and bulk queries. Current non-Viewer members only; the workload API requires project membership, unlike the allocations admin exception. The capacity response's `workloadScope` controls its new fields independently of the original allocation scope.
+- The workload query must filter raw `taskId is null`, active projects, live allocations and current memberships, and never expose other project identities. Weekly peaks use the first tied day's split; every tied date is included. Warnings merge consecutive overloaded days. No notifications or writes.
+
 ## Comments, mentions and task history (R10, R26)
 
 Contracts: `docs/comments-docs.md`, `docs/mentions-docs.md` (also the rich-text format) and `docs/task-history-docs.md`. Change the code and the matching file in the same PR. Both tables are in `V11__task_history.sql`.
