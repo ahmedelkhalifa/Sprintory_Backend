@@ -9,6 +9,8 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import team.sprintory_backend.allocation.models.Allocation;
+import team.sprintory_backend.notification.events.AllocationChanged;
 import team.sprintory_backend.notification.events.Mentioned;
 import team.sprintory_backend.notification.events.ProjectChatMentioned;
 import team.sprintory_backend.notification.events.PasswordReset;
@@ -137,6 +139,28 @@ public class NotificationListener {
         deliver(NotificationType.PROJECT_ROLES_CHANGED, NotificationSubject.project(event.project(), event.actor()),
                 List.of(event.member().getId()),
                 NotificationMessages.rolesChanged(event.actor(), event.project(), event.roles()), null);
+    }
+
+    // --- allocations (PMP-52) ---
+
+    /** To the allocated person only; a task allocation points to the task, a project allocation to the project. */
+    @EventListener
+    public void on(AllocationChanged event) {
+        Allocation allocation = event.allocation();
+        NotificationSubject subject = allocation.isTaskAllocation()
+                ? NotificationSubject.task(allocation.getTask(), event.actor())
+                : NotificationSubject.project(allocation.getProject(), event.actor());
+        NotificationType type = switch (event.kind()) {
+            case ADDED -> NotificationType.ALLOCATION_ADDED;
+            case CHANGED -> NotificationType.ALLOCATION_CHANGED;
+            case REMOVED -> NotificationType.ALLOCATION_REMOVED;
+        };
+        String message = switch (event.kind()) {
+            case ADDED -> NotificationMessages.allocationAdded(event.actor(), allocation);
+            case CHANGED -> NotificationMessages.allocationChanged(event.actor(), allocation);
+            case REMOVED -> NotificationMessages.allocationRemoved(event.actor(), allocation);
+        };
+        deliver(type, subject, List.of(allocation.getUser().getId()), message, null);
     }
 
     // --- sprints (PMP-119, PMP-122) ---

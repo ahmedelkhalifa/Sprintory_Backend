@@ -34,6 +34,7 @@ import team.sprintory_backend.project.exceptions.LastProjectManagerException;
 import team.sprintory_backend.project.exceptions.ProjectKeyTakenException;
 import team.sprintory_backend.retro.exceptions.RetroConflictException;
 import team.sprintory_backend.milestone.exceptions.MilestoneConflictException;
+import team.sprintory_backend.allocation.exceptions.AllocationConflictException;
 import team.sprintory_backend.security.exceptions.EmailAlreadyRegisteredException;
 import team.sprintory_backend.security.exceptions.InvalidTokenException;
 import team.sprintory_backend.security.exceptions.ProviderMismatchException;
@@ -127,6 +128,13 @@ public class ExceptionHandler {
     @org.springframework.web.bind.annotation.ExceptionHandler(MilestoneConflictException.class)
     public ResponseEntity<ErrorResponse> handleMilestoneConflict(MilestoneConflictException e,
                                                                  HttpServletRequest request) {
+        return body(HttpStatus.CONFLICT.value(), e.getCode(), e.getMessage(), request);
+    }
+
+    /** Every allocation 409 carries its own code (docs/allocations-docs.md §3). */
+    @org.springframework.web.bind.annotation.ExceptionHandler(AllocationConflictException.class)
+    public ResponseEntity<ErrorResponse> handleAllocationConflict(AllocationConflictException e,
+                                                                  HttpServletRequest request) {
         return body(HttpStatus.CONFLICT.value(), e.getCode(), e.getMessage(), request);
     }
 

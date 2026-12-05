@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
+import team.sprintory_backend.allocation.repositories.AllocationRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -81,6 +82,7 @@ class ProjectServiceTest {
     private ProjectBoardService boardService;
     private TaskRepository taskRepository;
     private TaskWatcherRepository taskWatcherRepository;
+    private AllocationRepository allocationRepository;
     private AuditLogService auditLog;
     private ApplicationEventPublisher events;
 
@@ -101,12 +103,13 @@ class ProjectServiceTest {
         boardService = mock(ProjectBoardService.class);
         taskRepository = mock(TaskRepository.class);
         taskWatcherRepository = mock(TaskWatcherRepository.class);
+        allocationRepository = mock(AllocationRepository.class);
         auditLog = mock(AuditLogService.class);
         events = mock(ApplicationEventPublisher.class);
         service = new ProjectService(charterRepository, projectRepository, projectMemberRepository, workspaceMemberRepository,
                 teamRepository, teamMemberRepository, workspaceAccess,
                 new ProjectAccess(projectRepository, projectMemberRepository, workspaceAccess), boardService,
-                taskRepository, taskWatcherRepository, auditLog, events);
+                taskRepository, taskWatcherRepository, allocationRepository, auditLog, events);
 
         workspace = Workspace.builder().id(WORKSPACE_ID).name("Acme").slug("acme").build();
         project = Project.builder().id(PROJECT_ID).workspace(workspace).name("Mobile App").key("MOB")
@@ -554,6 +557,7 @@ class ProjectServiceTest {
         verify(projectMemberRepository, never()).deleteByProjectIdAndUserId(anyLong(), anyLong());
         verify(taskRepository, never()).unassignInProject(anyLong(), anyLong());
         verify(taskWatcherRepository, never()).deleteInProject(anyLong(), anyLong());
+        verify(allocationRepository, never()).endOrDeleteInProject(anyLong(), anyLong());
     }
 
     @Test
@@ -567,6 +571,7 @@ class ProjectServiceTest {
         verify(projectMemberRepository).deleteByProjectIdAndUserId(PROJECT_ID, member.getId());
         verify(taskRepository).unassignInProject(PROJECT_ID, member.getId());
         verify(taskWatcherRepository).deleteInProject(PROJECT_ID, member.getId());
+        verify(allocationRepository).endOrDeleteInProject(PROJECT_ID, member.getId());
     }
 
     @Test
@@ -609,6 +614,7 @@ class ProjectServiceTest {
         assertEquals(Set.of(ProjectRole.PRODUCT_OWNER, ProjectRole.SCRUM_MASTER), saved.getValue().getRoles());
         assertEquals(12L, response.userId());
         assertEquals(Set.of(ProjectRole.PRODUCT_OWNER, ProjectRole.SCRUM_MASTER), response.roles());
+        verify(allocationRepository, never()).endOrDeleteInProject(anyLong(), anyLong());
     }
 
     @Test
@@ -620,6 +626,8 @@ class ProjectServiceTest {
         service.setRoles(admin, PROJECT_ID, member.getId(), Set.of(ProjectRole.VIEWER));
 
         verify(projectMemberRepository).save(any(ProjectMember.class));
+        // A Viewer cannot be allocated (PMP-52).
+        verify(allocationRepository).endOrDeleteInProject(PROJECT_ID, member.getId());
     }
 
     @Test

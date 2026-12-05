@@ -162,7 +162,7 @@ Call this when the user clicks a notification. It **marks the notification read*
 - **Response `200`** is a `NotificationTargetResponse`:
   - `kind: "TASK"`: navigate to the task (`projectId`, `taskId`, `taskKey`).
   - `kind: "SPRINT"`: navigate to the sprint's page (`projectId`, `sprintId`). Sprint completed/cancelled and the retro notifications; the sprint page offers "Open retro" through `retroId` ([retrospectives-docs.md §7.2](./retrospectives-docs.md#72-notification-clicks)).
-  - `kind: "PROJECT"`: navigate to the project (project membership, roles, sprint started and sprint overdue).
+  - `kind: "PROJECT"`: navigate to the project (project membership, roles, sprint started and sprint overdue). For the `ALLOCATION_*` types, open the project's Allocations page instead ([allocations-docs.md §7.5](./allocations-docs.md#75-notifications)).
   - `kind: "NONE"`: there is nothing to open. This covers workspace invitations ("open the invitation email to join") and security notifications. Just show the message.
 - **`404 RESOURCE_NOT_FOUND`** when:
   - the id does not exist or belongs to someone else (the notification is then *not* marked read);
@@ -284,6 +284,9 @@ Every `type` value, its preference `category`, who receives it and what it links
 | `MENTIONED` | `MENTION` | Someone @mentions you, or a team you are in, in a comment, a task or subtask description (PMP-136), a project chat message (PMP-137), or a retrospective card (PMP-44). Editing notifies **only newly added** mentions. | the mentioned users. For `@team`, the team's members who are in this project. This includes people who unwatched the task. | yes, with `excerpt` | `TASK`; `PROJECT` for a chat mention; `SPRINT` for a retro card | *Damir Gabaidullin mentioned you in MOB-42 "Fix login"*; in the chat: *Damir Gabaidullin mentioned you in the "Mobile App" chat*; on a card: *Damir Gabaidullin mentioned you in the retrospective of "MOB Sprint 3"* |
 | `PROJECT_MEMBER_ADDED` | `PROJECT_MEMBERSHIP` | You are added to a project, directly or through a team (`POST /projects/{id}/members`, `/teams`). The creator of a new project gets nothing (they are the actor). | the added person | no | `PROJECT` | *Damir Gabaidullin added you to the project "Mobile App"* |
 | `PROJECT_ROLES_CHANGED` | `PROJECT_MEMBERSHIP` | Your project roles change (`PUT /projects/{id}/members/{userId}/roles`) and the set actually differs | the person whose roles changed | no | `PROJECT` | *Damir Gabaidullin changed your roles in "Mobile App" to Project Manager, Member* |
+| `ALLOCATION_ADDED` | `PROJECT_MEMBERSHIP` | Someone allocates you to a project or a task (`POST /projects/{id}/allocations`, PMP-52) | the allocated person | for a task allocation | `PROJECT`; `TASK` for a task allocation | *Ada Lovelace allocated you 60% to "Mobile App" from 5 Jan 2027 to 30 Jan 2027* |
+| `ALLOCATION_CHANGED` | `PROJECT_MEMBERSHIP` | Someone edits your allocation (`PUT /allocations/{id}`) and a value actually changes | the allocated person | as above | as above | *Ada Lovelace changed your allocation to "Mobile App": 40% from 5 Jan 2027 until further notice* |
+| `ALLOCATION_REMOVED` | `PROJECT_MEMBERSHIP` | Someone deletes your allocation (`DELETE /allocations/{id}`). Allocations ended or deleted because you left the project send nothing. | the allocated person | as above | as above | *Ada Lovelace removed your allocation of 60% to "Mobile App" (5 Jan 2027 to 30 Jan 2027)* |
 | `SPRINT_STARTED` | `SPRINT` | A sprint is started. **Published by PMP-119 at sprint start.** | every project member | no | `PROJECT` | *Damir Gabaidullin started "MOB Sprint 4" in "Mobile App"* |
 | `SPRINT_COMPLETED` | `SPRINT` | A sprint is closed. **Published by PMP-41 at close.** | every project member | no | `SPRINT` | *Damir Gabaidullin completed "MOB Sprint 4" in "Mobile App"* |
 | `SPRINT_CANCELLED` | `SPRINT` | A sprint is cancelled. **Published by PMP-41 at cancel**; the reason is never sent. | every project member | no | `SPRINT` | *Damir Gabaidullin cancelled "MOB Sprint 4" in "Mobile App"* |
@@ -316,7 +319,7 @@ The matrix the preferences page shows, in this order, with the defaults. **A use
 | `MENTION` | `MENTIONED` | on | **on** | no |
 | `COMMENT` | `TASK_COMMENTED` | on | off | no |
 | `STATUS_CHANGE` | `TASK_STATUS_CHANGED` | on | off | no |
-| `PROJECT_MEMBERSHIP` | `PROJECT_MEMBER_ADDED`, `PROJECT_ROLES_CHANGED` | on | off | no |
+| `PROJECT_MEMBERSHIP` | `PROJECT_MEMBER_ADDED`, `PROJECT_ROLES_CHANGED`, `ALLOCATION_ADDED`, `ALLOCATION_CHANGED`, `ALLOCATION_REMOVED` | on | off | no |
 | `SPRINT` | `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_CANCELLED`, `SPRINT_OVERDUE`, `RETRO_REMINDER`, `RETRO_OPENED`, `RETRO_CLOSED` | on | off | no |
 | `INVITATION` | `WORKSPACE_INVITATION` | on | on | **yes** |
 | `SECURITY` | `PASSWORD_RESET`, `LOGIN_FAILED_REPEATED` | on | on | **yes** |
@@ -394,6 +397,7 @@ Emails contain the task key, title, the excerpt if any, a link to the item, and 
    | `MENTIONED` | `[Sprintory] MOB-42 Fix login: you were mentioned`; in the chat: `[Sprintory] You were mentioned in the Mobile App chat`; on a retro card: `[Sprintory] You were mentioned in a retrospective in Mobile App` |
    | `PROJECT_MEMBER_ADDED` | `[Sprintory] You were added to Mobile App` |
    | `PROJECT_ROLES_CHANGED` | `[Sprintory] Your roles in Mobile App changed` |
+   | `ALLOCATION_ADDED` / `ALLOCATION_CHANGED` / `ALLOCATION_REMOVED` | `[Sprintory] You were allocated to Mobile App` / `Your allocation in Mobile App changed` / `Your allocation in Mobile App was removed` |
    | `SPRINT_STARTED` / `SPRINT_COMPLETED` / `SPRINT_CANCELLED` | `[Sprintory] A sprint started in Mobile App` / `… was completed in …` / `… was cancelled in …` |
    | `SPRINT_OVERDUE` | `[Sprintory] A sprint is past its end date in Mobile App` |
    | `RETRO_REMINDER` / `RETRO_OPENED` / `RETRO_CLOSED` | `[Sprintory] Time for a retrospective in Mobile App` / `A retrospective opened in …` / `A retrospective was closed in …` |
@@ -490,6 +494,7 @@ As of 4 Nov 2026, on branch `features/notifications`:
 | Chat mentions (PMP-137) | Done (6 Nov 2026). `ChatService` publishes `ProjectChatMentioned` on send and edit, with the newly added ids only; `NotificationListenerTest`, `NotificationEmailsTest`, and `MentionIntegrationTest` end to end on PostgreSQL |
 | Producers for sprints (PMP-119, PMP-41) | Done: start, close and cancel publish their events; `SprintReminderJob` publishes `SprintOverdue` daily (V16 adds the type) |
 | Retrospectives (PMP-44) | Done (25 Nov 2026): `RETRO_REMINDER`, `RETRO_OPENED`, `RETRO_CLOSED` and card mentions, the `sprint` part and the `SPRINT` open target (V18 adds the types and columns); `NotificationListenerTest`, `NotificationServiceTest`, `NotificationEmailsTest`, `RetroServiceTest` |
+| Allocations (PMP-52) | Written (4 Dec 2026): `AllocationChanged` → `ALLOCATION_ADDED`, `ALLOCATION_CHANGED`, `ALLOCATION_REMOVED` ([allocations-docs.md §6](./allocations-docs.md#6-audit-log-and-notifications)); `NotificationListenerTest` |
 | Frontend (PMP-114) and acceptance test (PMP-115) | Not started |
 
 ---
@@ -513,6 +518,7 @@ As of 4 Nov 2026, on branch `features/notifications`:
 | 3 Nov 2026 | `SPRINT_CANCELLED` is defined next to started and completed, because PMP-41 notifies members on cancel too. Comment, mention and sprint types are defined now, so those features need no migration. |
 | 9 Nov 2026 | `SPRINT_OVERDUE` (PMP-41, V16): a daily reminder to the **Scrum Masters only** while the active sprint is past its end date, in the `SPRINT` category so the same switch controls it. |
 | 6 Nov 2026 | A chat mention is its own event, `ProjectChatMentioned`, not `Mentioned` with an optional task: a chat has no task, and `Mentioned` keeps its task. It reuses the `MENTIONED` type and the `MENTION` preference (no migration), and the notification is about the project. |
+| 4 Dec 2026 | Allocations (PMP-52, [allocations-docs.md §6](./allocations-docs.md#6-audit-log-and-notifications)): three types `ALLOCATION_ADDED` / `CHANGED` / `REMOVED` in the existing `PROJECT_MEMBERSHIP` category (V25 adds the types), to the allocated person only. Task allocations point to the task, project allocations to the project. The note is never sent. |
 | 25 Nov 2026 | Retrospectives (PMP-44, [retrospectives-docs.md §6](./retrospectives-docs.md#6-notifications)): three types in the existing `SPRINT` category. Notifications gain a `sprint` snapshot (`sprint_id`, `sprint_name`, no foreign key) and a `SPRINT` open target, which sprint completed/cancelled now use too. A card mention is its own event, `RetroMentioned`, like the chat. The reminder's recipients come from the permission matrix (roles with `RETRO_MANAGE`), and the person who ended the sprint is left out like every actor; so retro managers get two notifications when a sprint ends: the sprint one and the reminder. |
 
 ---
@@ -540,6 +546,9 @@ events.publishEvent(new SprintCancelled(project, user, sprint));
 events.publishEvent(new RetroOpened(project, user, sprint));
 events.publishEvent(new RetroClosed(project, user, sprint));
 events.publishEvent(new RetroMentioned(project, user, sprint, newlyMentionedUserIds, plainText));
+
+// PMP-52 (AllocationService), after create, a real edit, or delete; the listener notifies the allocated person:
+events.publishEvent(new AllocationChanged(AllocationChanged.Kind.ADDED, allocation, user));
 
 // PMP-41 SprintReminderJob, daily at 09:00 UTC, one transaction per overdue active sprint:
 events.publishEvent(new SprintOverdue(sprint.getProject(), sprint.getName(), daysOverdue));

@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
+import team.sprintory_backend.allocation.repositories.AllocationRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -65,6 +66,7 @@ class WorkspaceServiceTest {
     private TeamMemberRepository teamMemberRepository;
     private TaskRepository taskRepository;
     private TaskWatcherRepository taskWatcherRepository;
+    private AllocationRepository allocationRepository;
     private AuditLogService auditLog;
     private WorkspaceService service;
     private User user;
@@ -81,11 +83,12 @@ class WorkspaceServiceTest {
         teamMemberRepository = mock(TeamMemberRepository.class);
         taskRepository = mock(TaskRepository.class);
         taskWatcherRepository = mock(TaskWatcherRepository.class);
+        allocationRepository = mock(AllocationRepository.class);
         auditLog = mock(AuditLogService.class);
         service = new WorkspaceService(workspaceRepository, workspaceMemberRepository,
                 new WorkspaceAccess(workspaceMemberRepository), slugGenerator,
                 projectRepository, projectMemberRepository, teamMemberRepository, taskRepository,
-                taskWatcherRepository, auditLog);
+                taskWatcherRepository, allocationRepository, auditLog);
         user = User.builder().id(7L).firstName("Ada").lastName("Lovelace").email("ada@example.com").build();
         when(workspaceMemberRepository.findByWorkspaceIdAndUserId(anyLong(), anyLong())).thenReturn(Optional.empty());
         when(workspaceMemberRepository.save(any(WorkspaceMember.class))).thenAnswer(call -> call.getArgument(0));
@@ -444,6 +447,7 @@ class WorkspaceServiceTest {
         verify(teamMemberRepository).deleteByWorkspaceIdAndUserId(WORKSPACE_ID, OTHER_ID);
         verify(taskRepository).unassignInWorkspace(WORKSPACE_ID, OTHER_ID);
         verify(taskWatcherRepository).deleteInWorkspace(WORKSPACE_ID, OTHER_ID);
+        verify(allocationRepository).endOrDeleteInWorkspace(WORKSPACE_ID, OTHER_ID);
         verify(workspaceMemberRepository).delete(other);
         verify(auditLog).record(same(admin.getWorkspace()), same(user), eq(AuditAction.MEMBER_REMOVED),
                 eq(AuditTarget.user(grace)), isNull(), eq(AuditChange.of("role", "WORKSPACE_MEMBER", null)));
@@ -459,6 +463,7 @@ class WorkspaceServiceTest {
         verify(teamMemberRepository).deleteByWorkspaceIdAndUserId(WORKSPACE_ID, 7L);
         verify(taskRepository).unassignInWorkspace(WORKSPACE_ID, 7L);
         verify(taskWatcherRepository).deleteInWorkspace(WORKSPACE_ID, 7L);
+        verify(allocationRepository).endOrDeleteInWorkspace(WORKSPACE_ID, 7L);
         verify(workspaceMemberRepository).delete(member);
         verify(auditLog).record(same(member.getWorkspace()), same(user), eq(AuditAction.MEMBER_LEFT),
                 eq(AuditTarget.user(user)), isNull(), eq(AuditChange.of("role", "WORKSPACE_MEMBER", null)));
@@ -568,6 +573,7 @@ class WorkspaceServiceTest {
         verify(teamMemberRepository, never()).deleteByWorkspaceIdAndUserId(anyLong(), anyLong());
         verify(taskRepository, never()).unassignInWorkspace(anyLong(), anyLong());
         verify(taskWatcherRepository, never()).deleteInWorkspace(anyLong(), anyLong());
+        verify(allocationRepository, never()).endOrDeleteInWorkspace(anyLong(), anyLong());
         verify(workspaceMemberRepository, never()).delete(any());
         verifyNoInteractions(auditLog);
     }

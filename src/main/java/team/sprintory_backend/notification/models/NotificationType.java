@@ -12,6 +12,10 @@ public enum NotificationType {
     MENTIONED(NotificationCategory.MENTION),
     PROJECT_MEMBER_ADDED(NotificationCategory.PROJECT_MEMBERSHIP),
     PROJECT_ROLES_CHANGED(NotificationCategory.PROJECT_MEMBERSHIP),
+    /** Someone allocated you to the project or one of its tasks (PMP-52). */
+    ALLOCATION_ADDED(NotificationCategory.PROJECT_MEMBERSHIP),
+    ALLOCATION_CHANGED(NotificationCategory.PROJECT_MEMBERSHIP),
+    ALLOCATION_REMOVED(NotificationCategory.PROJECT_MEMBERSHIP),
     SPRINT_STARTED(NotificationCategory.SPRINT),
     SPRINT_COMPLETED(NotificationCategory.SPRINT),
     SPRINT_CANCELLED(NotificationCategory.SPRINT),

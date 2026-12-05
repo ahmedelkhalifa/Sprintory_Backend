@@ -1,9 +1,12 @@
 package team.sprintory_backend.notification.services;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import team.sprintory_backend.allocation.models.Allocation;
 import team.sprintory_backend.audit.models.AuditTarget;
 import team.sprintory_backend.project.models.Project;
 import team.sprintory_backend.project.models.ProjectRole;
@@ -21,6 +24,7 @@ public final class NotificationMessages {
     public static final int MESSAGE_LIMIT = 1000;
     public static final int EXCERPT_LIMIT = 200;
     private static final String ELLIPSIS = "…";
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private NotificationMessages() {
     }
@@ -51,6 +55,27 @@ public final class NotificationMessages {
 
     public static String rolesChanged(User actor, Project project, Set<ProjectRole> roles) {
         return name(actor) + " changed your roles in " + quoted(project.getName()) + " to " + roles(roles);
+    }
+
+    /** Ada Lovelace allocated you 60% to "Mobile App" from 5 Jan 2027 to 30 Jan 2027 */
+    public static String allocationAdded(User actor, Allocation allocation) {
+        return name(actor) + " allocated you " + allocation.getPercent() + "% to " + target(allocation) + " "
+                + period(allocation);
+    }
+
+    /** Ada Lovelace changed your allocation to "Mobile App": 40% from 5 Jan 2027 until further notice */
+    public static String allocationChanged(User actor, Allocation allocation) {
+        return name(actor) + " changed your allocation to " + target(allocation) + ": " + allocation.getPercent()
+                + "% " + period(allocation);
+    }
+
+    /** Ada Lovelace removed your allocation of 60% to "Mobile App" (5 Jan 2027 to 30 Jan 2027) */
+    public static String allocationRemoved(User actor, Allocation allocation) {
+        String period = allocation.getEndDate() == null
+                ? "from " + date(allocation.getStartDate()) + " until further notice"
+                : date(allocation.getStartDate()) + " to " + date(allocation.getEndDate());
+        return name(actor) + " removed your allocation of " + allocation.getPercent() + "% to " + target(allocation)
+                + " (" + period + ")";
     }
 
     public static String sprintStarted(User actor, Project project, String sprintName) {
@@ -150,6 +175,21 @@ public final class NotificationMessages {
 
     private static String task(Task task) {
         return task.getKey() + " " + quoted(task.getTitle());
+    }
+
+    /** The task for a task allocation, otherwise the project. */
+    private static String target(Allocation allocation) {
+        return allocation.isTaskAllocation() ? task(allocation.getTask()) : quoted(allocation.getProject().getName());
+    }
+
+    private static String period(Allocation allocation) {
+        return "from " + date(allocation.getStartDate())
+                + (allocation.getEndDate() == null ? " until further notice" : " to " + date(allocation.getEndDate()));
+    }
+
+    /** 5 Jan 2027 */
+    private static String date(LocalDate date) {
+        return DATE.format(date);
     }
 
     private static String quoted(String text) {
