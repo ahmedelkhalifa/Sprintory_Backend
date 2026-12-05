@@ -274,7 +274,7 @@ The dialog calls this whenever the person, the percent or the dates change, and 
 - **This week** is Monday to Sunday around the server's date.
 - **`scope: "ALL"`:** `allocatedThisWeek` = the number of current members (not Viewer-only) with a live project allocation in this project whose period overlaps this week.
 - **`scope: "OWN"`:** `myAllocationThisWeek` = the caller's highest project allocation in this project on any day of this week; `0` when none.
-- **PMP-53** extends this response with the number of people overallocated in the next 8 weeks, the 3 most loaded people this week, and a Developer's own peak in the next 8 weeks. Ignore fields you do not know yet.
+- **PMP-53:** additive fields `workloadScope`, `overallocatedCount`, `topLoadedThisWeek`, `myPeakNext8Weeks`. See [workload contract](./workload-docs.md#3-existing-team-capacity-summary-additive) for exact JSON, member-only visibility and date windows. The original PMP-52 fields and permissions are unchanged.
 - **Errors:** `401`; `403`; `404` "Project not found.".
 
 ### Error messages
@@ -465,7 +465,7 @@ Migration `V25__allocations.sql`.
 - **Deleting a project allocation does not warn** about task allocations it leaves uncovered; the next save or load check on that person reports it.
 - **No list of deleted allocations and no restore.** The audit log shows deletions to workspace admins.
 - **"Today" uses the server's time zone.** Around midnight, a user in another time zone may see "current" or "this week" switch a few hours early or late.
-- **Overallocation is not flagged here.** A total over 100% is shown in the dialog only; warnings and workload views are PMP-53.
+- **Overallocation is not blocked by allocations.** The dialog shows the proposed peak; [PMP-53 workload](./workload-docs.md) provides the capacity warnings and workload views.
 
 ---
 

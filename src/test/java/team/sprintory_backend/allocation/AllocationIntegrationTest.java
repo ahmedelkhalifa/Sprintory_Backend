@@ -256,6 +256,111 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         assertFalse(http(pm, HttpMethod.GET, list, null).body().get("canManage").asBoolean());
     }
 
+    @Test
+    void workloadUsesProjectSharesOnlyAndHidesOtherProjectIdentities() {
+        allocate(projectId, null, 60, JAN_5, JAN_30);
+        allocate(otherProjectId, null, 50, LocalDate.of(2027, 1, 19), LocalDate.of(2027, 2, 13));
+        TaskResponse task = tasks.create(pm, projectId, new CreateTaskRequest("Open work", TaskType.TASK, null, null,
+                null, null, null));
+        allocate(projectId, task.id(), 90, JAN_5, JAN_30);
+        jdbc.update("update tasks set assignee_id=? where id=?", dev.getId(), task.id());
+        String path = "/api/v1/projects/" + projectId + "/workload";
+        String week = path + "?granularity=week&from=2027-01-18&to=2027-01-24";
+        HttpResult result = http(pm, HttpMethod.GET, week, null);
+        assertEquals(200, result.status());
+        assertEquals("ALL", result.body().get("scope").asString());
+        assertEquals(2, result.body().get("people").size());
+        JsonNode person = result.body().get("people").get(0);
+        assertEquals(dev.getId().longValue(), person.get("userId").asLong());
+        assertEquals(1, person.get("openTasks").asInt());
+        JsonNode bucket = person.get("buckets").get(0);
+        assertEquals(60, bucket.get("thisProject").asInt());
+        assertEquals(50, bucket.get("otherProjects").asInt());
+        assertEquals(110, bucket.get("total").asInt());
+        assertEquals("OVERALLOCATED", bucket.get("level").asString());
+        assertEquals(6, bucket.get("peakDates").size());
+        assertEquals("2027-01-19", result.body().get("warnings").get(0).get("from").asString());
+        assertEquals("2027-01-24", result.body().get("warnings").get(0).get("to").asString());
+        assertFalse(result.body().toString().contains("WEB"));
+        assertEquals("NOT_ALLOCATED", result.body().get("people").get(1).get("buckets").get(0).get("level").asString());
+        HttpResult own = http(dev, HttpMethod.GET, week, null);
+        assertEquals(200, own.status());
+        assertEquals("OWN", own.body().get("scope").asString());
+        assertEquals(1, own.body().get("people").size());
+        assertEquals(403, http(viewer, HttpMethod.GET, week, null).status());
+        assertEquals(404, http(outsider, HttpMethod.GET, week, null).status());
+        assertEquals(404, http(admin, HttpMethod.GET, week, null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?granularity=day&from=2027-01-01&to=2027-03-04", null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?granularity=week&from=2027-01-04&to=2027-07-11", null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?granularity=month", null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?from=2027-01-01", null).status());
+        assertEquals(400, http(pm, HttpMethod.GET, path + "?from=2027-02-01&to=2027-01-01", null).status());
+        assertEquals(8, http(pm, HttpMethod.GET, path, null).body().get("people").get(0).get("buckets").size());
+        assertEquals(28, http(pm, HttpMethod.GET, path + "?granularity=day", null).body().get("people").get(0).get("buckets").size());
+        jdbc.update("update projects set lifecycle_status='COMPLETED' where id=?", projectId);
+        JsonNode completed = http(dev, HttpMethod.GET, week, null).body();
+        assertFalse(completed.get("canManage").asBoolean());
+        assertEquals(50, completed.get("people").get(0).get("buckets").get(0).get("total").asInt());
+        jdbc.update("update projects set lifecycle_status='ARCHIVED' where id=?", otherProjectId);
+        assertEquals(0, http(dev, HttpMethod.GET, week, null).body().get("people").get(0).get("buckets").get(0).get("total").asInt());
+    }
+
+    @Test
+    void workloadCardIncludesFutureWarningsAndDoesNotExposeThemToNonMembers() {
+        LocalDate today = LocalDate.now();
+        allocate(projectId, null, 60, today, null);
+        AllocationResponse other = allocate(otherProjectId, null, 50, today, null);
+        String path = "/api/v1/projects/" + projectId + "/team-capacity/summary";
+        JsonNode all = http(pm, HttpMethod.GET, path, null).body();
+        assertEquals(1, all.get("allocatedThisWeek").asInt());
+        assertEquals(1, all.get("overallocatedCount").asInt());
+        assertEquals(110, all.get("topLoadedThisWeek").get(0).get("total").asInt());
+        JsonNode own = http(dev, HttpMethod.GET, path, null).body();
+        assertEquals(60, own.get("myAllocationThisWeek").asInt());
+        assertEquals(110, own.get("myPeakNext8Weeks").get("total").asInt());
+        assertTrue(own.get("topLoadedThisWeek").isNull());
+        JsonNode managerOnly = http(admin, HttpMethod.GET, path, null).body();
+        assertTrue(managerOnly.get("workloadScope").isNull());
+        assertTrue(managerOnly.get("overallocatedCount").isNull());
+        allocations.delete(pm, other.id());
+        assertEquals(0, http(pm, HttpMethod.GET, path, null).body().get("overallocatedCount").asInt());
+        // Historical allocation from a removed member must not enter the total.
+        allocate(otherProjectId, null, 50, today.minusDays(10), today.minusDays(1));
+        projects.removeMember(pm, otherProjectId, dev.getId());
+        String daily = "/api/v1/projects/" + projectId + "/workload?granularity=day&from=" + today.minusDays(1) + "&to=" + today.minusDays(1);
+        assertEquals(0, http(dev, HttpMethod.GET, daily, null).body().get("people").get(0).get("buckets").get(0).get("total").asInt());
+    }
+
+    @Test
+    void workloadWorksForKanbanAndReadOnlyRolesAndCountsOnlyOpenTopLevelTasks() {
+        String path = "/api/v1/projects/" + projectId + "/workload";
+        String kanban = "/api/v1/projects/" + otherProjectId + "/workload";
+        allocate(projectId, null, 60, JAN_5, JAN_30);
+        allocate(otherProjectId, null, 50, JAN_5, JAN_30);
+        TaskResponse done = tasks.create(pm, projectId, new CreateTaskRequest("Done work", TaskType.TASK, null, null,
+                null, null, null));
+        TaskResponse deleted = tasks.create(pm, projectId, new CreateTaskRequest("Deleted work", TaskType.TASK, null, null,
+                null, null, null));
+        jdbc.update("update tasks set assignee_id=? where id in (?,?)", dev.getId(), done.id(), deleted.id());
+        jdbc.update("update tasks set status_column_id=(select id from project_board_columns where project_id=? and category='DONE' order by id limit 1) where id=?", projectId, done.id());
+        tasks.delete(pm, projectId, deleted.id());
+        String range = "?granularity=day&from=2027-01-05&to=2027-01-05";
+        JsonNode kanbanPerson = http(dev, HttpMethod.GET, kanban + range, null).body().get("people").get(0);
+        assertEquals(50, kanbanPerson.get("buckets").get(0).get("thisProject").asInt());
+        assertEquals(60, kanbanPerson.get("buckets").get(0).get("otherProjects").asInt());
+        for (ProjectRole role : List.of(ProjectRole.PRODUCT_OWNER, ProjectRole.SCRUM_MASTER)) {
+            projects.setRoles(pm, projectId, dev.getId(), Set.of(role));
+            JsonNode result = http(dev, HttpMethod.GET, path + range, null).body();
+            assertEquals("ALL", result.get("scope").asString());
+            assertFalse(result.get("canManage").asBoolean());
+            assertEquals(0, result.get("people").get(0).get("openTasks").asInt());
+        }
+        assertEquals(62, http(pm, HttpMethod.GET, path + "?granularity=day&from=2027-01-01&to=2027-03-03", null)
+                .body().get("people").get(0).get("buckets").size());
+        assertEquals(26, http(pm, HttpMethod.GET, path + "?granularity=week&from=2027-01-04&to=2027-07-04", null)
+                .body().get("people").get(0).get("buckets").size());
+    }
+
     private record HttpResult(int status, JsonNode body) {}
 
     private HttpResult http(User user, HttpMethod method, String path, String body) {

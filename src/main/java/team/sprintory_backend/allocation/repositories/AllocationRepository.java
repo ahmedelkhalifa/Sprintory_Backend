@@ -7,6 +7,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import team.sprintory_backend.allocation.models.Allocation;
 import team.sprintory_backend.project.models.ProjectLifecycleState;
+import team.sprintory_backend.project.models.ProjectRole;
+
+import java.util.Collection;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -46,6 +49,25 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
     List<Allocation> findInOtherProjects(@Param("userId") Long userId, @Param("workspaceId") Long workspaceId,
                                          @Param("projectId") Long projectId, @Param("state") ProjectLifecycleState state,
                                          @Param("from") LocalDate from);
+
+    /** Workload: scalar rows for all requested people in one query. Current membership matters
+     * even for historical periods. The raw taskId excludes soft-deleted task allocations too. */
+    @Query("""
+            select a.user.id, a.project.id, a.startDate, a.endDate, a.percent
+            from Allocation a
+            where a.workspace.id = :workspaceId and a.user.id in :userIds
+              and a.taskId is null and a.project.lifecycleStatus = :state
+              and a.startDate <= :to and (a.endDate is null or a.endDate >= :from)
+              and exists (select pm.id from ProjectMember pm join pm.roles r
+                          where pm.project.id = a.project.id and pm.user.id = a.user.id and r <> :viewer)
+              and exists (select wm.id from WorkspaceMember wm
+                          where wm.workspace.id = :workspaceId and wm.user.id = a.user.id)
+            """)
+    List<Object[]> findWorkloadSpans(@Param("workspaceId") Long workspaceId,
+                                    @Param("userIds") Collection<Long> userIds,
+                                    @Param("state") ProjectLifecycleState state,
+                                    @Param("viewer") ProjectRole viewer,
+                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     /** A task's allocations; the caller has checked that the task is live. */
     @Query("select a from Allocation a join fetch a.user where a.task.id = :taskId order by a.startDate, a.id")

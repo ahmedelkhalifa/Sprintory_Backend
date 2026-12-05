@@ -23,6 +23,8 @@ import team.sprintory_backend.allocation.dto.AllocationUpdateRequest;
 import team.sprintory_backend.allocation.dto.TaskAllocationsResponse;
 import team.sprintory_backend.allocation.dto.TeamCapacitySummaryResponse;
 import team.sprintory_backend.allocation.services.AllocationService;
+import team.sprintory_backend.allocation.services.WorkloadService;
+import team.sprintory_backend.allocation.dto.WorkloadResponse;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
 
 import java.time.LocalDate;
@@ -34,6 +36,17 @@ import java.time.LocalDate;
 public class AllocationController {
 
     private final AllocationService allocations;
+    private final WorkloadService workload;
+
+    /** PMP-53: read-only daily or weekly workload. */
+    @GetMapping("/projects/{projectId}/workload")
+    public WorkloadResponse workload(@AuthenticationPrincipal AppUserDetails principal,
+                                     @PathVariable Long projectId,
+                                     @RequestParam(required = false) String granularity,
+                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return workload.workload(principal.getUser(), projectId, granularity, from, to);
+    }
 
     /** §3.1. */
     @GetMapping("/projects/{projectId}/allocations")

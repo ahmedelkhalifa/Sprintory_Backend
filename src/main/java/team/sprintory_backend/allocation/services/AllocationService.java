@@ -86,6 +86,7 @@ public class AllocationService {
     private final ProjectAccess access;
     private final AuditLogService audit;
     private final ApplicationEventPublisher events;
+    private final WorkloadService workload;
 
     /** §3.1: one row per member who can be allocated, or only the caller's row. */
     @Transactional(readOnly = true)
@@ -134,12 +135,15 @@ public class AllocationService {
     public TeamCapacitySummaryResponse summary(User actor, Long projectId) {
         ProjectAccessResult checked = readable(actor, projectId, PROJECT_NOT_FOUND);
         AllocationScope scope = scopeOf(checked);
-        LocalDate weekStart = LocalDate.now().with(DayOfWeek.MONDAY);
+        LocalDate today = LocalDate.now();
+        LocalDate weekStart = today.with(DayOfWeek.MONDAY);
+        WorkloadService.Card workloadCard = workload.card(checked, actor, today);
         LocalDate weekEnd = weekStart.plusDays(6);
         if (scope == AllocationScope.OWN) {
             List<Span> mine = spans(allocations.findLiveByProjectIdAndUserId(projectId, actor.getId()), false, null);
             int peak = AllocationLoad.peak(mine, List.of(), weekStart, weekEnd).thisProject();
-            return new TeamCapacitySummaryResponse(scope, canManage(checked), weekStart, weekEnd, null, peak);
+            return new TeamCapacitySummaryResponse(scope, canManage(checked), weekStart, weekEnd, null, peak,
+                    workloadCard.scope(), workloadCard.overallocatedCount(), workloadCard.topLoadedThisWeek(), workloadCard.myPeak());
         }
         Set<Long> allocatedIds = allocations.findLiveByProjectId(projectId).stream()
                 .filter(allocation -> !allocation.isTaskAllocation() && overlaps(allocation, weekStart, weekEnd))
@@ -149,7 +153,8 @@ public class AllocationService {
                 .filter(AllocationService::allocatable)
                 .filter(member -> allocatedIds.contains(member.getUser().getId()))
                 .count();
-        return new TeamCapacitySummaryResponse(scope, canManage(checked), weekStart, weekEnd, allocated, null);
+        return new TeamCapacitySummaryResponse(scope, canManage(checked), weekStart, weekEnd, allocated, null,
+                workloadCard.scope(), workloadCard.overallocatedCount(), workloadCard.topLoadedThisWeek(), workloadCard.myPeak());
     }
 
     /** §3.2. */
