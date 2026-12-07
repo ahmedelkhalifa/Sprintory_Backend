@@ -23,6 +23,8 @@ import org.hibernate.annotations.OnDeleteAction;
 import team.sprintory_backend.audit.BaseEntity;
 import team.sprintory_backend.workspace.models.Workspace;
 
+import java.time.Instant;
+
 /**
  * A project inside a workspace (R02). Story 6 adds the Scrum/Kanban template, because the
  * roles a project offers depend on it; story 8 (R06) adds the key and the board
@@ -72,6 +74,16 @@ public class Project extends BaseEntity {
     @ColumnDefault("'ACTIVE'")
     @Column(name = "lifecycle_status", nullable = false, length = 20)
     private ProjectLifecycleState lifecycleStatus = ProjectLifecycleState.ACTIVE;
+
+    /**
+     * When the project stopped being {@code ACTIVE}; null while it is. The workload history
+     * (PMP-55) counts this project's allocations only before that day. Whoever changes
+     * {@link #lifecycleStatus} (PMP-63) keeps it right: set it on leaving {@code ACTIVE}, keep it
+     * on {@code COMPLETED → ARCHIVED}, clear it on reopen or restore to {@code ACTIVE}
+     * (docs/reports-docs.md §8).
+     */
+    @Column(name = "closed_at")
+    private Instant closedAt;
 
     /** Project default sprint length; 14 days until the settings UI supports editing it. */
     @Builder.Default

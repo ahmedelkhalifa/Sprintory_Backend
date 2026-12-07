@@ -512,7 +512,7 @@ When `WorkspaceResponse.archivedAt` is set, show projects read-only and hide **C
 
 | Table | Columns | Constraints |
 | --- | --- | --- |
-| `projects` | `id`, `workspace_id`, `name` (≤ 100), `project_key` (≤ 10), `description` (`text`, nullable), `template` (`SCRUM` / `KANBAN`), `last_task_number` (the counter behind task keys, [tasks-docs.md §6](./tasks-docs.md#6-data-model)), audit columns | none on the name; `project_key` not null, never updated, unique on (`workspace_id`, `project_key`) as `uk_projects_workspace_key`; `template` not null, check constraint, never updated |
+| `projects` | `id`, `workspace_id`, `name` (≤ 100), `project_key` (≤ 10), `description` (`text`, nullable), `template` (`SCRUM` / `KANBAN`), `last_task_number` (the counter behind task keys, [tasks-docs.md §6](./tasks-docs.md#6-data-model)), `lifecycle_status` (`ACTIVE` / `COMPLETED` / `ARCHIVED`), `closed_at` (when the project stopped being `ACTIVE`, `null` while it is; V26, [reports-docs.md §8](./reports-docs.md#8-data-model)), audit columns | none on the name; `project_key` not null, never updated, unique on (`workspace_id`, `project_key`) as `uk_projects_workspace_key`; `template` not null, check constraint, never updated |
 | `project_boards` | `project_id` (primary key and foreign key to `projects`), audit columns | exactly one per project |
 | `project_board_columns` | `id`, `project_id` (foreign key to `project_boards`), `name` (≤ 100), `sort_order`, `wip_limit` (nullable), audit columns | unique on (`project_id`, `sort_order`); `sort_order` ≥ 0; `wip_limit` > 0 when set |
 | `project_members` | `id`, `project_id`, `user_id`, audit columns | unique on (`project_id`, `user_id`): the same person cannot be added twice |

@@ -39,9 +39,9 @@ public class SprintController {
     }
 
     @GetMapping("/projects/{projectId}/sprints/history")
-    public List<SprintResponse> history(@AuthenticationPrincipal AppUserDetails principal,
-            @PathVariable Long projectId) {
-        return sprints.history(principal.getUser(), projectId);
+    public PageResponse<SprintResponse> history(@AuthenticationPrincipal AppUserDetails principal,
+            @PathVariable Long projectId, Pageable pageable) {
+        return sprints.history(principal.getUser(), projectId, Pageables.withoutSort(pageable));
     }
 
     @PostMapping("/projects/{projectId}/sprints")

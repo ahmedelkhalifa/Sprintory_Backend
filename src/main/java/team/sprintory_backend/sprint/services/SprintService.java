@@ -104,15 +104,15 @@ public class SprintService {
     }
 
     @Transactional(readOnly = true)
-    public List<SprintResponse> history(User actor, Long projectId) {
+    public PageResponse<SprintResponse> history(User actor, Long projectId, Pageable pageable) {
         readable(actor, projectId);
-        List<Sprint> ended = sprints.findByProjectIdAndStatusInOrderByNumberAsc(projectId,
-                List.of(SprintStatus.COMPLETED, SprintStatus.CANCELLED));
-        // Every ended sprint can have a retro: read them all in one query (PMP-44).
+        Page<Sprint> ended = sprints.findHistory(projectId,
+                List.of(SprintStatus.COMPLETED, SprintStatus.CANCELLED), pageable);
+        // Every ended sprint can have a retro: read the page's ones in one query (PMP-44).
         Map<Long, Long> retroIds = new HashMap<>();
-        retros.findBySprintIdIn(ended.stream().map(Sprint::getId).toList())
+        retros.findBySprintIdIn(ended.getContent().stream().map(Sprint::getId).toList())
                 .forEach(retro -> retroIds.put(retro.getSprint().getId(), retro.getId()));
-        return ended.stream().map(sprint -> response(sprint, retroIds.get(sprint.getId()))).toList();
+        return PageResponse.from(ended.map(sprint -> response(sprint, retroIds.get(sprint.getId()))));
     }
 
     @Transactional(readOnly = true)

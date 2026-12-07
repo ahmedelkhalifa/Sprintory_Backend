@@ -1,5 +1,6 @@
 package team.sprintory_backend.sprint.repositories;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +17,16 @@ public interface SprintRepository extends JpaRepository<Sprint, Long> {
     Optional<Long> findProjectId(@Param("sprintId") Long sprintId);
     List<Sprint> findByProjectIdAndStatusInOrderByNumberAsc(Long projectId, Collection<SprintStatus> statuses);
     List<Sprint> findByProjectIdOrderByNumberAsc(Long projectId);
+    /**
+     * The sprint history (PMP-169): one page, newest first. A sprint without {@code completedAt}
+     * (Jira import) goes last instead of first, where Postgres would put a null in descending order.
+     */
+    @Query(value = """
+            select s from Sprint s where s.project.id = :projectId and s.status in :statuses
+            order by s.completedAt desc nulls last, s.id desc""",
+            countQuery = "select count(s) from Sprint s where s.project.id = :projectId and s.status in :statuses")
+    Page<Sprint> findHistory(@Param("projectId") Long projectId,
+                             @Param("statuses") Collection<SprintStatus> statuses, Pageable pageable);
     /** Newest first; sprints without points (Jira import) are skipped. Velocity and capacity suggestion (PMP-42). */
     List<Sprint> findByProjectIdAndStatusAndCompletedPointsNotNullOrderByCompletedAtDescIdDesc(
             Long projectId, SprintStatus status, Pageable pageable);
