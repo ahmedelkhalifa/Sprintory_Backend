@@ -14,6 +14,7 @@ import team.sprintory_backend.task.models.Task;
 import team.sprintory_backend.task.models.TaskPriority;
 import team.sprintory_backend.task.models.TaskType;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -83,6 +84,11 @@ public final class TaskSpecifications {
                     cb.isNull(blocker.get("deletedAt")),
                     cb.notEqual(blocker.get("status").get("category"), BoardColumnCategory.DONE));
                 predicates.add(cb.exists(open));
+            }
+            if (Boolean.TRUE.equals(filters.overdueOnly())) {
+                // The Progress report's overdue count uses the same rule (docs/reports-docs.md §4.4).
+                predicates.add(cb.lessThan(root.get("dueDate"), LocalDate.now()));
+                predicates.add(cb.notEqual(root.get("status").get("category"), BoardColumnCategory.DONE));
             }
             if (filters.label() != null) {
                 // "exists" rather than a join, so a task is listed once whatever its labels.

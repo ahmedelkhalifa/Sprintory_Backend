@@ -22,6 +22,7 @@ All endpoints require an access-token cookie. Bodies and responses are JSON; fie
 | Method | Path | Required permission | Success | Request / behavior |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/projects/{projectId}/sprints` | `VIEW_WORK` | `200 SprintResponse[]` | Lists `PLANNED` + `ACTIVE` by number; use detail for completed. |
+| `GET` | `/api/v1/projects/{projectId}/sprints/history?page=&size=` | `VIEW_WORK` | `200 PageResponse<SprintResponse>` | The ended sprints (`COMPLETED` and `CANCELLED`), **newest first**: by `completedAt` descending, then id descending. Paging as everywhere: `page` 0-based, `size` default 20, at most 100; `?sort=` is ignored. Changed by PMP-169 (7 Dec 2026): it used to return a plain array ordered by sprint number, oldest first. |
 | `POST` | `/api/v1/projects/{projectId}/sprints` | `MANAGE_SPRINTS` | `201 SprintResponse` | `SprintRequest`: `name?`, `goal?`, `capacity?`, `startDate?`, `endDate?`. |
 | `GET` | `/api/v1/sprints/{sprintId}` | `VIEW_WORK` | `200 SprintResponse` | Includes `COMPLETED`. |
 | `PATCH` | `/api/v1/sprints/{sprintId}` | `MANAGE_SPRINTS` | `200 SprintResponse` | Partial `SprintRequest`; both dates if changing dates; `clearCapacity:true` clears capacity. |

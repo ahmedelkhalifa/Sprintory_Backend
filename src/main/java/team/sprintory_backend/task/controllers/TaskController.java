@@ -54,11 +54,12 @@ public class TaskController {
                                            @RequestParam(required = false) Boolean noMilestone,
                                            @RequestParam(required = false) List<Long> assigneeIds,
                                            @RequestParam(required = false) Boolean includeSubtaskAssignees,
+                                           @RequestParam(required = false) Boolean overdueOnly,
                                            @RequestParam(required = false) String order,
                                            Pageable pageable) {
         TaskSearchFilters filters = new TaskSearchFilters(q, type, priority,
                 statusId, assigneeId, label, sprintId, noSprint, blockedOnly, milestoneId, noMilestone,
-                assigneeIds, includeSubtaskAssignees);
+                assigneeIds, includeSubtaskAssignees, overdueOnly);
         return taskApiService.list(principal.getUser(), projectId, filters, TaskListOrder.fromQuery(order),
                 Pageables.withoutSort(pageable));
     }

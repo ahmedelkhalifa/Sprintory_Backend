@@ -140,7 +140,7 @@ class RetroIntegrationTest extends AbstractIntegrationTest {
         SprintResponse sprint = sprints.get(viewer, sprintId);
         assertTrue(sprint.hasRetro());
         assertEquals(first.retro().id(), sprint.retroId());
-        SprintResponse inHistory = sprints.history(viewer, scrumId).stream()
+        SprintResponse inHistory = sprints.history(viewer, scrumId, PageRequest.of(0, 20)).content().stream()
                 .filter(s -> s.id().equals(sprintId)).findFirst().orElseThrow();
         assertEquals(first.retro().id(), inHistory.retroId());
 

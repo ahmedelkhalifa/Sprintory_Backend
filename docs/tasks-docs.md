@@ -54,7 +54,7 @@ All paths are under `/api/v1/projects/{projectId}/tasks`. Bodies are JSON in `ca
 | # | Method | Path | Request | Success | Permission |
 | --- | --- | --- | --- | --- | --- |
 | 3.1 | POST | `` | `CreateTaskRequest` | `201` + `TaskResponse` | `EDIT_TASKS` |
-| 3.2 | GET | `?q=&type=&priority=&statusId=&assigneeId=&label=&sprintId=&noSprint=&blockedOnly=&milestoneId=&noMilestone=&order=&page=&size=` | none | `200` + `PageResponse<TaskResponse>` | `VIEW_WORK` |
+| 3.2 | GET | `?q=&type=&priority=&statusId=&assigneeId=&label=&sprintId=&noSprint=&blockedOnly=&milestoneId=&noMilestone=&overdueOnly=&order=&page=&size=` | none | `200` + `PageResponse<TaskResponse>` | `VIEW_WORK` |
 | 3.3 | GET | `/{taskId}` | none | `200` + `TaskResponse` | `VIEW_WORK` |
 | 3.4 | PATCH | `/{taskId}` | `UpdateTaskRequest` | `200` + `TaskResponse` | `EDIT_TASKS` |
 | 3.5 | DELETE | `/{taskId}` | none | `204` | `EDIT_TASKS` |
@@ -156,6 +156,7 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
   | `label` | tasks with that label, ignoring case |
   | `milestoneId` | tasks linked to that milestone (PMP-46, [milestones-docs.md §5](./milestones-docs.md#5-changes-to-tasks)) |
   | `noMilestone=true` | tasks with no milestone; together with `milestoneId` → `400` |
+  | `overdueOnly=true` | tasks with a due date before today (the server's date) that are not in a `DONE`-category column; the Progress report's overdue count uses the same rule ([reports-docs.md §4.4](./reports-docs.md#44-milestones-and-risks)) |
 
 - **Order** (`?order=`, ignoring case):
 

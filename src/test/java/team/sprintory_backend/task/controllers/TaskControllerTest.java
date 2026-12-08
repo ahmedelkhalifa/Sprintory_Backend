@@ -72,7 +72,7 @@ class TaskControllerTest {
         when(service.list(user, 3L, filters, TaskListOrder.BOARD, expectedPage)).thenReturn(result);
 
         assertSame(result, controller.list(principal, 3L, " PMP- ", "bug", "high",
-                5L, 7L, " backend ", null, null, null, null, null, null, null, "board", inputPage));
+                5L, 7L, " backend ", null, null, null, null, null, null, null, null, "board", inputPage));
         verify(service).list(user, 3L, filters, TaskListOrder.BOARD, expectedPage);
     }
 
@@ -84,7 +84,7 @@ class TaskControllerTest {
         var result = new PageResponse<>(List.of(task), 0, 20, 1, 1);
         when(service.list(user, 3L, filters, TaskListOrder.BOARD, pageable)).thenReturn(result);
         assertSame(result, controller.list(principal, 3L, null, null, null, null, null,
-                null, null, null, null, null, null, List.of(9L, 7L, 9L), true, "board", pageable));
+                null, null, null, null, null, null, List.of(9L, 7L, 9L), true, null, "board", pageable));
     }
 
     @Test

@@ -54,8 +54,11 @@ public class WorkloadService {
     }
     private record PersonDays(User user, List<AllocationLoad.Peak> days) {}
 
-    /** Separate from PMP-52 scope: workspace administration alone never grants workload access. */
-    private static AllocationScope scope(ProjectAccessResult checked) {
+    /**
+     * Separate from PMP-52 scope: workspace administration alone never grants workload access.
+     * The workload history report (PMP-55) uses the same rule.
+     */
+    public static AllocationScope scope(ProjectAccessResult checked) {
         if (checked.projectMember() == null) return null;
         Set<ProjectPermission> permissions = ProjectRole.permissionsOf(checked.projectMember().getRoles());
         if (permissions.contains(ProjectPermission.ALLOCATION_VIEW_ALL)) return AllocationScope.ALL;
