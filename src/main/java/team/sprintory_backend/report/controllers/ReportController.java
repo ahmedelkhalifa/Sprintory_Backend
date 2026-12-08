@@ -9,7 +9,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import team.sprintory_backend.report.dto.ProgressReportResponse;
+import team.sprintory_backend.report.dto.SprintReportResponse;
 import team.sprintory_backend.report.services.ProgressReportService;
+import team.sprintory_backend.report.services.SprintReportService;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
 
 import java.time.LocalDate;
@@ -20,6 +22,7 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class ReportController {
     private final ProgressReportService progress;
+    private final SprintReportService sprintReports;
 
     @GetMapping("/projects/{projectId}/reports/progress")
     public ProgressReportResponse progress(@AuthenticationPrincipal AppUserDetails principal,
@@ -29,5 +32,10 @@ public class ReportController {
                                            @RequestParam(required = false) Long sprintId,
                                            @RequestParam(required = false) Long milestoneId) {
         return progress.progress(principal.getUser(), projectId, from, to, sprintId, milestoneId);
+    }
+
+    @GetMapping("/sprints/{sprintId}/report")
+    public SprintReportResponse sprint(@AuthenticationPrincipal AppUserDetails principal, @PathVariable Long sprintId) {
+        return sprintReports.report(principal.getUser(), sprintId);
     }
 }
