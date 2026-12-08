@@ -2,7 +2,7 @@
 
 **Status:** backend implemented and tested, including against PostgreSQL over real HTTP (PMP-141, with the storage and validation of PMP-33, branch `features/attachments`, 8 Nov 2026). Frontend (PMP-142) and acceptance testing (PMP-143) open. See [§9 Implementation status](#9-implementation-status).
 **Applies to:** backend `/api/v1/projects/{projectId}/tasks/{taskId}/attachments` and `/api/v1/attachments/{attachmentId}/**`.
-**Related:** [Tasks](./tasks-docs.md) (subtasks, delete and restore), [Task history](./task-history-docs.md) ("attachment added / removed"), [Comments](./comments-docs.md) (same moderation rule), [Roles and permissions](./roles-docs.md), [Workspaces](./workspaces-docs.md) (archiving), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Deployment](./deployment.md) (the storage volume), [Requirements](./requirements.md) R25, R38.
+**Related:** [Tasks](./tasks-docs.md) (subtasks, delete and restore), [Task history](./task-history-docs.md) ("attachment added / removed"), [Comments](./comments-docs.md) (same moderation rule), [Roles and permissions](./roles-docs.md), [Workspaces](./workspaces-docs.md) (archiving), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Deployment](./deployment.md) (storage and backups), [S3 storage](./s3-storage-docs.md) (PMP-166), [Requirements](./requirements.md) R25, R38.
 
 This document is the single reference for task attachments. The backend implements it, the frontend (PMP-142, Mobeen) extends the task full view against it, and acceptance testing (PMP-143, Amir) checks it. If the code and this file disagree, fix one of them in the same PR.
 
@@ -122,7 +122,7 @@ Bodies are JSON in `camelCase`, except the upload, which is `multipart/form-data
 
   - Extensions are compared ignoring case (`.PDF` is fine). Old Office formats (`.doc`, `.xls`, `.ppt`) are not allowed.
   - **All or nothing:** if one file is refused, none is saved, and the error names that file.
-  - The **file name** is kept for display only: everything up to the last `/` or `\` is dropped (`../../x.pdf` becomes `x.pdf`), control characters are removed, and it is cut to 255 characters. On disk the file is stored under a random id, never under its name.
+  - The **file name** is kept for display only: everything up to the last `/` or `\` is dropped (`../../x.pdf` becomes `x.pdf`), control characters are removed, and it is cut to 255 characters. In either storage provider the file is stored under a random id, never under its name.
 - **Side effects, in the same transaction:** one `ATTACHMENT_ADDED` history entry per file ([task-history-docs.md §3.1](./task-history-docs.md#31-types)). Nobody is notified.
 - **Response `201`:** the new attachments, as `AttachmentResponse[]`, in the order they were sent.
 - **Errors:**
@@ -255,7 +255,8 @@ The task history shows `ATTACHMENT_ADDED` as "**Ada** attached *login-flow.webp*
   - `task_id` → `tasks`, `ON DELETE CASCADE`. A soft-deleted task keeps its attachments; permanently deleting the workspace removes the rows.
   - `uploader_id` → `users`, `ON DELETE SET NULL`. The attachment survives a deleted account, and the uploader shows as `null`.
   - `deleted_by_id` has **no** foreign key, like the audit log's `actor_id`.
-- **Files** live on disk under `app.attachments.dir` (env `ATTACHMENTS_DIR`), named by `storage_key` only and spread over sub-folders (`ab/cd/<uuid>`). In production that directory is a Docker volume, backed up with the database ([deployment.md](./deployment.md)).
+- **Files** are addressed only by `storage_key`. With `ATTACHMENTS_STORAGE=local` (default), they live under `app.attachments.dir` (`ATTACHMENTS_DIR`) as `ab/cd/<uuid>`. With `ATTACHMENTS_STORAGE=s3`, they live in a private S3 bucket as `attachments/ab/cd/<uuid>`; PostgreSQL metadata and all REST endpoints stay the same. The same local directory is still required for temporary file validation and compression. See [S3 storage](./s3-storage-docs.md) for credentials, migration, verification and rollback.
+- **Storage failures:** a failed PUT does not create a successful attachment row. A confirmed rollback attempts to delete every successfully uploaded object; a lost acknowledgement or failed rollback deletion is reconciled by the nightly cleanup. An unknown transaction outcome leaves the object for safe reconciliation. A missing physical file/object or storage failure produces the existing generic server error before streaming starts; a failure mid-stream may interrupt the download. No public object URL is returned.
 - **Clean-up** (`AttachmentCleanupJob`, nightly at 04:10):
   1. rows of attachments soft-deleted more than 30 days ago (`app.attachments.retention-days`) are removed for good; the task history keeps the file name;
   2. stored files that no row points at are deleted: those of step 1, and those left after a workspace was deleted permanently (its rows go with the cascade);
@@ -264,7 +265,7 @@ The task history shows `ATTACHMENT_ADDED` as "**Ada** attached *login-flow.webp*
   Files younger than one day are never deleted in steps 2 and 3, because an upload stores its file a moment before its row is committed. Files in the folder that are not named like a key are never touched. Until step 1, a deleted attachment's row and file still exist, but no endpoint returns them.
 - **Leaving a project does not touch attachments.** No cleanup is needed in `ProjectService.removeMember` or `WorkspaceService.removeMember`.
 - **Migration:** `V14__task_attachments.sql`, which also adds `ATTACHMENT_ADDED` and `ATTACHMENT_REMOVED` to `ck_task_history_type`.
-- **Code:** `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`. `AttachmentService` holds the rules, `FileTypeDetector` the type checks, `ImageOptimizer` the WebP conversion, `AttachmentStorage` / `LocalAttachmentStorage` the files.
+- **Code:** `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`. `AttachmentService` holds the rules, `FileTypeDetector` the type checks, `ImageOptimizer` the WebP conversion, `AttachmentStorage` / `LocalAttachmentStorage` / `S3AttachmentStorage` the files.
 
 ---
 
@@ -288,7 +289,7 @@ The task history shows `ATTACHMENT_ADDED` as "**Ada** attached *login-flow.webp*
 - **No limit per task** besides 5 files per upload.
 - **Text files in UTF-16** are refused (they contain NUL bytes). Old Office formats (`.doc`, `.xls`, `.ppt`) are not allowed.
 - **No notifications** for new attachments.
-- **Local disk only.** The storage sits behind an interface, so a cloud store can replace it later.
+- **One active storage provider at a time.** S3 activation requires a verified migration of existing files; do not switch providers while uploads or scheduled jobs are running. No direct browser-to-S3 URLs.
 
 ---
 
@@ -325,3 +326,7 @@ As of 8 Nov 2026, on branch `features/attachments`:
 | 7 Nov 2026 | Files are stored on a local Docker volume under random UUIDs; the user's file name is display text only. |
 | 7 Nov 2026 | Delete is soft and leaves an `ATTACHMENT_REMOVED` history entry; after 30 days the row and its file are removed for good by the nightly clean-up. |
 | 7 Nov 2026 | Upload is all-or-nothing: one refused file refuses the request. |
+
+### PMP-166 / SPR-34 — S3 storage
+
+The optional S3 provider and migration tool are described in [s3-storage-docs.md](./s3-storage-docs.md). Local storage remains the default. No attachment API or schema changes; real AWS verification and production activation are separate operational steps.

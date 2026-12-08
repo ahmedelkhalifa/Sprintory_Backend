@@ -89,7 +89,7 @@ class AttachmentServiceTest {
         taskRepository = mock(TaskRepository.class);
         attachmentRepository = mock(TaskAttachmentRepository.class);
         history = mock(TaskStatusHistoryService.class);
-        storage = new LocalAttachmentStorage(dir.toString());
+        storage = spy(new LocalAttachmentStorage(dir.toString()));
         service = new AttachmentService(access, taskRepository, attachmentRepository, new FileTypeDetector(),
                 new ImageOptimizer(2560, 0.80f, 40_000_000L, 2), storage, history);
 
@@ -219,6 +219,38 @@ class AttachmentServiceTest {
 
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
 
+        assertEquals(1, storedFiles().size());
+    }
+
+    @Test
+    void failedStorageWriteDoesNotSaveAnAttachment() {
+        givenActive(ada, EDIT_TASKS);
+        doThrow(new IllegalStateException("storage unavailable")).when(storage).store(any());
+
+        assertThrows(IllegalStateException.class, () -> service.upload(ada, PROJECT_ID, TASK_ID,
+                List.of(file("a.pdf", PDF))));
+        verify(attachmentRepository, never()).save(any());
+        verifyNoInteractions(history);
+        assertEquals(List.of(), tempFiles());
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+    }
+
+    @Test
+    void rollbackAttemptsRemainingDeletesEvenIfOneFails() {
+        givenActive(ada, EDIT_TASKS);
+        service.upload(ada, PROJECT_ID, TASK_ID, List.of(file("a.pdf", PDF), file("b.pdf", PDF)));
+        doThrow(new IllegalStateException("storage unavailable")).doCallRealMethod().when(storage).delete(any());
+        completeTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(storage, times(2)).delete(any());
+        assertEquals(1, storedFiles().size());
+    }
+
+    @Test
+    void unknownTransactionOutcomeDoesNotDeletePotentiallyCommittedFiles() {
+        givenActive(ada, EDIT_TASKS);
+        service.upload(ada, PROJECT_ID, TASK_ID, List.of(file("a.pdf", PDF)));
+        completeTransaction(TransactionSynchronization.STATUS_UNKNOWN);
+        verify(storage, never()).delete(any());
         assertEquals(1, storedFiles().size());
     }
 
