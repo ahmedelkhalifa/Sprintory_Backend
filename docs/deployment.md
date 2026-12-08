@@ -9,7 +9,7 @@ from the backend side.
 | Piece | What it is | Reachable from |
 |---|---|---|
 | `db` | `postgres:16`, data in the `db-data` volume | backend only |
-| `backend` | the image built from this repo's `Dockerfile`, pulled from Docker Hub; attachment files in the `sprintory-attachments` volume | the proxy only |
+| `backend` | the image built from this repo's `Dockerfile`, pulled from Docker Hub; local files/temporary uploads in the `sprintory-attachments` volume; optional S3 for permanent files | the proxy only |
 | `nginx` | `jc21/nginx-proxy-manager`, configured in its web UI | the internet (80, 443) and the admin UI (81) |
 
 All three share the Docker network `sprintory`. The VPS needs only two files:
@@ -45,7 +45,7 @@ startup.
 
 - **Leave out** `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SPRING_PROFILES_ACTIVE` and
   `ATTACHMENTS_DIR`. The compose file sets them (`prod` profile, `db` as host, credentials from the
-  `POSTGRES_*` keys, attachments in the volume) and would override them anyway.
+  `POSTGRES_*` keys, attachment working directory in the volume) and would override them anyway.
 - **Set** `BACKEND_IMAGE`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`.
 - **Production values**: `COOKIE_SECURE=true`, `FRONTEND_URL=https://app.<domain>`, the real
   `MAIL_*` values, the real `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, the new `JWT_SECRET`.
@@ -117,7 +117,7 @@ application starting. Prod runs `ddl-auto=validate`, so a missing migration stop
 - **Backup**: `docker compose exec -T db pg_dump -U <POSTGRES_USER> <POSTGRES_DB> > backup.sql`.
   Restore into an empty database with
   `docker compose exec -T db psql -U <POSTGRES_USER> <POSTGRES_DB> < backup.sql`.
-- **Attachments backup**: the files are in the `sprintory-attachments` volume, not in the database,
+- **Attachments backup (local provider)**: the files are in the `sprintory-attachments` volume, not in the database,
   so back them up **together with** the dump (dump first, then the files):
   ```bash
   docker run --rm -v sprintory-attachments:/data -v "$PWD":/backup alpine \
@@ -131,6 +131,7 @@ application starting. Prod runs `ddl-auto=validate`, so a missing migration stop
   ```
   A database row whose file is missing answers downloads with a 500; extra files without a row are
   removed by the nightly clean-up after a day.
+- **S3 storage (PMP-166)**: the default remains local. The existing Compose `env_file: .env` forwards `ATTACHMENTS_STORAGE`, `ATTACHMENTS_S3_BUCKET`, `AWS_REGION` and SDK credentials; no Compose change is required. In S3 mode the volume remains mounted for temporary uploads, but the authoritative permanent files are in the bucket. Back up the S3 objects together with the database; a DB dump or local volume backup alone is not sufficient. Follow [S3 storage setup, migration and rollback](./s3-storage-docs.md) before changing providers. Never enable S3 against an empty bucket while the database references local attachments.
 - **Attachments volume**: the image creates `/app/data/attachments` owned by its `spring` user, and
   Docker copies that owner into the volume when it is first created. Nothing has to be done on the
   VPS. Only if the volume was created by hand (or by an older image) and uploads fail, run the

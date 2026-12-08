@@ -1,6 +1,7 @@
 package team.sprintory_backend.attachment.services;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,7 @@ import java.util.Optional;
  * If the transaction rolls back after that, the stored files are deleted again.
  */
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class AttachmentService {
 
@@ -240,15 +242,23 @@ public class AttachmentService {
     }
 
     /**
-     * After the transaction ends without a commit, deletes the files stored by it, so a failed
-     * upload leaves nothing on disk. The list is filled while storing.
+     * After a confirmed rollback, attempts to delete every stored file. Failed deletions and
+     * unknown transaction outcomes are reconciled by the nightly cleanup.
      */
     private void deleteStoredFilesOnRollback(List<String> storedKeys) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                if (status != STATUS_COMMITTED) {
-                    storedKeys.forEach(storage::delete);
+                // An unknown commit outcome may actually have committed. Let the grace-period
+                // cleanup reconcile against the database instead of risking live file loss.
+                if (status == STATUS_ROLLED_BACK) {
+                    for (String key : storedKeys) {
+                        try {
+                            storage.delete(key);
+                        } catch (RuntimeException e) {
+                            log.warn("Could not remove rolled-back attachment {}; scheduled cleanup will retry", key);
+                        }
+                    }
                 }
             }
         });

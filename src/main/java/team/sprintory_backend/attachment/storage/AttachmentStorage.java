@@ -12,15 +12,14 @@ import java.util.stream.Stream;
  * file, checked and converted there, and only then {@link #store stored}; a refused upload never
  * reaches the store.
  *
- * <p>{@link LocalAttachmentStorage} keeps them on disk (a Docker volume in production). A cloud
- * store could implement the same interface; the temporary files stay local either way.
+ * <p>{@link LocalAttachmentStorage} keeps them on disk (a Docker volume in production). {@link S3AttachmentStorage} stores them in S3. Temporary files stay local either way.
  */
 public interface AttachmentStorage {
 
     /** A new, empty temporary file for one upload. Delete it with {@link #deleteTemp} if it is not stored. */
     Path createTempFile();
 
-    /** Moves the temporary file into the store under a new random key, and returns the key. */
+    /** Stores the temporary file under a new random key, and returns the key. */
     String store(Path tempFile);
 
     /**

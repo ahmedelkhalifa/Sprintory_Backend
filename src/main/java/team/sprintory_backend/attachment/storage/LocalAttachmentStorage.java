@@ -3,6 +3,7 @@ package team.sprintory_backend.attachment.storage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,7 @@ import java.util.stream.Stream;
  * inside the root, so a bad key in the database can never point elsewhere.
  */
 @Component
+@ConditionalOnProperty(name = "app.attachments.storage", havingValue = "local", matchIfMissing = true)
 public class LocalAttachmentStorage implements AttachmentStorage {
 
     private static final Logger log = LoggerFactory.getLogger(LocalAttachmentStorage.class);
@@ -40,27 +42,18 @@ public class LocalAttachmentStorage implements AttachmentStorage {
     static final String TEMP_DIR = ".tmp";
 
     private final Path root;
-    private final Path tempDir;
+    private final AttachmentTempFiles tempFiles;
 
     /** Creates the folders at startup, so a missing or read-only volume fails fast. */
     public LocalAttachmentStorage(@Value("${app.attachments.dir:./data/attachments}") String dir) {
         this.root = Path.of(dir).toAbsolutePath().normalize();
-        this.tempDir = root.resolve(TEMP_DIR);
-        try {
-            Files.createDirectories(tempDir);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot create the attachment folder " + root, e);
-        }
-        log.info("Attachments are stored in {}", root);
+        this.tempFiles = new AttachmentTempFiles(root);
+        log.info("Attachments are stored locally in {}", root);
     }
 
     @Override
     public Path createTempFile() {
-        try {
-            return Files.createTempFile(tempDir, "upload-", ".tmp");
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot create a temporary upload file", e);
-        }
+        return tempFiles.create();
     }
 
     @Override
@@ -100,21 +93,14 @@ public class LocalAttachmentStorage implements AttachmentStorage {
 
     @Override
     public void deleteTemp(Path tempFile) {
-        if (tempFile == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(tempFile);
-        } catch (IOException e) {
-            log.warn("Could not delete temporary upload file {}: {}", tempFile, e.toString());
-        }
+        tempFiles.delete(tempFile);
     }
 
     @Override
     public Stream<StoredFile> storedFiles() {
         try {
             return Files.walk(root, 3)
-                    .filter(file -> !file.startsWith(tempDir))
+                    .filter(file -> !file.startsWith(root.resolve(TEMP_DIR)))
                     .filter(file -> isKeyFile(file) && Files.isRegularFile(file))
                     .map(file -> new StoredFile(file.getFileName().toString(), lastModified(file)));
         } catch (IOException e) {
@@ -124,18 +110,7 @@ public class LocalAttachmentStorage implements AttachmentStorage {
 
     @Override
     public int deleteTempFilesOlderThan(Instant cutoff) {
-        int deleted = 0;
-        try (Stream<Path> files = Files.list(tempDir)) {
-            for (Path file : (Iterable<Path>) files::iterator) {
-                if (Files.isRegularFile(file) && lastModified(file).isBefore(cutoff)) {
-                    Files.deleteIfExists(file);
-                    deleted++;
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot clean the temporary upload folder " + tempDir, e);
-        }
-        return deleted;
+        return tempFiles.deleteOlderThan(cutoff);
     }
 
     /** Named like a key and sitting exactly where that key's file belongs. */
