@@ -1,0 +1,33 @@
+package team.sprintory_backend.report.controllers;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import team.sprintory_backend.report.dto.ProgressReportResponse;
+import team.sprintory_backend.report.services.ProgressReportService;
+import team.sprintory_backend.security.userdetails.AppUserDetails;
+
+import java.time.LocalDate;
+
+/** The Reports tab's new reports (PMP-55, docs/reports-docs.md). */
+@RestController
+@RequestMapping("/api/v1")
+@RequiredArgsConstructor
+public class ReportController {
+    private final ProgressReportService progress;
+
+    @GetMapping("/projects/{projectId}/reports/progress")
+    public ProgressReportResponse progress(@AuthenticationPrincipal AppUserDetails principal,
+                                           @PathVariable Long projectId,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                           @RequestParam(required = false) Long sprintId,
+                                           @RequestParam(required = false) Long milestoneId) {
+        return progress.progress(principal.getUser(), projectId, from, to, sprintId, milestoneId);
+    }
+}

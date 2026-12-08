@@ -129,7 +129,7 @@ public class SprintController {
     }
 
     @GetMapping("/sprints/{sprintId}/scope-history")
-    public PageResponse<SprintScopeChangeResponse> history(@AuthenticationPrincipal AppUserDetails principal,
+    public PageResponse<SprintScopeChangeResponse> scopeHistory(@AuthenticationPrincipal AppUserDetails principal,
             @PathVariable Long sprintId, Pageable pageable) {
         return sprints.scopeHistory(principal.getUser(), sprintId, Pageables.withoutSort(pageable));
     }

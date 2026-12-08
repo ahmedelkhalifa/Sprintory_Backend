@@ -28,7 +28,8 @@ public record TaskSearchFilters(
         Long milestoneId,
         Boolean noMilestone,
         List<Long> assigneeIds,
-        Boolean includeSubtaskAssignees
+        Boolean includeSubtaskAssignees,
+        Boolean overdueOnly
 ) {
     private static final Set<String> TYPES = Set.of("STORY", "TASK", "BUG");
     private static final Set<String> PRIORITIES = Set.of("HIGHEST", "HIGH", "MEDIUM", "LOW", "LOWEST");
@@ -60,6 +61,16 @@ public record TaskSearchFilters(
         if (milestoneId != null && noMilestone != null) {
             throw new BadRequestException("Choose milestoneId or noMilestone, not both.");
         }
+        overdueOnly = Boolean.TRUE.equals(overdueOnly) ? true : null;
+    }
+
+    /** Callers without the overdue filter (PMP-55). */
+    public TaskSearchFilters(String q, String type, String priority, Long statusId, Long assigneeId,
+                             String label, Long sprintId, Boolean noSprint, Boolean blockedOnly,
+                             Long milestoneId, Boolean noMilestone, List<Long> assigneeIds,
+                             Boolean includeSubtaskAssignees) {
+        this(q, type, priority, statusId, assigneeId, label, sprintId, noSprint, blockedOnly,
+                milestoneId, noMilestone, assigneeIds, includeSubtaskAssignees, null);
     }
 
     /** Existing callers retain the single-assignee contract. */
@@ -110,7 +121,7 @@ public record TaskSearchFilters(
         return q == null && type == null && priority == null
                 && statusId == null && effectiveAssigneeIds().isEmpty() && label == null
                 && sprintId == null && noSprint == null && blockedOnly == null
-                && milestoneId == null && noMilestone == null;
+                && milestoneId == null && noMilestone == null && overdueOnly == null;
     }
 
     private static String optionalText(String value) {

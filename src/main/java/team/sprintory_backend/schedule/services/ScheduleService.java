@@ -41,12 +41,11 @@ public class ScheduleService {
         if (!checked.can(ProjectPermission.VIEW_WORK)) throw new AccessDeniedException("Project permission required: VIEW_WORK");
         filters.validate();
         // Project-wide like the unscheduled panel: the filters narrow task rows, never the diamonds.
-        List<ScheduleMilestone> milestones = repository.findMilestones(projectId);
-        List<ScheduleTask> all = repository.findRows(projectId);
-        Map<Long, ScheduleTask> index = new HashMap<>();
-        for (ScheduleTask row : all) index.put(row.id(), row);
-        List<ScheduleDependency> links = repository.findLinks(projectId).stream()
-                .filter(link -> index.containsKey(link.blockerId()) && index.containsKey(link.blockedId())).toList();
+        Graph graph = load(projectId);
+        List<ScheduleMilestone> milestones = graph.milestones();
+        List<ScheduleTask> all = graph.tasks();
+        Map<Long, ScheduleTask> index = graph.index();
+        List<ScheduleDependency> links = graph.links();
 
         List<ScheduleTask> scheduled = all.stream().filter(ScheduleTask::scheduled).toList();
         LocalDate earliest = scheduled.stream().map(ScheduleTask::startDate).min(LocalDate::compareTo).orElse(null);
@@ -64,6 +63,37 @@ public class ScheduleService {
                 && !checked.workspaceMember().getWorkspace().isArchived();
         return new ScheduleResponse(LocalDate.now(), earliest, latest, canEdit, true, visible, arrows,
                 milestones, conflicts, unscheduled(all, links, index));
+    }
+
+    /**
+     * The Timeline's conflicts, found over the whole project so a filter never hides one, then kept
+     * when they involve a task of the given sprint and milestone (null = any). The Progress report
+     * (PMP-55) and the health card (PMP-57) count these, so their numbers match the Timeline. No
+     * access check: the caller has authorized the read.
+     */
+    @Transactional(readOnly = true)
+    public List<ScheduleConflict> conflicts(Long projectId, Long sprintId, Long milestoneId) {
+        Graph graph = load(projectId);
+        return ScheduleConflicts.find(graph.tasks(), graph.links(), graph.milestones()).stream()
+                .filter(conflict -> conflict.taskIds().stream().map(graph.index()::get).anyMatch(task ->
+                        (sprintId == null || sprintId.equals(task.sprintId()))
+                                && (milestoneId == null || milestoneId.equals(task.milestoneId()))))
+                .toList();
+    }
+
+    /** The project's live top-level tasks (by id too), the links between them, and its milestones. */
+    private record Graph(List<ScheduleTask> tasks, Map<Long, ScheduleTask> index,
+                         List<ScheduleDependency> links, List<ScheduleMilestone> milestones) {
+    }
+
+    private Graph load(Long projectId) {
+        List<ScheduleTask> tasks = repository.findRows(projectId);
+        Map<Long, ScheduleTask> index = new HashMap<>();
+        for (ScheduleTask row : tasks) index.put(row.id(), row);
+        // Links to deleted tasks are kept in the table; only links between live tasks count.
+        List<ScheduleDependency> links = repository.findLinks(projectId).stream()
+                .filter(link -> index.containsKey(link.blockerId()) && index.containsKey(link.blockedId())).toList();
+        return new Graph(tasks, index, links, repository.findMilestones(projectId));
     }
 
     private static List<UnscheduledTask> unscheduled(List<ScheduleTask> all, List<ScheduleDependency> links,
