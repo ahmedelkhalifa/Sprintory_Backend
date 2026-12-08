@@ -69,6 +69,36 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
                                     @Param("viewer") ProjectRole viewer,
                                     @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    /**
+     * Workload history (PMP-55, docs/reports-docs.md §6): {@link #findWorkloadSpans} for past weeks.
+     * No lifecycle or membership filter, so closed projects and people who have left still count;
+     * the project's state and {@code closedAt} come along so the caller stops counting a project
+     * from the day it closed. Rows: user id, project id, start, end, percent, state, closedAt.
+     */
+    @Query("""
+            select a.user.id, a.project.id, a.startDate, a.endDate, a.percent,
+                   a.project.lifecycleStatus, a.project.closedAt
+            from Allocation a
+            where a.workspace.id = :workspaceId and a.user.id in :userIds
+              and a.taskId is null
+              and a.startDate <= :to and (a.endDate is null or a.endDate >= :from)
+            """)
+    List<Object[]> findHistorySpans(@Param("workspaceId") Long workspaceId,
+                                    @Param("userIds") Collection<Long> userIds,
+                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
+     * Everyone who had a project allocation in this project during the range; the caller removes
+     * the current members to find the former ones (workload history, AC 29).
+     */
+    @Query("""
+            select distinct a.user.id from Allocation a
+            where a.project.id = :projectId and a.taskId is null
+              and a.startDate <= :to and (a.endDate is null or a.endDate >= :from)
+            """)
+    List<Long> findAllocatedUserIds(@Param("projectId") Long projectId,
+                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
+
     /** A task's allocations; the caller has checked that the task is live. */
     @Query("select a from Allocation a join fetch a.user where a.task.id = :taskId order by a.startDate, a.id")
     List<Allocation> findByTaskId(@Param("taskId") Long taskId);

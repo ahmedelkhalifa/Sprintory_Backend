@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 import team.sprintory_backend.AbstractIntegrationTest;
@@ -104,7 +105,7 @@ class JiraImportIntegrationTest extends AbstractIntegrationTest {
         assertNull(importedSprints.get(0).getCommittedPoints());
         assertNull(importedSprints.get(0).getCompletedPoints());
         assertNull(importedSprints.get(1).getCommittedPoints());
-        var history = sprintService.history(pm, projectId);
+        var history = sprintService.history(pm, projectId, PageRequest.of(0, 20)).content();
         assertEquals(1, history.size());
         assertEquals(SprintStatus.COMPLETED, history.get(0).status());
         assertNull(history.get(0).completedPoints());

@@ -3,6 +3,7 @@ package team.sprintory_backend.sprint.services;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import team.sprintory_backend.notification.events.SprintCompleted;
 import team.sprintory_backend.notification.events.SprintStarted;
@@ -140,13 +141,14 @@ class SprintServiceTest {
         Sprint cancelled = new Sprint(project, 2, "SPR Sprint 2", "Goal", null, null, null);
         cancelled.setId(21L);
         cancelled.setStatus(SprintStatus.CANCELLED);
-        when(repository.findByProjectIdAndStatusInOrderByNumberAsc(10L,
-                List.of(SprintStatus.COMPLETED, SprintStatus.CANCELLED))).thenReturn(List.of(sprint, cancelled));
+        PageRequest page = PageRequest.of(0, 20);
+        when(repository.findHistory(10L, List.of(SprintStatus.COMPLETED, SprintStatus.CANCELLED), page))
+                .thenReturn(new PageImpl<>(List.of(sprint, cancelled), page, 2));
         Retrospective retro = new Retrospective(project, sprint, "SPR Sprint 1 Retrospective", actor);
         retro.setId(7L);
         when(retros.findBySprintIdIn(List.of(20L, 21L))).thenReturn(List.of(retro));
 
-        List<SprintResponse> history = service.history(actor, 10L);
+        List<SprintResponse> history = service.history(actor, 10L, page).content();
 
         assertEquals(7L, history.get(0).retroId());
         assertTrue(history.get(0).hasRetro());

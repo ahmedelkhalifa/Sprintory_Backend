@@ -515,17 +515,18 @@ The PDF and CSV exports use the same backend services, so an export contains exa
 
 ## 11. Implementation status
 
-As of 7 Dec 2026:
+As of 8 Dec 2026:
 
 | Part | Status |
 | --- | --- |
 | This contract | Written before the code |
-| `V26__project_closed_at.sql`, `Project.closedAt` | Not started |
-| Sprint history newest first and paginated (PMP-169) | Not started |
-| `overdueOnly` task-list filter | Not started |
-| Progress report | Not started |
-| Sprint report | Not started |
-| Workload history report | Not started |
+| `V26__project_closed_at.sql`, `Project.closedAt` | Done; PMP-63 must set and clear it ([§8](#8-data-model)) |
+| Sprint history newest first and paginated (PMP-169) | Done |
+| `overdueOnly` task-list filter | Done |
+| Progress report | Done (`report/services/ProgressReportService`, `ProgressReportCalculator`) |
+| Sprint report | Done (`SprintReportService`, `SprintReportCalculator`) |
+| Workload history report | Done (`WorkloadHistoryService`, `WorkloadHistoryCalculator`) |
+| Tests | Calculator tests per rule, access tests, and `ReportIntegrationTest` on PostgreSQL (AC 15, deleted tasks, history order) |
 | Frontend (PMP-178), exports (PMP-56), acceptance test (PMP-179) | Not started |
 
 ---
