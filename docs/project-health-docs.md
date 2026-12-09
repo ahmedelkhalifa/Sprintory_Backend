@@ -240,9 +240,11 @@ As of 9 Dec 2026:
 | Part | Status |
 | --- | --- |
 | This contract | Written before the code |
-| `GET /projects/{projectId}/health` | Not started |
-| `GET /workspaces/{workspaceId}/projects/health` | Not started |
-| Label rules (`ProjectHealth.of`) and tests | Not started |
+| `GET /projects/{projectId}/health` | Done (`health/services/ProjectHealthService`) |
+| `GET /workspaces/{workspaceId}/projects/health` | Done (same service, one shared calculation per project) |
+| Label rules | Done (`health/services/ProjectHealth`) |
+| Shared with other pages | `BurndownCalculator.status` (Burndown) and `WorkloadService.card` (capacity card) are now public so health reads the same values |
+| Tests | `ProjectHealthTest` (one per label rule) and `ProjectHealthIntegrationTest` on PostgreSQL (counts, hidden overallocation, batch, admin 404, completed project) |
 | Frontend (PMP-184), acceptance test (PMP-185) | Not started |
 
 ---
