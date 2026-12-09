@@ -36,8 +36,7 @@ public final class BurndownCalculator {
         LocalDate endedOn = active ? null : LocalDate.ofInstant(sprint.getCompletedAt(), ZoneOffset.UTC);
         LocalDate lastDay = active ? today : endedOn;
         LocalDate axisEnd = lastDay.isAfter(end) ? lastDay : end;
-        // A weekend-only sprint has no working day: fall back to calendar days.
-        boolean working = mode == BurndownDays.WORKING && SprintCapacityCalculator.workingDays(start, end) > 0;
+        boolean working = working(sprint, mode);
 
         Map<LocalDate, SprintTotals> data = new HashMap<>(days);
         if (live != null) data.put(today, live);
@@ -77,12 +76,7 @@ public final class BurndownCalculator {
         boolean hasDailyData = latest != null;
         if (hasDailyData) actual.set(0, committed);
 
-        BurndownStatus status = null;
-        if (active && committed != null && hasDailyData) {
-            double gap = unit.remaining(latest) - idealAt(committed, start, end, today, working);
-            double margin = THRESHOLD * committed;
-            status = gap > margin ? BurndownStatus.BEHIND : gap < -margin ? BurndownStatus.AHEAD : BurndownStatus.ON_TRACK;
-        }
+        BurndownStatus status = status(sprint, committed, latest, today, unit, mode);
 
         int daysLeft = active && today.isBefore(end) ? elapsed(today.plusDays(1), end, working) : 0;
         Long currentScope = hasDailyData ? unit.total(latest) : null;
@@ -98,6 +92,28 @@ public final class BurndownCalculator {
 
         return new BurndownResponse(sprint.getId(), sprint.getName(), sprint.getStatus(), start, end, endedOn, today,
                 unit, mode, hasDailyData, dates, ideal, actual, scopeChanges, summary, status);
+    }
+
+    /**
+     * The label of an ACTIVE sprint: its remaining work today against the ideal line. Also read by
+     * the project health card (PMP-57), so both show the same label.
+     *
+     * @param totals the sprint's totals today; null when there are none
+     * @return null for an ended sprint, a sprint without a committed amount, or without totals
+     */
+    public static BurndownStatus status(Sprint sprint, Long committed, SprintTotals totals,
+                                        LocalDate today, BurndownUnit unit, BurndownDays mode) {
+        if (sprint.getStatus() != SprintStatus.ACTIVE || committed == null || totals == null) return null;
+        double gap = unit.remaining(totals)
+                - idealAt(committed, sprint.getStartDate(), sprint.getEndDate(), today, working(sprint, mode));
+        double margin = THRESHOLD * committed;
+        return gap > margin ? BurndownStatus.BEHIND : gap < -margin ? BurndownStatus.AHEAD : BurndownStatus.ON_TRACK;
+    }
+
+    /** A weekend-only sprint has no working day: fall back to calendar days. */
+    private static boolean working(Sprint sprint, BurndownDays mode) {
+        return mode == BurndownDays.WORKING
+                && SprintCapacityCalculator.workingDays(sprint.getStartDate(), sprint.getEndDate()) > 0;
     }
 
     /** The ideal remaining work at the end of {@code day}: 0 from {@code end} on, rounded to 2 decimals. */

@@ -97,12 +97,15 @@ public class WorkloadService {
                 List.copyOf(result), List.copyOf(warnings));
     }
 
-    /** Extra fields for the existing capacity endpoint. Null means no workload permission. */
-    record Card(AllocationScope scope, Integer overallocatedCount, List<PersonPeak> topLoadedThisWeek, OwnPeak myPeak) {
+    /**
+     * Extra fields for the existing capacity endpoint. Null means no workload permission.
+     * The project health card (PMP-57) reads {@code overallocatedCount}, so both show the same number.
+     */
+    public record Card(AllocationScope scope, Integer overallocatedCount, List<PersonPeak> topLoadedThisWeek, OwnPeak myPeak) {
         static Card hidden() { return new Card(null, null, null, null); }
     }
 
-    Card card(ProjectAccessResult checked, User actor, LocalDate today) {
+    public Card card(ProjectAccessResult checked, User actor, LocalDate today) {
         AllocationScope scope = scope(checked);
         if (scope == null) return Card.hidden();
         LocalDate monday = today.with(DayOfWeek.MONDAY);
