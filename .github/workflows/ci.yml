@@ -26,5 +26,8 @@ jobs:
           java-version: '17'
           cache: maven
 
+      - name: Install report PDF font
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core fontconfig
+
       - name: Build and run tests
         run: mvn -B --no-transfer-progress verify

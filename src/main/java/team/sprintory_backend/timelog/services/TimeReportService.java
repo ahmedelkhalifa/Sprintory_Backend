@@ -38,11 +38,21 @@ public class TimeReportService {
     }
 
     public TimeReportResponse forProject(User actor, Long projectId, TimeReportFilter filter) {
+        return forProject(actor, projectId, filter, false, false);
+    }
+
+    /** Export uses exactly the screen predicate, but reads all CSV entries or the first 1,000 PDF entries. */
+    public TimeReportResponse forExport(User actor, Long projectId, TimeReportFilter filter, boolean pdf) {
+        return forProject(actor, projectId, filter, true, pdf);
+    }
+
+    private TimeReportResponse forProject(User actor, Long projectId, TimeReportFilter filter,
+                                          boolean export, boolean pdf) {
         var checked = member(projectId, actor);
         boolean all = checked.can(ProjectPermission.TIME_VIEW_ALL);
         Long userId = filter.userId();
         if (!all) {
-            if (userId != null && !userId.equals(actor.getId())) throw denied();
+            if (!export && userId != null && !userId.equals(actor.getId())) throw denied();
             userId = actor.getId();
         }
         validatePage(filter.page(), filter.size());
@@ -57,8 +67,10 @@ public class TimeReportService {
             throw new BadRequestException("Invalid date range.");
         if (filter.q() != null && filter.q().length() > 255)
             throw new BadRequestException("Task search must be at most 255 characters.");
-        return reports.read(projectId, null, new TimeReportFilter(userId, filter.taskId(), filter.sprintId(),
-                filter.milestoneId(), filter.q(), from, to, filter.page(), filter.size()), all);
+        TimeReportFilter effective = new TimeReportFilter(userId, filter.taskId(), filter.sprintId(),
+                filter.milestoneId(), filter.q(), from, to, filter.page(), filter.size());
+        return export ? reports.readExport(projectId, effective, all, pdf)
+                : reports.read(projectId, null, effective, all);
     }
 
     private ProjectAccessResult member(Long projectId, User actor) {

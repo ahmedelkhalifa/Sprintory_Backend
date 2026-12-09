@@ -161,6 +161,22 @@
             <version>0.13.0</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- PMP-180: server-rendered reports; no browser or external rendering service. -->
+        <dependency>
+            <groupId>io.github.openhtmltopdf</groupId>
+            <artifactId>openhtmltopdf-pdfbox</artifactId>
+            <version>1.2.4</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jfree</groupId>
+            <artifactId>jfreechart</artifactId>
+            <version>1.5.6</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>1.14.1</version>
+        </dependency>
         <!-- R25 attachments: WebP reader/writer for ImageIO, with native libwebp bundled
              (Linux x86_64/aarch64, Windows x86_64, macOS) -->
         <dependency>
