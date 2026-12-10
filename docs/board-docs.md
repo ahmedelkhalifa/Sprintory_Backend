@@ -216,7 +216,6 @@ The frontend implementation is **PMP-126**, not part of this backend delivery.
 
 - **Migration:** `V7__board_configuration_and_status_history.sql`, applied *after* V6. It backfills categories for existing boards, adds the soft-delete field, creates active-only unique indexes on `(project_id, lower(name))` and `(project_id, sort_order)`, and creates the history table. Earlier migrations must not be edited.
 - **Code:** `project/{controllers,services,repositories,dto,models}` for board configuration; `task/{services,repositories,dto,models}` for moves, warnings and history.
-- **Local DB caveat:** default development configuration disables Flyway and enables Hibernate `ddl-auto=update`. Hibernate alone does not perform V7's backfill or filtered indexes. Validate V7 against a *fresh* PostgreSQL database with Flyway enabled and schema validation; do not enable Flyway against a previously hand-patched database without reconciling its history and backing it up.
 
 ---
 

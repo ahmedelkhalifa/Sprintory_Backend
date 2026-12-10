@@ -55,12 +55,12 @@ Ubuntu runners provide Docker; Docker must be running locally. See `docs/integra
 
 ## Database migrations (Flyway)
 
-- **Dev** keeps `ddl-auto=update` and has Flyway off (`spring.flyway.enabled=false` in
-  `application.properties`). **Prod** (`application-prod.properties`) and the context test run
-  Flyway from `src/main/resources/db/migration` and then `ddl-auto=validate`.
-- Because dev auto-updates, a changed entity works locally even without a migration, and
-  production would then refuse to start. **Every entity change needs a new
-  `V{n}__description.sql` in the same PR**; the context test fails in CI if one is missing.
+- **Every profile** (dev, prod, the context test) runs Flyway from `src/main/resources/db/migration`
+  and then `ddl-auto=validate` (`application.properties`). Dev switched from `ddl-auto=update` on
+  10 Dec 2026: a dev database built by Hibernate before that has no Flyway history, so Flyway
+  refuses it at startup; drop and recreate it once (`DevDataSeeder` recreates the dev account).
+- **Every entity change needs a new `V{n}__description.sql` in the same PR.** Without it the app
+  no longer starts locally, and the context test fails in CI.
 - Never edit a migration that is merged — Flyway checksums it. Add a new version instead.
 - Enum columns have check constraints, so adding an enum value also needs a migration.
 
@@ -147,8 +147,6 @@ The contract is `docs/projects-docs.md` (§3.1 create, §3.8 board, §3.9 settin
 - **Columns are soft-deleted** (`deleted_at`, `@SQLRestriction`). Names and positions are unique only among live columns (partial unique indexes in V7). Deleting a column that holds tasks needs a target column; the tasks move there and each move gets a STATUS entry in `task_history`.
 - **WIP limits are soft**, Kanban only, never on Backlog or `DONE` columns: a move past the limit succeeds and returns a warning. Counts are top-level tasks only (`TaskRepository.countByProjectIdAndStatusIdAndParentIsNull`); subtasks never count.
 - Board columns keep their ids. Change default columns of existing boards by renaming rows in a migration, not by deleting and recreating them, once tasks point at columns.
-- V7 backfills categories and swaps the position constraint for partial indexes; dev's `ddl-auto=update` does neither, so a dev database created before V7 must be recreated.
-
 ## Tasks (R09) and universal search
 
 Contracts: `docs/tasks-docs.md` and `docs/search-docs.md`. Damir built the controllers, DTOs and filters; the rules live in `task/services/TaskApiService`.

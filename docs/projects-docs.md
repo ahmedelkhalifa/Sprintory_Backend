@@ -560,7 +560,6 @@ When `WorkspaceResponse.archivedAt` is set, show projects read-only and hide **C
 
 - **Projects cannot be deleted individually yet.** Deleting the whole workspace removes its projects.
 - **Projects created before migration V5 have the key `P` + id** (e.g. `P12`). The key cannot be changed, so they keep it.
-- **Dev databases** run with Flyway off (`ddl-auto=update`). Hibernate does not apply V7's category backfill, active-only indexes or status-history migration reliably. Use a separate, properly migrated PostgreSQL database to validate V7; back up any previously hand-patched dev database before changing its migration settings.
 - **A project whose creator left before migration V3** has no Project Manager; a workspace admin can assign one.
 
 ---

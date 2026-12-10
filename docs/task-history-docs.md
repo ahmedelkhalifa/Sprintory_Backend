@@ -210,7 +210,6 @@ Rules:
 - **Migration:** `V11__task_history.sql`, which also creates the comments table ([comments-docs.md §6](./comments-docs.md#6-data-model)). `V10__subtasks.sql` is Damir's PMP-131/132 migration.
   - It creates `task_history` and copies every `task_status_history` row into it as `FIELD_CHANGED` / `STATUS`. The actor name is taken from `users`; an actor who no longer exists becomes "Deleted user".
   - Then it **drops `task_status_history`** (from V7). V7 itself is not edited.
-- **Dev databases** run with `ddl-auto=update`. Hibernate creates `task_history` but does not copy the old rows or drop the old table. Old status moves then do not show on a dev database, which is harmless; recreate the database to see them.
 - **Code:** `task/models/TaskHistoryEntry`, `TaskHistoryType`, `TaskHistoryField`; `task/repositories/TaskHistoryRepository`; `task/dto/TaskHistoryEntryResponse`; `task/services/TaskStatusHistoryService`.
 
 ---
