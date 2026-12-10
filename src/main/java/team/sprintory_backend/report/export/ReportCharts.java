@@ -40,41 +40,52 @@ final class ReportCharts {
     static List<String> pdfImages(ExportDocument doc, ExportDocument.Table table) throws IOException {
         if (table.chart() != null) return images(table);
         var dataset = new DefaultCategoryDataset();
-        String title;
         String unit;
         boolean horizontal;
         if (doc.reportName().equals("Sprint") && table.key().equals("summary")
                 && table.headers().equals(List.of("Metric", "Tasks", "Points"))) {
-            title = "Story points by sprint outcome"; unit = "Story points"; horizontal = false;
+            unit = "Story points"; horizontal = false;
             for (var row : table.rows()) if (row.get(2) instanceof Number number)
                 dataset.addValue(number, "Points", row.get(0).toString());
         } else if (doc.reportName().equals("Time") && table.key().equals("by-user")
                 && table.headers().equals(List.of("Person", "Minutes", "Hours"))) {
-            title = table.rows().size() > 8 ? "Logged hours by person (top 8)" : "Logged hours by person";
             unit = "Hours"; horizontal = true;
             // Bounded chart, complete underlying table. Index prevents duplicate display names merging.
             var sorted = table.rows().stream().filter(r -> r.get(2) instanceof Number)
                     .sorted(java.util.Comparator.comparingDouble((List<Object> r) -> ((Number) r.get(2)).doubleValue()).reversed())
                     .limit(8).toList();
-            int index = 0;
-            for (var row : sorted) dataset.addValue((Number) row.get(2), "Hours", (++index) + ". " + shortLabel(row.get(0)));
+            for (var row : sorted) dataset.addValue((Number) row.get(2), "Hours", uniqueLabel(dataset, shortLabel(row.get(0))));
         } else if (doc.reportName().equals("Time") && table.key().equals("by-day")
                 && table.headers().equals(List.of("Date", "Minutes", "Hours"))) {
             // Long date ranges retain all numerical rows; do not generate unreadable charts.
             if (table.rows().size() > 31) return List.of();
-            title = "Daily logged hours"; unit = "Hours"; horizontal = false;
+            unit = "Hours"; horizontal = false;
             var sorted = table.rows().stream().sorted(java.util.Comparator.comparing(r -> String.valueOf(r.get(0)))).toList();
             for (var row : sorted) if (row.get(2) instanceof Number number)
-                dataset.addValue(number, "Hours", String.valueOf(row.get(0)));
+                dataset.addValue(number, "Hours", chartDate(dataset, row.get(0)));
         } else return List.of();
         if (dataset.getColumnCount() == 0) return List.of();
-        var chart = ChartFactory.createBarChart(title, null, unit, dataset,
+        var chart = ChartFactory.createBarChart(null, null, unit, dataset,
                 horizontal ? PlotOrientation.HORIZONTAL : PlotOrientation.VERTICAL, false, false, false);
+        if (doc.reportName().equals("Time") && table.key().equals("by-user") && table.rows().size() > 8)
+            chart.addSubtitle(new org.jfree.chart.title.TextTitle("Top 8 by hours; all people listed below", new Font(Font.SANS_SERIF, Font.PLAIN, 23)));
         style(chart);
         chart.getCategoryPlot().getRenderer().setSeriesPaint(0, BLUE);
         if (!horizontal && dataset.getColumnCount() > 7)
             chart.getCategoryPlot().getDomainAxis().setCategoryLabelPositions(CategoryLabelPositions.UP_45);
-        return List.of(png(chart, 1300, horizontal ? Math.max(300, 100 + dataset.getColumnCount() * 40) : 400));
+        return List.of(png(chart, 1300, horizontal ? Math.max(250, 85 + dataset.getColumnCount() * 34) : 335));
+    }
+
+    private static String uniqueLabel(DefaultCategoryDataset dataset, String label) {
+        String candidate = label;
+        for (int i = 2; dataset.getColumnIndex(candidate) >= 0; i++) candidate = label + " (" + i + ")";
+        return candidate;
+    }
+
+    private static String chartDate(DefaultCategoryDataset dataset, Object value) {
+        String label = PdfReportLayout.shortDate(value);
+        if (dataset.getColumnIndex(label) >= 0) label = PdfReportLayout.dateLabel(value);
+        return uniqueLabel(dataset, label);
     }
 
     private static String shortLabel(Object value) {
@@ -87,13 +98,11 @@ final class ReportCharts {
         if (table.chart() == null || table.rows().isEmpty()) return List.of();
         if (table.chart() == ExportDocument.Chart.WORKLOAD) return heatmaps(table.rows());
         var dataset = new DefaultCategoryDataset();
-        int index = 0;
         for (var row : table.rows()) {
             if (row.get(0) == null) continue;
             if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
-            // Include the index to prevent duplicate sprint names from overwriting categories.
-            String label = row.get(0).toString();
-            if (table.chart() == ExportDocument.Chart.VELOCITY) label = (++index) + ". " + shortLabel(label);
+            String label = table.chart() == ExportDocument.Chart.VELOCITY
+                    ? uniqueLabel(dataset, shortLabel(row.get(0))) : chartDate(dataset, row.get(0));
             if (table.chart() == ExportDocument.Chart.TREND) {
                 dataset.addValue((Number) row.get(2), "Created", label);
                 dataset.addValue((Number) row.get(3), "Completed", label);
@@ -118,12 +127,12 @@ final class ReportCharts {
         if (table.chart() == ExportDocument.Chart.VELOCITY && table.rows().get(0).get(4) instanceof Number average) {
             var marker = new ValueMarker(average.doubleValue());
             marker.setLabel("Average velocity: " + average);
-            marker.setPaint(AMBER); marker.setLabelPaint(AMBER); marker.setLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18)); marker.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[]{6,4}, 0));
+            marker.setPaint(AMBER); marker.setLabelPaint(AMBER); marker.setLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 23)); marker.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[]{6,4}, 0));
             plot.addRangeMarker(marker);
         }
         if (dataset.getColumnCount() > 25) plot.getDomainAxis().setTickLabelsVisible(false);
         else if (dataset.getColumnCount() > 7) plot.getDomainAxis().setCategoryLabelPositions(CategoryLabelPositions.UP_45);
-        return List.of(png(chart, 1300, 470));
+        return List.of(png(chart, 1300, 420));
     }
 
     private static void style(JFreeChart chart) {
@@ -133,17 +142,22 @@ final class ReportCharts {
             chart.getTitle().setPaint(TEXT);
         }
         if (chart.getLegend() != null) {
-            chart.getLegend().setItemFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+            chart.getLegend().setItemFont(new Font(Font.SANS_SERIF, Font.PLAIN, 23));
             chart.getLegend().setItemPaint(MUTED);
         }
         var plot = chart.getCategoryPlot();
         plot.setBackgroundPaint(Color.WHITE); plot.setOutlineVisible(false);
         plot.setRangeGridlinePaint(GRID);
-        plot.getDomainAxis().setTickLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+        plot.setRangeGridlineStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[]{3f,3f}, 0f));
+        plot.getDomainAxis().setAxisLinePaint(GRID);
+        plot.getDomainAxis().setTickMarksVisible(false);
+        plot.getRangeAxis().setAxisLineVisible(false);
+        plot.getRangeAxis().setTickMarksVisible(false);
+        plot.getDomainAxis().setTickLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 23));
         plot.getDomainAxis().setTickLabelPaint(MUTED);
-        plot.getRangeAxis().setTickLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+        plot.getRangeAxis().setTickLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 23));
         plot.getRangeAxis().setTickLabelPaint(MUTED);
-        plot.getRangeAxis().setLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
+        plot.getRangeAxis().setLabelFont(new Font(Font.SANS_SERIF, Font.PLAIN, 23));
         plot.getRangeAxis().setLabelPaint(MUTED);
         if (plot.getRenderer() instanceof BarRenderer bars) {
             bars.setBarPainter(new StandardBarPainter()); bars.setShadowVisible(false);
@@ -183,7 +197,7 @@ final class ReportCharts {
                     g.drawString("Gray: unallocated   Green: normal   Amber: near full   Red: overallocated", 5, 46);
                     for (int w=0; w<shown; w++) {
                         String date = groups.get(0).get(weekStart+w).get(2).toString();
-                        g.drawString(date.substring(5), nameWidth + w * cell + 4, 76);
+                        g.drawString(PdfReportLayout.shortDate(date), nameWidth + w * cell + 4, 76);
                     }
                     for (int i=0; i<count; i++) {
                         var person = groups.get(start+i); int y = 84+i*rowHeight;
@@ -203,7 +217,7 @@ final class ReportCharts {
                                 default -> Color.decode("#F1F2F4");
                             });
                             g.fillRect(x,y,cell-2,rowHeight-2); g.setColor(TEXT);
-                            g.drawString(row.get(6).toString(),x+4,y+21);
+                            g.drawString(row.get(6).toString() + "%",x+4,y+21);
                         }
                     }
                 } finally { g.dispose(); }

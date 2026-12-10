@@ -35,10 +35,13 @@ public class PdfReportExporter implements ReportExporter {
     @Override public ExportFile render(ExportDocument doc) throws IOException {
         if (!font.isFile()) throw new IllegalStateException("Report PDF font is missing; configure app.reports.export.font.");
         List<PdfTable> tables = new ArrayList<>();
+        var progressSummary = PdfReportLayout.progressSummary(doc);
         int remaining = DETAIL_LIMIT; boolean shortened = false;
         long chars = 0;
         long imageChars = 0;
         for (var table : PdfReportLayout.orderedTables(doc)) {
+            // Its complete known schema is represented by the frontend-style summary block.
+            if (progressSummary != null && table.key().equals("summary")) continue;
             int n = table.rows().size();
             if (table.detail()) {
                 n = Math.min(n, remaining); remaining -= n; shortened |= n < table.rows().size();
@@ -47,7 +50,7 @@ public class PdfReportExporter implements ReportExporter {
             for (var row : table.rows().subList(0,n)) {
                 if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
                 var text = new ArrayList<String>(row.size());
-                for (int i = 0; i < row.size(); i++) text.add(PdfReportLayout.display(row.get(i), table.headers().get(i)));
+                for (int i = 0; i < row.size(); i++) text.add(PdfReportLayout.displayCell(table, row, i));
                 for (String cell : text) chars += cell.length() + 1L;
                 // Bound layout input as well as serialized PDF bytes; do not silently drop summary data.
                 if (chars > 5L * 1024 * 1024) throw ExportException.tooLarge();
@@ -61,6 +64,7 @@ public class PdfReportExporter implements ReportExporter {
             tables.add(new PdfTable(table.title(), table.headers(), values, PdfReportLayout.widths(table, bars), barValues, images));
         }
         List<String> notices = new ArrayList<>(doc.notices());
+        if (progressSummary != null) notices.removeIf(n -> n.equals("Unestimated tasks: " + progressSummary.unestimated()));
         if (shortened) notices.add("List shortened to 1,000 rows. Export CSV for the full list.");
         var ctx = new Context(Locale.ROOT);
         ctx.setVariable("title", text(doc.reportName()));
@@ -69,8 +73,9 @@ public class PdfReportExporter implements ReportExporter {
         ctx.setVariable("exporter", text(doc.exporter()));
         ctx.setVariable("generatedAt", text(PdfReportLayout.generatedAt(doc)));
         ctx.setVariable("filterRows", PdfReportLayout.filters(doc));
-        ctx.setVariable("metrics", PdfReportLayout.metrics(doc));
-        ctx.setVariable("overallProgress", PdfReportLayout.overallProgress(doc));
+        ctx.setVariable("progressSummary", progressSummary);
+        ctx.setVariable("metrics", progressSummary == null ? PdfReportLayout.metrics(doc) : List.of());
+        ctx.setVariable("overallProgress", progressSummary == null ? PdfReportLayout.overallProgress(doc) : null);
         ctx.setVariable("pageSize", PdfReportLayout.landscape(doc) ? "@page { size: A4 landscape; }" : "@page { size: A4 portrait; }");
         ctx.setVariable("notices", notices.stream().distinct().map(PdfReportExporter::text).toList());
         ctx.setVariable("tables", tables);
