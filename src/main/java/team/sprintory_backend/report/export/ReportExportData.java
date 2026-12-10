@@ -120,7 +120,7 @@ public class ReportExportData {
         // Bound the uncompressed input before any renderer builds large strings/images.
         long chars = 0;
         for (var table : tables) for (var row : table.rows()) {
-            if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
+            if (Thread.currentThread().isInterrupted()) throw ExportException.timedOut();
             for (Object value : row) chars += value == null ? 1 : value.toString().length() + 1L;
             if (chars > 50L * 1024 * 1024) throw ExportException.tooLarge();
         }

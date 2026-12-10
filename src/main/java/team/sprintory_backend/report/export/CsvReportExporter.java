@@ -64,7 +64,7 @@ public class CsvReportExporter implements ReportExporter {
         printer.flush(); zip.closeEntry();
     }
     private static void print(CSVPrinter printer, List<Object> row) throws IOException {
-        if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
+        if (Thread.currentThread().isInterrupted()) throw ExportException.timedOut();
         printer.printRecord(row.stream().map(CsvReportExporter::cell).toList());
     }
     static String cell(Object value) {

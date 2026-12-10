@@ -3,6 +3,8 @@ package team.sprintory_backend.report.export;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.transaction.TransactionTimedOutException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import team.sprintory_backend.user.models.User;
 
@@ -10,6 +12,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,8 +55,50 @@ class ReportExportServiceTest {
             catch (InterruptedException e) { interrupted.countDown(); Thread.currentThread().interrupt(); }
             return new ReportExporter.ExportFile(new byte[]{1},"application/zip","late.zip");
         });
-        assertEquals(413,assertThrows(ExportException.class,() -> service.project(actor,10L,"progress","csv",Map.of())).status());
+        var refusal = assertThrows(ExportException.class,() -> service.project(actor,10L,"progress","csv",Map.of()));
+        assertEquals(503, refusal.status());
+        assertEquals("The export took too long. Try again, or narrow the date range or filters.", refusal.getMessage());
         assertTrue(interrupted.await(2,TimeUnit.SECONDS));
         verifyNoInteractions(events);
+    }
+    @Test void databaseTimeoutsAreServiceUnavailableAndNeverAudited() {
+        setup(5000);
+        for (RuntimeException timeout : List.of(new QueryTimeoutException("slow query"),
+                new TransactionTimedOutException("slow transaction"))) {
+            doThrow(timeout).when(data).project(actor,10L,"progress",ExportFormat.CSV,Map.of());
+            var refusal = assertThrows(ExportException.class, () -> service.project(actor,10L,"progress","csv",Map.of()));
+            assertEquals(503, refusal.status());
+            assertEquals(ExportException.timedOut().getMessage(), refusal.getMessage());
+        }
+        verifyNoInteractions(events);
+    }
+
+    @Test void bothWorkersBusyReturns503Not429() throws Exception {
+        setup(10_000);
+        var entered = new CountDownLatch(2);
+        var release = new CountDownLatch(1);
+        var file = new ReportExporter.ExportFile(new byte[]{1},"application/zip","PMP.zip");
+        when(csv.render(document)).thenAnswer(invocation -> {
+            entered.countDown();
+            if (!release.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("Test release deadline");
+            return file;
+        });
+        var callers = Executors.newFixedThreadPool(2);
+        try {
+            var first = callers.submit(() -> service.project(actor,10L,"progress","csv",Map.of()));
+            var second = callers.submit(() -> service.project(actor,10L,"progress","csv",Map.of()));
+            assertTrue(entered.await(3, TimeUnit.SECONDS), "Both export workers must be occupied");
+            var refusal = assertThrows(ExportException.class, () -> service.project(actor,10L,"progress","csv",Map.of()));
+            assertEquals(503, refusal.status());
+            assertEquals("The export service is busy. Please try again shortly.", refusal.getMessage());
+            verifyNoInteractions(events);
+            release.countDown();
+            assertSame(file, first.get(5, TimeUnit.SECONDS));
+            assertSame(file, second.get(5, TimeUnit.SECONDS));
+            verify(events, times(2)).publishEvent(new ReportExported(actor,10L,"progress",ExportFormat.CSV,document.filters()));
+        } finally {
+            release.countDown();
+            callers.shutdownNow();
+        }
     }
 }

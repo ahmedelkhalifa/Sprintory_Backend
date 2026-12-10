@@ -26,7 +26,7 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Install report PDF font
+      - name: Install system fonts for report charts
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core fontconfig
 
       - name: Build and run tests

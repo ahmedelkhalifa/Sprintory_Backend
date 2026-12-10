@@ -11,7 +11,8 @@ final class ExportBuffer extends OutputStream {
     ExportBuffer() { this(MAX_BYTES); }
     ExportBuffer(int limit) { this.limit = limit; }
     private void check(int length) {
-        if (Thread.currentThread().isInterrupted() || length > limit - bytes.size()) throw ExportException.tooLarge();
+        if (Thread.currentThread().isInterrupted()) throw ExportException.timedOut();
+        if (length > limit - bytes.size()) throw ExportException.tooLarge();
     }
     @Override public void write(int value) { check(1); bytes.write(value); }
     @Override public void write(byte[] source, int offset, int length) {

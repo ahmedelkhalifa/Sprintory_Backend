@@ -318,8 +318,13 @@ public class ExceptionHandler {
     @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.report.export.ExportException.class)
     public ResponseEntity<ErrorResponse> handleExport(team.sprintory_backend.report.export.ExportException e,
                                                        HttpServletRequest request) {
-        return body(e.status(), e.status() == 413 ? ErrorCode.EXPORT_TOO_LARGE : ErrorCode.EXPORT_RATE_LIMIT,
-                e.getMessage(), request);
+        ErrorCode code = switch (e.status()) {
+            case 413 -> ErrorCode.EXPORT_TOO_LARGE;
+            case 429 -> ErrorCode.EXPORT_RATE_LIMIT;
+            case 503 -> ErrorCode.SERVICE_UNAVAILABLE;
+            default -> ErrorCode.INTERNAL_ERROR;
+        };
+        return body(e.status(), code, e.getMessage(), request);
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler(Exception.class)

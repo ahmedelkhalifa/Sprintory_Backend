@@ -72,8 +72,7 @@ class PdfReportLayoutTest {
         assertEquals("13 / 29 points", layout.points());
         assertEquals(List.of("4", "2", "1"), layout.statuses().stream().map(PdfReportLayout.ProgressStatus::tasks).toList());
         assertEquals(List.of("13", "11", "5"), layout.statuses().stream().map(PdfReportLayout.ProgressStatus::points).toList());
-        var pdf = new PdfReportExporter(System.getenv().getOrDefault("REPORT_EXPORT_FONT",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
+        var pdf = new PdfReportExporter("");
         try (var parsed = Loader.loadPDF(pdf.render(doc).bytes())) {
             String text = new PDFTextStripper().getText(parsed).replaceAll("\\s+", " ");
             assertTrue(text.contains("13 / 29 points (45%)"), text);
@@ -97,8 +96,7 @@ class PdfReportLayoutTest {
         assertFalse(PdfReportLayout.landscape(doc));
         assertEquals(3, PdfReportLayout.orderedTables(doc).size());
         assertEquals(100, PdfReportLayout.widths(byType, true).stream().mapToInt(Integer::intValue).sum());
-        var pdf = new PdfReportExporter(System.getenv().getOrDefault("REPORT_EXPORT_FONT",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
+        var pdf = new PdfReportExporter("");
         try (var parsed = Loader.loadPDF(pdf.render(doc).bytes())) {
             assertEquals(1, parsed.getNumberOfPages(), "An empty wide section must not create another page");
             assertTrue(parsed.getPage(0).getMediaBox().getWidth() < parsed.getPage(0).getMediaBox().getHeight());

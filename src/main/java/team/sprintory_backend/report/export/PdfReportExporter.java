@@ -2,13 +2,16 @@ package team.sprintory_backend.report.export;
 
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
-import java.io.File;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -18,10 +21,12 @@ import java.util.Locale;
 @Component
 public class PdfReportExporter implements ReportExporter {
     private static final int DETAIL_LIMIT = 1000;
-    private final File font;
+    private final Resource font;
     private final SpringTemplateEngine engine;
-    public PdfReportExporter(@Value("${app.reports.export.font:/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}") String fontPath) {
-        font = new File(fontPath);
+    public PdfReportExporter(@Value("${app.reports.export.font:}") String fontPath) {
+        font = fontPath == null || fontPath.isBlank()
+                ? new ClassPathResource("fonts/DejaVuSans.ttf")
+                : new FileSystemResource(fontPath);
         // Separate XML-mode template engine for valid XHTML and escaping; never render user HTML.
         var resolver = new ClassLoaderTemplateResolver();
         resolver.setPrefix("templates/"); resolver.setSuffix(".html");
@@ -33,7 +38,9 @@ public class PdfReportExporter implements ReportExporter {
         public boolean hasBars() { return !bars.isEmpty(); }
     }
     @Override public ExportFile render(ExportDocument doc) throws IOException {
-        if (!font.isFile()) throw new IllegalStateException("Report PDF font is missing; configure app.reports.export.font.");
+        if (!font.isReadable()) throw new IllegalStateException("Report PDF font is missing or unreadable; check REPORT_EXPORT_FONT.");
+        byte[] fontBytes;
+        try (var stream = font.getInputStream()) { fontBytes = stream.readAllBytes(); }
         List<PdfTable> tables = new ArrayList<>();
         var progressSummary = PdfReportLayout.progressSummary(doc);
         int remaining = DETAIL_LIMIT; boolean shortened = false;
@@ -48,7 +55,7 @@ public class PdfReportExporter implements ReportExporter {
             }
             var values = new ArrayList<List<String>>();
             for (var row : table.rows().subList(0,n)) {
-                if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
+                if (Thread.currentThread().isInterrupted()) throw ExportException.timedOut();
                 var text = new ArrayList<String>(row.size());
                 for (int i = 0; i < row.size(); i++) text.add(PdfReportLayout.displayCell(table, row, i));
                 for (String cell : text) chars += cell.length() + 1L;
@@ -82,7 +89,8 @@ public class PdfReportExporter implements ReportExporter {
         String html = engine.process("report-export", ctx);
         var buffer = new ExportBuffer();
         var builder = new PdfRendererBuilder();
-        builder.useFont(font, "ReportSans");
+        // A fresh stream per request works both in an exploded classpath and inside the executable JAR.
+        builder.useFont(() -> new ByteArrayInputStream(fontBytes), "ReportSans");
         builder.withHtmlContent(html, null); builder.toStream(buffer);
         // All image URIs are generated PNG data URIs. User-provided values only enter escaped text.
         builder.run();

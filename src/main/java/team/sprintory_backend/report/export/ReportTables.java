@@ -8,7 +8,7 @@ import team.sprintory_backend.timelog.dto.TimeReportResponse;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -68,7 +68,7 @@ final class ReportTables {
                 chart("series","Burndown","Date|Ideal|Actual|Scope change",values,Chart.BURNDOWN));
     }
     static List<Table> velocity(VelocityResponse r) {
-        var values = rows(r.sprints(),x -> row(x.name(),x.committedPoints(),x.completedPoints(),x.completedAt()==null?null:LocalDate.ofInstant(x.completedAt(), ZoneId.systemDefault()),r.averageVelocity(),r.averageOf()));
+        var values = rows(r.sprints(),x -> row(x.name(),x.committedPoints(),x.completedPoints(),x.completedAt()==null?null:LocalDate.ofInstant(x.completedAt(), ZoneOffset.UTC),r.averageVelocity(),r.averageOf()));
         // A single table. Preserve the average metadata even when the report has no sprint bars.
         if (values.isEmpty()) values = List.of(row(null,null,null,null,r.averageVelocity(),r.averageOf()));
         return List.of(chart("velocity","Velocity","Sprint|Committed points|Completed points|Completed on|Average velocity|Average of",values,Chart.VELOCITY));

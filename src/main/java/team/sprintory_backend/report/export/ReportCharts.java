@@ -100,7 +100,7 @@ final class ReportCharts {
         var dataset = new DefaultCategoryDataset();
         for (var row : table.rows()) {
             if (row.get(0) == null) continue;
-            if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
+            if (Thread.currentThread().isInterrupted()) throw ExportException.timedOut();
             String label = table.chart() == ExportDocument.Chart.VELOCITY
                     ? uniqueLabel(dataset, shortLabel(row.get(0))) : chartDate(dataset, row.get(0));
             if (table.chart() == ExportDocument.Chart.TREND) {
@@ -180,7 +180,7 @@ final class ReportCharts {
         // Split both axes so names and weekly labels stay legible in 26-week exports.
         for (int start = 0; start < groups.size(); start += 10) {
             for (int weekStart = 0; weekStart < weeks; weekStart += 13) {
-                if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
+                if (Thread.currentThread().isInterrupted()) throw ExportException.timedOut();
                 int count = Math.min(10, groups.size() - start);
                 int shown = Math.min(13, weeks - weekStart);
                 int nameWidth = 290, rowHeight = 32, width = 1300, cell = (width - nameWidth - 8) / shown;

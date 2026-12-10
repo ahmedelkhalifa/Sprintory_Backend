@@ -58,16 +58,16 @@ public class ReportExportService {
                 var file = (format == ExportFormat.PDF ? pdf : csv).render(doc);
                 return new Generated(file, new ReportExported(actor, doc.projectId(), doc.report(), format, doc.filters()));
             });
-        } catch (RejectedExecutionException e) { throw ExportException.tooMany(); }
+        } catch (RejectedExecutionException e) { throw ExportException.busy(); }
         Generated generated;
         try { generated = future.get(timeoutMillis, TimeUnit.MILLISECONDS); }
-        catch (TimeoutException e) { future.cancel(true); throw ExportException.tooLarge(); }
-        catch (InterruptedException e) { future.cancel(true); Thread.currentThread().interrupt(); throw ExportException.tooLarge(); }
+        catch (TimeoutException e) { future.cancel(true); throw ExportException.timedOut(); }
+        catch (InterruptedException e) { future.cancel(true); Thread.currentThread().interrupt(); throw ExportException.timedOut(); }
         catch (ExecutionException e) {
             Throwable cause = e.getCause();
             for (Throwable error = cause; error != null; error = error.getCause()) {
                 if (error instanceof ExportException refusal) throw refusal;
-                if (error instanceof QueryTimeoutException || error instanceof TransactionTimedOutException) throw ExportException.tooLarge();
+                if (error instanceof QueryTimeoutException || error instanceof TransactionTimedOutException) throw ExportException.timedOut();
             }
             if (cause instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException("Report generation failed.", cause);

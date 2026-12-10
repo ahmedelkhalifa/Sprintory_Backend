@@ -24,7 +24,7 @@ class ReportExporterTest {
         return new ExportDocument(1,"PMP","Ünal's façade <&>",report,"Sample report",ZonedDateTime.parse("2026-12-03T10:00:00+02:00"),"Test User",Map.of("From","2026-12-01"),notices,tables);
     }
     private static PdfReportExporter pdf() {
-        return new PdfReportExporter(System.getenv().getOrDefault("REPORT_EXPORT_FONT","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
+        return new PdfReportExporter("");
     }
     @Test void csvSingleTableHasBomMetadataAndFormulaProtection() throws Exception {
         var doc = document("velocity",List.of(table("velocity","Velocity","Name|Amount",List.of(row("=SUM(1,2)",-4),row("Ünal's façade",5),row("quote\"\nline",6)))),List.of());
@@ -118,5 +118,43 @@ class ReportExporterTest {
             assertTrue(text.contains("1001")); assertTrue(text.contains("entry-999")); assertFalse(text.contains("entry-1000"));
             assertTrue(text.contains("List shortened to 1,000 rows."),text);
         }
+    }
+    @Test void interruptedBufferIsNotReportedAsTooLarge() {
+        try {
+            Thread.currentThread().interrupt();
+            assertEquals(503, assertThrows(ExportException.class, () -> new ExportBuffer().write(1)).status());
+        } finally { Thread.interrupted(); }
+    }
+
+    @Test void explicitFontOverrideAndBundledFontBothRender(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        var doc = document("velocity", List.of(table("velocity", "Velocity", "Name|Amount", List.of(row("Ünal's façade", 5)))), List.of());
+        var override = temp.resolve("custom.ttf");
+        try (var font = PdfReportExporter.class.getResourceAsStream("/fonts/DejaVuSans.ttf")) {
+            assertNotNull(font, "Default font must be bundled in the application resources");
+            java.nio.file.Files.copy(font, override);
+        }
+        for (String path : List.of("", override.toString())) {
+            try (var parsed = Loader.loadPDF(new PdfReportExporter(path).render(doc).bytes())) {
+                assertTrue(new PDFTextStripper().getText(parsed).contains("Ünal's façade"));
+            }
+        }
+        assertThrows(IllegalStateException.class, () -> new PdfReportExporter(temp.resolve("missing.ttf").toString()).render(doc));
+    }
+
+    @Test void velocityCompletionDateUsesUtcRegardlessOfServerZone() {
+        var original = java.util.TimeZone.getDefault();
+        try {
+            for (String zone : List.of("Pacific/Honolulu", "Pacific/Kiritimati")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone));
+                var response = new team.sprintory_backend.sprint.dto.VelocityResponse(List.of(
+                        new team.sprintory_backend.sprint.dto.VelocityResponse.SprintPoints(1L,"Sprint 1",29,13,java.time.Instant.parse("2026-12-10T00:15:00Z")),
+                        new team.sprintory_backend.sprint.dto.VelocityResponse.SprintPoints(2L,"Sprint 2",29,13,java.time.Instant.parse("2026-12-10T23:45:00Z")),
+                        new team.sprintory_backend.sprint.dto.VelocityResponse.SprintPoints(3L,"Sprint 3",29,13,null)),13.0,2);
+                var rows = ReportTables.velocity(response).get(0).rows();
+                assertEquals(java.time.LocalDate.of(2026,12,10), rows.get(0).get(3));
+                assertEquals(java.time.LocalDate.of(2026,12,10), rows.get(1).get(3));
+                assertNull(rows.get(2).get(3));
+            }
+        } finally { java.util.TimeZone.setDefault(original); }
     }
 }

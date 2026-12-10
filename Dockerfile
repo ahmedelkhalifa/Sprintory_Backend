@@ -13,7 +13,7 @@ RUN mvn -B --no-transfer-progress package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 
-# PMP-180: embedded PDF text font and headless chart rendering. No font files in the repository.
+# PMP-180: system fonts for headless chart rendering; PDF text uses the bundled font.
 RUN apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
