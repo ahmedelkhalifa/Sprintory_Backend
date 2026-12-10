@@ -149,6 +149,4 @@ All errors have the common `{status,code,message,path,timestamp}` shape (and opt
 - `V18__retrospectives.sql` (PMP-44) adds the retro tables, which cascade from `sprints`, and `notifications.sprint_id` / `sprint_name`.
 - `V22__sprint_daily_snapshots.sql` (PMP-42) adds `sprint_daily_snapshots`, one row per sprint and day, unique on `(sprint_id, snapshot_date)`, cascading from `sprints` ([burndown-docs.md §8](./burndown-docs.md#8-data-model)).
 
-The entity DDL annotations mirror these constraints for dev/test databases built by `ddl-auto`.
-
 **Verification:** run `bash ./mvnw clean verify` with PostgreSQL/Testcontainers available. Do not report a green test suite until that command succeeds on the target branch.

@@ -2,7 +2,7 @@
 
 **Status:** projects with key, description and immutable Scrum/Kanban template; board and default columns; settings (name, description, Scrum sprint length); membership and roles. Board configuration and WIP limits are implemented under PMP-125 ([board-docs.md](./board-docs.md)); sprint planning and the basic lifecycle are implemented by PMP-119 ([sprints-docs.md](./sprints-docs.md)). See [§9 Implementation status](#9-implementation-status).
 **Applies to:** backend `/api/v1/workspaces/{workspaceId}/projects` and `/api/v1/projects/**`.
-**Related:** [Roles and permissions](./roles-docs.md), [Board configuration](./board-docs.md), [Tasks](./tasks-docs.md), [Universal search](./search-docs.md), [Workspaces](./workspaces-docs.md) (archiving, pagination), [Teams](./teams-docs.md), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Authentication](./auth-endpoints.md), [Audit log](./audit-log-docs.md), [Requirements](./requirements.md) R02, R04, R06.
+**Related:** [Roles and permissions](./roles-docs.md), [Board configuration](./board-docs.md), [Tasks](./tasks-docs.md), [Project health](./project-health-docs.md) (Overview card and the workspace project cards' label), [Universal search](./search-docs.md), [Workspaces](./workspaces-docs.md) (archiving, pagination), [Teams](./teams-docs.md), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Authentication](./auth-endpoints.md), [Audit log](./audit-log-docs.md), [Requirements](./requirements.md) R02, R04, R06.
 **Audit log:** creating a project, changing its settings, adding or removing members (directly or through a team) and changing project roles each write an entry to the workspace's audit log ([audit-log-docs.md §4.3](./audit-log-docs.md#4-action-catalogue)). Board column changes are not logged.
 
 This document is the single reference for how projects and their membership work end to end. If the code and this file disagree, fix one of them in the same PR.
@@ -560,7 +560,6 @@ When `WorkspaceResponse.archivedAt` is set, show projects read-only and hide **C
 
 - **Projects cannot be deleted individually yet.** Deleting the whole workspace removes its projects.
 - **Projects created before migration V5 have the key `P` + id** (e.g. `P12`). The key cannot be changed, so they keep it.
-- **Dev databases** run with Flyway off (`ddl-auto=update`). Hibernate does not apply V7's category backfill, active-only indexes or status-history migration reliably. Use a separate, properly migrated PostgreSQL database to validate V7; back up any previously hand-patched dev database before changing its migration settings.
 - **A project whose creator left before migration V3** has no Project Manager; a workspace admin can assign one.
 
 ---

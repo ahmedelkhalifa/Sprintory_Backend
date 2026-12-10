@@ -399,7 +399,7 @@ As of 26 Oct 2026, on branch `features/project-template-defaults` (Damir: contro
 
 ## 11. Task restoration (PMP-131) and one-level subtasks (PMP-132)
 
-**Release:** migration `V10__subtasks.sql` on top of V9 notifications. No earlier migration is changed. For development with Flyway disabled, use a clean Flyway-managed test database; Hibernate auto-update is not a migration strategy.
+**Release:** migration `V10__subtasks.sql` on top of V9 notifications. No earlier migration is changed.
 
 ### 11.1 Restore a task
 

@@ -145,7 +145,7 @@ Notify on a real blocked→unblocked transition: last live non-DONE blocker reac
 
 ## 8. Data model and cycle prevention
 
-Migration `V19__task_dependencies.sql` follows V18 (retrospectives) and V17 (Jira importer). Use a Flyway-managed database for integration/deployment; dev ddl-auto=update alone does not install these SQL constraints. V18 is now merged into main and must precede V19. Never edit an already applied migration. Renumber unmerged migrations only with agreement; ensure later migrations extending history/notification constraints preserve these new types.
+Migration `V19__task_dependencies.sql` follows V18 (retrospectives) and V17 (Jira importer). V18 is now merged into main and must precede V19. Never edit an already applied migration. Renumber unmerged migrations only with agreement; ensure later migrations extending history/notification constraints preserve these new types.
 
 `task_dependency(id, project_id, blocker_task_id, blocked_task_id, created_by, created_at)`:
 

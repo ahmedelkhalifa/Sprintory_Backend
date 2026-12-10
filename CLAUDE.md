@@ -55,12 +55,12 @@ Ubuntu runners provide Docker; Docker must be running locally. See `docs/integra
 
 ## Database migrations (Flyway)
 
-- **Dev** keeps `ddl-auto=update` and has Flyway off (`spring.flyway.enabled=false` in
-  `application.properties`). **Prod** (`application-prod.properties`) and the context test run
-  Flyway from `src/main/resources/db/migration` and then `ddl-auto=validate`.
-- Because dev auto-updates, a changed entity works locally even without a migration, and
-  production would then refuse to start. **Every entity change needs a new
-  `V{n}__description.sql` in the same PR**; the context test fails in CI if one is missing.
+- **Every profile** (dev, prod, the context test) runs Flyway from `src/main/resources/db/migration`
+  and then `ddl-auto=validate` (`application.properties`). Dev switched from `ddl-auto=update` on
+  10 Dec 2026: a dev database built by Hibernate before that has no Flyway history, so Flyway
+  refuses it at startup; drop and recreate it once (`DevDataSeeder` recreates the dev account).
+- **Every entity change needs a new `V{n}__description.sql` in the same PR.** Without it the app
+  no longer starts locally, and the context test fails in CI.
 - Never edit a migration that is merged — Flyway checksums it. Add a new version instead.
 - Enum columns have check constraints, so adding an enum value also needs a migration.
 
@@ -147,8 +147,6 @@ The contract is `docs/projects-docs.md` (§3.1 create, §3.8 board, §3.9 settin
 - **Columns are soft-deleted** (`deleted_at`, `@SQLRestriction`). Names and positions are unique only among live columns (partial unique indexes in V7). Deleting a column that holds tasks needs a target column; the tasks move there and each move gets a STATUS entry in `task_history`.
 - **WIP limits are soft**, Kanban only, never on Backlog or `DONE` columns: a move past the limit succeeds and returns a warning. Counts are top-level tasks only (`TaskRepository.countByProjectIdAndStatusIdAndParentIsNull`); subtasks never count.
 - Board columns keep their ids. Change default columns of existing boards by renaming rows in a migration, not by deleting and recreating them, once tasks point at columns.
-- V7 backfills categories and swaps the position constraint for partial indexes; dev's `ddl-auto=update` does neither, so a dev database created before V7 must be recreated.
-
 ## Tasks (R09) and universal search
 
 Contracts: `docs/tasks-docs.md` and `docs/search-docs.md`. Damir built the controllers, DTOs and filters; the rules live in `task/services/TaskApiService`.
@@ -249,6 +247,15 @@ Contract: `docs/time-reporting-docs.md`; `TimeReportService` authorizes the read
 - **`projects.closed_at`** is when the project left `ACTIVE`: PMP-63 must set it on ACTIVE → COMPLETED/ARCHIVED, keep it on COMPLETED → ARCHIVED and clear it when the project becomes `ACTIVE` again.
 - **Sprint history (PMP-169)** is paginated, newest first (`completedAt` desc nulls last, `id` desc).
 
+## Project health (R24, PMP-57)
+
+**`docs/project-health-docs.md` is the project health contract** (the Overview card, the workspace cards' batch, signals, label rules, frontend flows, decisions). Change the code and that file in the same PR. Everything lives in `health/`.
+
+- **Nothing is stored; every signal is read through its page's own code**, so the counts match: overdue tasks = `ProgressReportRepository.overdueCount` (same rule as `overdueOnly`), conflicts = `ScheduleService.conflicts`, overdue milestones = `MilestoneService.list`, overallocation = `WorkloadService.card`, sprint = `BurndownCalculator.status` (points, working days, UTC today, as the Burndown page). Change a rule there, never a copy here.
+- **The label is the pure `ProjectHealth.of(lifecycle, signals)`**; test rule changes there. COMPLETED / ARCHIVED projects get their state as the label, `signals: null`, and no queries.
+- **Overallocation only for `WorkloadService.scope == ALL`** (PM, PO, SM); for everyone else it is `null` and never reaches their label. Non-members, workspace admins included, get 404.
+- **The batch (`/workspaces/{id}/projects/health?ids=`, max 100) loops the same `compute`** over the caller's memberships, decided 9 Dec 2026 so a card's label can never differ from the Overview's; projects the caller is not in are left out silently.
+
 ## Comments, mentions and task history (R10, R26)
 
 Contracts: `docs/comments-docs.md`, `docs/mentions-docs.md` (also the rich-text format) and `docs/task-history-docs.md`. Change the code and the matching file in the same PR. Both tables are in `V11__task_history.sql`.
@@ -329,7 +336,7 @@ Services should let their exceptions propagate; the advice maps them.
 
 ## Conventions in this codebase
 
-- Packages are grouped by feature, then by kind: `user/{models,repositories}`, `workspace/{models,repositories,services,controllers,dto,exceptions}`, `team/{models,repositories,services,controllers,dto}`, `project/{models,repositories,services,controllers,dto,exceptions,strategy}`, `task/{models,repositories,services,controllers,dto,api}`, `search/{controllers,dto,services,repositories}`, `sprint/{models,repositories,services,controllers,dto,exceptions}`, `retro/{models,repositories,services,controllers,dto,exceptions}`, `milestone/{models,repositories,services,controllers,dto,exceptions}`, `allocation/{models,repositories,services,controllers,dto,exceptions}`, `report/{controllers,dto,services,repositories}`, `audit/{models,repositories,services,controllers,dto}` (plus `BaseEntity`/`AuditorProvider` at its root), `notification/{events,models,repositories,services,controllers,dto,email}`, `comment/{models,repositories,services,controllers,dto}`, `mention/{services,controllers,dto,exceptions}`, `chat/{models,repositories,services,controllers,dto,events,websocket}`, `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`, `common/` for cross-feature helpers (`PageResponse`, `Pageables`, `richtext/`, `dto/UserRef` for `{id, name}` of a person), `security/auth/{models,repositories,services}`, `security/{config,handlers,jwt,oauth2,userdetails,exceptions}`. Put a new class in the matching subfolder rather than at the package root.
+- Packages are grouped by feature, then by kind: `user/{models,repositories}`, `workspace/{models,repositories,services,controllers,dto,exceptions}`, `team/{models,repositories,services,controllers,dto}`, `project/{models,repositories,services,controllers,dto,exceptions,strategy}`, `task/{models,repositories,services,controllers,dto,api}`, `search/{controllers,dto,services,repositories}`, `sprint/{models,repositories,services,controllers,dto,exceptions}`, `retro/{models,repositories,services,controllers,dto,exceptions}`, `milestone/{models,repositories,services,controllers,dto,exceptions}`, `allocation/{models,repositories,services,controllers,dto,exceptions}`, `report/{controllers,dto,services,repositories}`, `health/{controllers,dto,services}`, `audit/{models,repositories,services,controllers,dto}` (plus `BaseEntity`/`AuditorProvider` at its root), `notification/{events,models,repositories,services,controllers,dto,email}`, `comment/{models,repositories,services,controllers,dto}`, `mention/{services,controllers,dto,exceptions}`, `chat/{models,repositories,services,controllers,dto,events,websocket}`, `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`, `common/` for cross-feature helpers (`PageResponse`, `Pageables`, `richtext/`, `dto/UserRef` for `{id, name}` of a person), `security/auth/{models,repositories,services}`, `security/{config,handlers,jwt,oauth2,userdetails,exceptions}`. Put a new class in the matching subfolder rather than at the package root.
 - **Edit the existing class rather than adding a parallel one.** Do not create `GlobalExceptionHandler` next to `ExceptionHandler`, or a `*V2`.
 - Entities extend `audit/BaseEntity` for the four audit columns. `AuditorProvider` stamps `system` for anonymous and unauthenticated writes. Event-like rows with their own `Instant` timestamp do not (`AuditLogEntry`, `TaskHistoryEntry`, `Notification`, `TaskWatcher`, `EmailOutboxMessage`).
 - `@Value` on a **`final`** field combined with `@RequiredArgsConstructor` silently produces a constructor with no parameter annotation and fails at startup. Use a non-final field or write the constructor explicitly.
