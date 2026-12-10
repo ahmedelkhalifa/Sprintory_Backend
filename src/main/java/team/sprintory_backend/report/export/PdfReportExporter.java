@@ -28,14 +28,17 @@ public class PdfReportExporter implements ReportExporter {
         resolver.setTemplateMode(TemplateMode.XML); resolver.setCharacterEncoding("UTF-8");
         engine = new SpringTemplateEngine(); engine.setTemplateResolver(resolver);
     }
-    public record PdfTable(String title, List<String> headers, List<List<String>> rows, boolean wide, List<String> images) {}
+    public record PdfTable(String title, List<String> headers, List<List<String>> rows,
+                           List<Integer> widths, List<PdfReportLayout.Bar> bars, List<String> images) {
+        public boolean hasBars() { return !bars.isEmpty(); }
+    }
     @Override public ExportFile render(ExportDocument doc) throws IOException {
         if (!font.isFile()) throw new IllegalStateException("Report PDF font is missing; configure app.reports.export.font.");
         List<PdfTable> tables = new ArrayList<>();
         int remaining = DETAIL_LIMIT; boolean shortened = false;
         long chars = 0;
         long imageChars = 0;
-        for (var table : doc.tables()) {
+        for (var table : PdfReportLayout.orderedTables(doc)) {
             int n = table.rows().size();
             if (table.detail()) {
                 n = Math.min(n, remaining); remaining -= n; shortened |= n < table.rows().size();
@@ -43,22 +46,32 @@ public class PdfReportExporter implements ReportExporter {
             var values = new ArrayList<List<String>>();
             for (var row : table.rows().subList(0,n)) {
                 if (Thread.currentThread().isInterrupted()) throw ExportException.tooLarge();
-                var text = row.stream().map(PdfReportExporter::text).toList();
+                var text = new ArrayList<String>(row.size());
+                for (int i = 0; i < row.size(); i++) text.add(PdfReportLayout.display(row.get(i), table.headers().get(i)));
                 for (String cell : text) chars += cell.length() + 1L;
                 // Bound layout input as well as serialized PDF bytes; do not silently drop summary data.
                 if (chars > 5L * 1024 * 1024) throw ExportException.tooLarge();
                 values.add(text);
             }
-            List<String> images = ReportCharts.images(table);
+            List<String> images = ReportCharts.pdfImages(doc, table);
             for (String image : images) imageChars += image.length();
             if (imageChars > 12L * 1024 * 1024) throw ExportException.tooLarge();
-            tables.add(new PdfTable(table.title(), table.headers(), values, table.headers().size() >= 7, images));
+            boolean bars = PdfReportLayout.progressBars(doc, table) && n > 0;
+            var barValues = bars ? table.rows().subList(0, n).stream().map(PdfReportLayout::bar).toList() : List.<PdfReportLayout.Bar>of();
+            tables.add(new PdfTable(table.title(), table.headers(), values, PdfReportLayout.widths(table, bars), barValues, images));
         }
         List<String> notices = new ArrayList<>(doc.notices());
         if (shortened) notices.add("List shortened to 1,000 rows. Export CSV for the full list.");
         var ctx = new Context(Locale.ROOT);
         ctx.setVariable("title", text(doc.reportName()));
-        ctx.setVariable("metadata", doc.metadata().stream().filter(row -> !row.get(0).equals("Notice")).map(row -> row.stream().map(PdfReportExporter::text).toList()).toList());
+        ctx.setVariable("project", text(doc.projectName()));
+        ctx.setVariable("projectKey", text(doc.projectKey()));
+        ctx.setVariable("exporter", text(doc.exporter()));
+        ctx.setVariable("generatedAt", text(PdfReportLayout.generatedAt(doc)));
+        ctx.setVariable("filterRows", PdfReportLayout.filters(doc));
+        ctx.setVariable("metrics", PdfReportLayout.metrics(doc));
+        ctx.setVariable("overallProgress", PdfReportLayout.overallProgress(doc));
+        ctx.setVariable("pageSize", PdfReportLayout.landscape(doc) ? "@page { size: A4 landscape; }" : "@page { size: A4 portrait; }");
         ctx.setVariable("notices", notices.stream().distinct().map(PdfReportExporter::text).toList());
         ctx.setVariable("tables", tables);
         String html = engine.process("report-export", ctx);
