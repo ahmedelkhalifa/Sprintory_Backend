@@ -544,3 +544,7 @@ As of 8 Dec 2026:
 | 7 Dec 2026 | The sprint selector uses the existing sprint lists; `GET /sprints/history` becomes newest first and paginated (PMP-169) instead of adding a report-only list. |
 | 7 Dec 2026 | The overdue count needs a matching list, so the task list gets `overdueOnly=true` with the same rule. |
 | 7 Dec 2026 | Workload history range edges move to Monday and Sunday, so every column is a full week; the Workload page clips instead, because it is not limited to whole weeks. |
+
+## Exporting reports (PMP-56)
+
+See [report-exports-docs.md](report-exports-docs.md) for all six export endpoints, the renderer and limits, audit behavior, and test instructions. Exporters reuse these report services, not duplicate calculations.

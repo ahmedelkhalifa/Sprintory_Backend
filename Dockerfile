@@ -13,6 +13,10 @@ RUN mvn -B --no-transfer-progress package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 
+# PMP-180: system fonts for headless chart rendering; PDF text uses the bundled font.
+RUN apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system spring && useradd --system --gid spring spring
 # Attachment files (R25). The compose volume is mounted here; a new volume copies this folder's
 # owner, so the app can write to it without running as root.

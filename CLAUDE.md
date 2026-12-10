@@ -346,3 +346,6 @@ Services should let their exceptions propagate; the advice maps them.
 - Emails are stored trimmed and lower-cased with **`toLowerCase(Locale.ROOT)`** — a Turkish default locale turns `I` into a dotless `ı`. Every place that normalizes an email does it this way; keep it so.
 - `Role` is `{WORKSPACE_MEMBER, WORKSPACE_ADMIN}` and is used only by `WorkspaceMember`; project roles are the separate `ProjectRole`. `Provider` is `{LOCAL, GOOGLE}`.
 - The 8-character password minimum has **no backstop in the service layer** — it belongs on the request DTOs as `@Size(min = 8)`.
+## Report exports (PMP-56 / PMP-180)
+
+**`docs/report-exports-docs.md` is the export API/implementation contract.** Keep it synchronized with the code. Export only authorized report DTOs through `report/export/`; Time reuses its own SQL and permissions with export-specific unpaging/own-user enforcement. No report files persisted and no S3 calls. `REPORT_EXPORTED` audit requires V27. Exports are bounded and generated before returning bytes. Frontend PR #59 already expects the implemented paths and filters; do not modify it as part of this backend task.

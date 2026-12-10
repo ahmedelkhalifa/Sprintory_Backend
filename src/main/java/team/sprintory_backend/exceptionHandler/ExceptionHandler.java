@@ -315,6 +315,18 @@ public class ExceptionHandler {
                 .build());
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.report.export.ExportException.class)
+    public ResponseEntity<ErrorResponse> handleExport(team.sprintory_backend.report.export.ExportException e,
+                                                       HttpServletRequest request) {
+        ErrorCode code = switch (e.status()) {
+            case 413 -> ErrorCode.EXPORT_TOO_LARGE;
+            case 429 -> ErrorCode.EXPORT_RATE_LIMIT;
+            case 503 -> ErrorCode.SERVICE_UNAVAILABLE;
+            default -> ErrorCode.INTERNAL_ERROR;
+        };
+        return body(e.status(), code, e.getMessage(), request);
+    }
+
     @org.springframework.web.bind.annotation.ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception e, HttpServletRequest request) {
         // Spring MVC's own exceptions (unknown path, wrong method, wrong content type) already

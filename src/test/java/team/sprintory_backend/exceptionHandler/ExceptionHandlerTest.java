@@ -127,4 +127,16 @@ class ExceptionHandlerTest {
         assertNotNull(body.getTimestamp());
         assertNull(body.getFieldErrors());
     }
+
+    @Test
+    void reportExportRefusalsDistinguishSizeRateAndTemporaryAvailability() {
+        var size = team.sprintory_backend.report.export.ExportException.tooLarge();
+        var rate = team.sprintory_backend.report.export.ExportException.tooMany();
+        var timeout = team.sprintory_backend.report.export.ExportException.timedOut();
+        var busy = team.sprintory_backend.report.export.ExportException.busy();
+        assertError(handler.handleExport(size, request), 413, ErrorCode.EXPORT_TOO_LARGE, size.getMessage());
+        assertError(handler.handleExport(rate, request), 429, ErrorCode.EXPORT_RATE_LIMIT, rate.getMessage());
+        assertError(handler.handleExport(timeout, request), 503, ErrorCode.SERVICE_UNAVAILABLE, timeout.getMessage());
+        assertError(handler.handleExport(busy, request), 503, ErrorCode.SERVICE_UNAVAILABLE, busy.getMessage());
+    }
 }

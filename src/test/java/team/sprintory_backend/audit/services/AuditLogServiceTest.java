@@ -211,7 +211,8 @@ class AuditLogServiceTest {
         assertEquals(AuditArea.TASK, AuditAction.TASK_RESTORED.area());
         assertEquals(AuditArea.SECURITY, AuditAction.LOGIN_FAILED_REPEATED.area());
         assertEquals(AuditArea.PROJECT, AuditAction.ALLOCATION_DELETED.area());
-        assertEquals(30, AuditAction.values().length, "a new action needs a migration and a row in the docs");
+        assertEquals(AuditArea.PROJECT, AuditAction.REPORT_EXPORTED.area());
+        assertEquals(31, AuditAction.values().length, "a new action needs a migration and a row in the docs");
     }
 
     // --- reading the log ---

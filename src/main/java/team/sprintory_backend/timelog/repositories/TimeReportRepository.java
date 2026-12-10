@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import team.sprintory_backend.common.Pageables;
+import team.sprintory_backend.report.export.ExportException;
 import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.common.dto.UserRef;
 import team.sprintory_backend.timelog.dto.TimeReportFilter;
@@ -31,6 +32,15 @@ public class TimeReportRepository {
         """;
 
     public TimeReportResponse read(long projectId, Long parentOrTaskId, TimeReportFilter filter, boolean canViewAll) {
+        return read(projectId, parentOrTaskId, filter, canViewAll, false, false);
+    }
+
+    public TimeReportResponse readExport(long projectId, TimeReportFilter filter, boolean canViewAll, boolean pdf) {
+        return read(projectId, null, filter, canViewAll, true, pdf);
+    }
+
+    private TimeReportResponse read(long projectId, Long parentOrTaskId, TimeReportFilter filter,
+                                    boolean canViewAll, boolean export, boolean pdf) {
         var params = new MapSqlParameterSource("projectId", projectId);
         var where = new StringBuilder(BASE);
         if (parentOrTaskId != null) {
@@ -65,6 +75,17 @@ public class TimeReportRepository {
         params.addValue("limit", filter.size()).addValue("offset", (long) filter.page() * filter.size());
         var counts = jdbc.queryForObject("select count(*), coalesce(sum(e.minutes), 0) " + sql, params,
                 (rs, row) -> new long[]{rs.getLong(1), rs.getLong(2)});
+        if (export) {
+            // Bound input memory independently of compression. This is a conservative safety guard,
+            // not paging: refuse, never silently truncate a CSV. PDF still includes all aggregates.
+            if (!pdf) {
+                Long textBytes = jdbc.queryForObject("select coalesce(sum(octet_length(t.title) + "
+                        + "octet_length(coalesce(e.note, '')) + octet_length(" + AUTHOR + ") + 256), 0) "
+                        + sql, params, Long.class);
+                if (textBytes != null && textBytes > 100L * 1024 * 1024) throw ExportException.tooLarge();
+            }
+            params.addValue("offset", 0L).addValue("limit", pdf ? 1000 : counts[0]);
+        }
         var content = jdbc.query("select e.id, t.id, t.task_key, t.title, e.user_id, " + AUTHOR
                 + ", e.work_date, e.minutes, e.note " + sql + " order by e.work_date desc, e.id desc limit :limit offset :offset",
                 params, (rs, row) -> new Entry(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
