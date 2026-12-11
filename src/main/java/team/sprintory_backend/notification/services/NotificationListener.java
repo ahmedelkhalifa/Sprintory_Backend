@@ -265,6 +265,10 @@ public class NotificationListener {
 
     private void deliver(NotificationType type, NotificationSubject subject, Collection<Long> candidates,
                          String message, String excerpt, boolean excludeActor) {
+        // Ordinary project notifications stop when work is closed. Lifecycle/handover notices
+        // are delivered explicitly by their own services, not through this ordinary event path.
+        if (subject.project() != null && subject.project().getLifecycleStatus()
+                != team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE) return;
         Set<Long> recipients = new LinkedHashSet<>(candidates);
         if (excludeActor && subject.actor() != null) {
             recipients.remove(subject.actor().getId());

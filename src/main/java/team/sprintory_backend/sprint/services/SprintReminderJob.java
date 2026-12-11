@@ -61,7 +61,8 @@ public class SprintReminderJob {
     private boolean remind(Long sprintId, LocalDate today) {
         // Re-read inside the transaction: the sprint may have been closed since the id query.
         Sprint sprint = sprints.findById(sprintId).orElse(null);
-        if (sprint == null || sprint.getStatus() != SprintStatus.ACTIVE || !sprint.getEndDate().isBefore(today)) {
+        if (sprint == null || sprint.getProject().getLifecycleStatus() != team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE
+                || sprint.getStatus() != SprintStatus.ACTIVE || !sprint.getEndDate().isBefore(today)) {
             return false;
         }
         events.publishEvent(new SprintOverdue(sprint.getProject(), sprint.getName(),

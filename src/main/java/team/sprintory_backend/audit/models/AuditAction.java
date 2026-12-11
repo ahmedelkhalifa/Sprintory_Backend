@@ -38,6 +38,7 @@ public enum AuditAction {
     ALLOCATION_UPDATED(AuditArea.PROJECT),
     ALLOCATION_DELETED(AuditArea.PROJECT),
     REPORT_EXPORTED(AuditArea.PROJECT),
+    PROJECT_LIFECYCLE_CHANGED(AuditArea.PROJECT),
 
     TASK_DELETED(AuditArea.TASK),
     /** Written by the task restore endpoint (PMP-131). */

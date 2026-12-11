@@ -21,5 +21,7 @@ public enum TaskHistoryField {
     START_DATE,
     DUE_DATE,
     /** Linked, moved or unlinked (R12); the values are milestone names, null = none. Top-level tasks only. */
-    MILESTONE
+    MILESTONE,
+    /** Project closure resolution, independent of board column. */
+    RESOLUTION
 }

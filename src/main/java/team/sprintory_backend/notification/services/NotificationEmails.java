@@ -79,6 +79,7 @@ public class NotificationEmails {
                     : subject.sprint() != null ? "You were mentioned in a retrospective in " + subject.project().getName()
                     : "You were mentioned in the " + subject.project().getName() + " chat";
             case PROJECT_MEMBER_ADDED -> "You were added to " + subject.project().getName();
+            case PROJECT_LIFECYCLE_CHANGED -> "Project state changed: " + subject.project().getName();
             case PROJECT_ROLES_CHANGED -> "Your roles in " + subject.project().getName() + " changed";
             case ALLOCATION_ADDED -> "You were allocated to " + subject.project().getName();
             case ALLOCATION_CHANGED -> "Your allocation in " + subject.project().getName() + " changed";
