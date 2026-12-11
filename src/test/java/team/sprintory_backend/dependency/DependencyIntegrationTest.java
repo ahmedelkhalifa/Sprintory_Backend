@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import team.sprintory_backend.AbstractIntegrationTest;
 import team.sprintory_backend.exceptionHandler.*;
 import team.sprintory_backend.project.dto.*;
+import team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException;
 import team.sprintory_backend.project.models.*;
 import team.sprintory_backend.project.repositories.*;
 import team.sprintory_backend.project.services.*;
@@ -164,7 +165,9 @@ class DependencyIntegrationTest extends AbstractIntegrationTest {
             jdbc.update("update projects set lifecycle_status=? where id=?",state,projectId);
             assertTrue(deps.get(viewer,b.id()).blocked());
             assertFalse(deps.get(pm,b.id()).canManage());
-            assertConflict(ErrorCode.CONFLICT,()->deps.remove(pm,ab.id()));
+            assertEquals("Project is read-only.",
+                    assertThrows(ProjectLifecycleConflictException.class,
+                            ()->deps.remove(pm,ab.id())).getMessage());
         }
         jdbc.update("update projects set lifecycle_status='ACTIVE' where id=?",projectId);
         jdbc.update("update workspaces set archived_at=now() where id=?",workspaceId);
