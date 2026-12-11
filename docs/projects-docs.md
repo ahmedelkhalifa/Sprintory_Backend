@@ -603,3 +603,6 @@ As of 26 Oct 2026, from branch `fix/scrum-kanban-fixes` (merged into `features/p
 | 26 Oct 2026 | The description is optional and has no length limit (`text`). |
 | 1 Nov 2026 | Board columns are configurable via `CONFIGURE_BOARD`; names and persisted categories are independent; Kanban Backlog is fixed first and WIP warnings are nonblocking. |
 | 26 Oct 2026 | Settings are edited with `PATCH /projects/{id}` (`EDIT_SETTINGS`): name and description only. |
+## Project lifecycle (PMP-186)
+
+See [project lifecycle and handover APIs](project-lifecycle-docs.md) for completion, archive/restore, reopening, frozen summaries and handover exports.
