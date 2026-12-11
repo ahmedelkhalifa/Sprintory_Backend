@@ -13,6 +13,8 @@ public enum NotificationType {
     PROJECT_MEMBER_ADDED(NotificationCategory.PROJECT_MEMBERSHIP),
     PROJECT_ROLES_CHANGED(NotificationCategory.PROJECT_MEMBERSHIP),
     PROJECT_LIFECYCLE_CHANGED(NotificationCategory.PROJECT_MEMBERSHIP),
+    PROJECT_HANDOVER_READY(NotificationCategory.PROJECT_MEMBERSHIP),
+    PROJECT_HANDOVER_FAILED(NotificationCategory.PROJECT_MEMBERSHIP),
     /** Someone allocated you to the project or one of its tasks (PMP-52). */
     ALLOCATION_ADDED(NotificationCategory.PROJECT_MEMBERSHIP),
     ALLOCATION_CHANGED(NotificationCategory.PROJECT_MEMBERSHIP),

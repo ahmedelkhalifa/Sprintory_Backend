@@ -40,6 +40,7 @@ public class ProjectLifecycleService {
     private final TaskRepository tasks;
     private final SprintRepository sprints;
     private final ProjectClosureRepository summaries;
+    private final team.sprintory_backend.project.handover.HandoverJobRepository handovers;
     private final TaskStatusHistoryService history;
     private final AuditLogService audit;
     private final NotificationService notifications;
@@ -109,6 +110,7 @@ public class ProjectLifecycleService {
             task.setClosedAsWontDo(false);
             history.recordChange(task, TaskHistoryField.RESOLUTION, "Won't do", null, actor);
         }
+        handovers.invalidateForReopen(projectId);
         project.setClosedAt(null);
         return transition(checked, actor, ACTIVE, null);
     }

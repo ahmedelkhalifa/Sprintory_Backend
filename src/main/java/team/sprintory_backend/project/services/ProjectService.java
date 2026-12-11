@@ -112,15 +112,18 @@ public class ProjectService {
     }
 
     /** Admins see every project of the workspace, members only the projects they belong to. */
+    @Transactional(readOnly = true)
     public PageResponse<ProjectResponse> list(User user, Long workspaceId, String q, Pageable pageable) {
         return list(user, workspaceId, q, pageable, false);
     }
 
+    @Transactional(readOnly = true)
     public PageResponse<ProjectResponse> list(User user, Long workspaceId, String q, Pageable pageable,
                                                boolean showArchived) {
         return list(user, workspaceId, q, pageable, showArchived, null);
     }
 
+    @Transactional(readOnly = true)
     public PageResponse<ProjectResponse> list(User user, Long workspaceId, String q, Pageable pageable,
                                                boolean showArchived, ProjectLifecycleState state) {
         WorkspaceMember membership = workspaceAccess.requireMember(workspaceId, user);
@@ -145,6 +148,7 @@ public class ProjectService {
                 rolesByProject.getOrDefault(project.getId(), Set.of()), membership.isAdmin())));
     }
 
+    @Transactional(readOnly = true)
     public ProjectResponse get(User user, Long projectId) {
         ProjectAccessResult access = projectAccess.requireVisible(projectId, user);
         return ProjectResponse.from(access.project(), rolesOf(access), access.permissions());

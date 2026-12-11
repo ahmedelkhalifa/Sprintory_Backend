@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,15 +67,6 @@ public class CsvReportExporter implements ReportExporter {
         printer.printRecord(row.stream().map(CsvReportExporter::cell).toList());
     }
     static String cell(Object value) {
-        if (value == null) return "";
-        if (value instanceof BigDecimal decimal) return decimal.toPlainString();
-        String text = value.toString();
-        if (value instanceof CharSequence && !text.isEmpty()) {
-            String trimmed = text.stripLeading();
-            // Also protect leading whitespace/control characters and fullwidth formula prefixes.
-            if ("\t\r\n".indexOf(text.charAt(0)) >= 0 || (!trimmed.isEmpty() && "=+-@＝＋－＠".indexOf(trimmed.charAt(0)) >= 0))
-                return "'" + text;
-        }
-        return text;
+        return team.sprintory_backend.common.CsvCells.safe(value);
     }
 }

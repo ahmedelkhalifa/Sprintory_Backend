@@ -206,7 +206,8 @@ public class CommentService {
     }
 
     private static boolean archived(ProjectAccessResult access) {
-        return access.workspaceMember() != null && access.workspaceMember().getWorkspace().isArchived();
+        return (access.project() != null && access.project().getLifecycleStatus() != team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE)
+                || (access.workspaceMember() != null && access.workspaceMember().getWorkspace().isArchived());
     }
 
     /** The audit columns are local date-times written in the server's zone. */

@@ -86,6 +86,7 @@ class AttachmentServiceTest {
     @BeforeEach
     void setUp() {
         access = mock(ProjectAccess.class);
+        doCallRealMethod().when(access).requireWritable(any(ProjectAccessResult.class));
         taskRepository = mock(TaskRepository.class);
         attachmentRepository = mock(TaskAttachmentRepository.class);
         history = mock(TaskStatusHistoryService.class);
