@@ -98,7 +98,7 @@ class TaskStatusHistoryServiceTest {
         assertEquals(task, entry.getTask());
         assertEquals(42L, entry.getActorId());
         assertEquals("Ada Lovelace", entry.getActorName());
-        verify(events).publishEvent(new TaskStatusChanged(task, user, "To Do", "Done"));
+        verify(events).publishEvent(new TaskStatusChanged(task, user, "Ada Lovelace", "To Do", "Done"));
     }
 
     @Test

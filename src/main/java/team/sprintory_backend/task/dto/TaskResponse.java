@@ -1,6 +1,7 @@
 package team.sprintory_backend.task.dto;
 
 import team.sprintory_backend.dependency.dto.DependencyTaskSummary;
+import team.sprintory_backend.github.dto.PullRequestSummary;
 import team.sprintory_backend.milestone.dto.MilestoneSummary;
 import team.sprintory_backend.task.models.Task;
 import team.sprintory_backend.task.models.TaskPriority;
@@ -41,14 +42,16 @@ public record TaskResponse(
         LocalDate startDate,
         LocalDate dueDate,
         /** R12: the task's milestone, or for a subtask its parent's; null when there is none. */
-        MilestoneSummary milestone
+        MilestoneSummary milestone,
+        /** R28: the most recently changed linked pull request (the board badge); null when none. */
+        PullRequestSummary pullRequest
 ) {
     public TaskResponse(Long id, Long projectId, String key, String title, TaskType type,
                         TaskPriority priority, Long statusId, String statusName, Long assigneeId,
                         Integer estimate, List<String> labels, String description, Long sprintId,
                         Instant createdAt, Instant updatedAt) {
         this(id, projectId, key, title, type, priority, statusId, statusName, assigneeId,
-                estimate, labels, description, sprintId, createdAt, updatedAt, null, null, null, 0, 0, 0, false, List.of(), null, null, null);
+                estimate, labels, description, sprintId, createdAt, updatedAt, null, null, null, 0, 0, 0, false, List.of(), null, null, null, null);
     }
 
     /** Preserve the PMP-125 16-argument constructor for existing callers. */
@@ -58,28 +61,35 @@ public record TaskResponse(
                         Instant createdAt, Instant updatedAt, WipWarning wipWarning) {
         this(id, projectId, key, title, type, priority, statusId, statusName, assigneeId,
                 estimate, labels, description, sprintId, createdAt, updatedAt, wipWarning,
-                null, null, 0, 0, 0, false, List.of(), null, null, null);
+                null, null, 0, 0, 0, false, List.of(), null, null, null, null);
     }
 
     public TaskResponse withProgress(int total, int done) {
         return new TaskResponse(id, projectId, key, title, type, priority, statusId, statusName,
                 assigneeId, estimate, labels, description, sprintId, createdAt, updatedAt,
                 wipWarning, parentTaskId, estimateMinutes, total, done, carriedOverCount, blocked, openBlockers, startDate, dueDate,
-                milestone);
+                milestone, pullRequest);
     }
 
     public TaskResponse withWipWarning(WipWarning warning) {
         return new TaskResponse(id, projectId, key, title, type, priority, statusId, statusName,
                 assigneeId, estimate, labels, description, sprintId, createdAt, updatedAt, warning,
                 parentTaskId, estimateMinutes, subtaskTotal, subtaskDone, carriedOverCount, blocked, openBlockers, startDate, dueDate,
-                milestone);
+                milestone, pullRequest);
     }
 
     public TaskResponse withBlockers(List<DependencyTaskSummary> blockers) {
         return new TaskResponse(id, projectId, key, title, type, priority, statusId, statusName,
             assigneeId, estimate, labels, description, sprintId, createdAt, updatedAt,
             wipWarning, parentTaskId, estimateMinutes, subtaskTotal, subtaskDone, carriedOverCount,
-            !blockers.isEmpty(), List.copyOf(blockers), startDate, dueDate, milestone);
+            !blockers.isEmpty(), List.copyOf(blockers), startDate, dueDate, milestone, pullRequest);
+    }
+
+    public TaskResponse withPullRequest(PullRequestSummary pr) {
+        return new TaskResponse(id, projectId, key, title, type, priority, statusId, statusName,
+            assigneeId, estimate, labels, description, sprintId, createdAt, updatedAt,
+            wipWarning, parentTaskId, estimateMinutes, subtaskTotal, subtaskDone, carriedOverCount,
+            blocked, openBlockers, startDate, dueDate, milestone, pr);
     }
 
     /** Labels sorted for stable order; sprintId reflects the parent sprint for subtasks. */
@@ -95,7 +105,8 @@ public record TaskResponse(
                 toInstant(task.getCreatedAt()), toInstant(task.getUpdatedAt()), null,
                 task.getParent() == null ? null : task.getParent().getId(), task.getEstimateMinutes(), 0, 0,
                 task.getParent() == null ? task.getCarryOverCount() : 0, false, List.of(), task.getStartDate(), task.getDueDate(),
-                MilestoneSummary.of(task.getParent() == null ? task.getMilestone() : task.getParent().getMilestone()));
+                MilestoneSummary.of(task.getParent() == null ? task.getMilestone() : task.getParent().getMilestone()),
+                null);
     }
 
     /** The audit columns are local date-times written in the server's zone. */

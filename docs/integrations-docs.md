@@ -280,7 +280,7 @@ Called by GitHub only, never by the frontend. No cookie, no CORS.
 
 1. **Signature.** GitHub signs every delivery with the app's webhook secret: header `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>`. The backend computes the same HMAC over the **exact bytes received** and compares in constant time. Missing or wrong signature, or no secret configured on the server: `401 INVALID_WEBHOOK_SIGNATURE`, and nothing is stored (criterion 8).
 2. **Event filter.** `X-GitHub-Event` other than `create`, `push` or `pull_request` (for example `ping`, `installation`): `204`, nothing stored.
-3. **Store.** The delivery is stored with its `X-GitHub-Delivery` id and the raw body, as `PENDING`. If that id is already stored, nothing happens (criterion 9: a delivery is processed once, also when someone presses "Redeliver" on GitHub).
+3. **Store.** The delivery is stored with its `X-GitHub-Delivery` id and the raw body, as `PENDING`. A missing or over-long (> 100 characters) delivery id gives `400` (GitHub always sends one). If that id is already stored, nothing happens (criterion 9: a delivery is processed once, also when someone presses "Redeliver" on GitHub).
 4. **Answer `202`** at once. GitHub waits at most 10 seconds and does **not** retry failed deliveries by itself, so the work happens afterwards ([§4.2](#42-processing)).
 
 ### 4.2 Processing
@@ -610,10 +610,10 @@ Migration `V28__integrations.sql`:
 | --- | --- |
 | This contract | written 11 Dec 2026 |
 | V28 migration, permissions, configuration | done 11 Dec 2026 (ical4j 4.5.0, `ical4j.properties`, `permitAll` for the webhook and feed download) |
-| Task key extraction, signature check | not started |
-| Webhook endpoint, inbox, processing, links, auto-move | not started |
-| Connect flow (authorize, connect, disconnect, auto-move switch), audit | not started |
-| Task links endpoint, `TaskResponse.pullRequest` | not started |
+| Task key extraction, signature check | done 11 Dec 2026 (`TaskKeyExtractor`, `GitHubSignature`) |
+| Webhook endpoint, inbox, processing, links, auto-move | done 11 Dec 2026 (`GitHubWebhookController`, `GitHubWebhookService`, `GitHubDeliveryWorker`, `GitHubEventProcessor`, `TaskApiService.moveToDoneByGitHub`) |
+| Connect flow (authorize, connect, disconnect, auto-move switch), audit | done 11 Dec 2026 (`GitHubIntegrationService`, `GitHubClient`, `JwtService` connect token) |
+| Task links endpoint, `TaskResponse.pullRequest` | done 11 Dec 2026 (`GitHubIntegrationController`, `TaskApiService.pullRequestsOf`) |
 | Calendar feeds (endpoints, download, rate limit, clean-up on removal) | not started |
 | Tests | not started |
 | Manual end-to-end run (smee.io, a real repository, Google Calendar) | not started |

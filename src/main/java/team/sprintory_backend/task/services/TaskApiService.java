@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -14,6 +15,9 @@ import team.sprintory_backend.audit.services.AuditLogService;
 import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
+import team.sprintory_backend.github.dto.PullRequestSummary;
+import team.sprintory_backend.github.models.GitHubLink;
+import team.sprintory_backend.github.repositories.GitHubLinkRepository;
 import team.sprintory_backend.common.richtext.RichTextDocument;
 import team.sprintory_backend.notification.events.TaskAssigned;
 import team.sprintory_backend.notification.events.TaskCreated;
@@ -59,6 +63,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.HashMap;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.ObjLongConsumer;
 
 /**
@@ -87,6 +92,7 @@ public class TaskApiService {
     private final SprintScopeHistoryWriter sprintHistory;
     private final BlockedStateService blockedState;
     private final UnblockedTracker unblocked;
+    private final GitHubLinkRepository githubLinks;
 
     /**
      * Creates the task with the next key ({@code MOB-42}) in the board's first column: To Do for
@@ -152,10 +158,12 @@ public class TaskApiService {
         Map<Long, int[]> progress = progressByParentIds(page.getContent().stream()
                 .map(Task::getId).toList());
         var blockers = blockedState.openBlockers(page.getContent().stream().map(Task::getId).toList());
+        var pullRequests = pullRequestsOf(page.getContent().stream().map(Task::getId).toList());
         return PageResponse.from(page.map(task -> {
             int[] counts = progress.getOrDefault(task.getId(), new int[]{0, 0});
             return TaskResponse.from(task).withProgress(counts[0], counts[1])
-                    .withBlockers(blockers.getOrDefault(task.getId(), List.of()));
+                    .withBlockers(blockers.getOrDefault(task.getId(), List.of()))
+                    .withPullRequest(pullRequests.get(task.getId()));
         }));
     }
 
@@ -360,29 +368,78 @@ public class TaskApiService {
         ProjectBoardColumn target = requireColumn(projectId, request.statusId());
         blockedState.requireMoveConfirmation(task, target, request.confirmBlocked());
         requireCompletionConfirmation(task, target, request.confirmOpenSubtasks());
-        Set<Long> previouslyBlocked = unblocked.before(projectId);
         Task after = requirePlaceAfter(projectId, task, request.afterTaskId());
         if (after != null && !after.getStatus().getId().equals(target.getId())) {
             throw new BadRequestException("The task to place it after must be in the target column.");
         }
 
+        Task saved = moveTo(projectId, task, target, moving -> placeAfter(projectId, moving, target, after),
+                user, AuditTarget.displayName(user));
+        return responseWithProgress(saved).withWipWarning(wipWarning(projectId, target));
+    }
+
+    /**
+     * A merged GitHub pull request moves a linked task to the first DONE column, placed last (R28,
+     * docs/integrations-docs.md §4.5). Runs inside the webhook processing's transaction; the caller
+     * has taken the project row lock and loaded the task after it. Moves nothing, and returns
+     * false, for a subtask, a task already in a DONE column, and a task with open subtasks or open
+     * blockers: a person would have to confirm those moves, and nobody is there to. WIP limits are
+     * soft and never stop it.
+     *
+     * @return true when the task was moved
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean moveToDoneByGitHub(Task task, int prNumber) {
+        if (task.getParent() != null || task.getStatus().getCategory() == BoardColumnCategory.DONE
+                || taskRepository.countByParentIdAndStatusCategoryNot(task.getId(), BoardColumnCategory.DONE) > 0
+                || blockedState.openBlockers(List.of(task.getId())).containsKey(task.getId())) {
+            return false;
+        }
+        Long projectId = task.getProject().getId();
+        ProjectBoardColumn done = columnRepository.findByBoardProjectIdOrderByPositionAscIdAsc(projectId).stream()
+                .filter(column -> column.getCategory() == BoardColumnCategory.DONE)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("A board always keeps a DONE column."));
+        User assignee = task.getAssignee();
+        String actorName = "GitHub (PR #" + prNumber + ")"
+                + (assignee == null ? "" : " - " + AuditTarget.displayName(assignee));
+        // The column's last rank is read while the task is still in its old column.
+        moveTo(projectId, task, done,
+                moving -> moving.setBoardPosition(TaskRanks.last(taskRepository.findMaxBoardPosition(projectId, done.getId()))),
+                assignee, actorName);
+        return true;
+    }
+
+    /**
+     * What every board move shares, a drag or a move by GitHub: the history entry and the watchers'
+     * notification ({@code statusHistory.record}), the new column, and telling assignees whose tasks
+     * it unblocked. The caller holds the project row lock and has made its checks; {@code place}
+     * sets the board position and runs while the task is still in its old column.
+     */
+    private Task moveTo(Long projectId, Task task, ProjectBoardColumn target, Consumer<Task> place,
+                        User actor, String actorName) {
+        Set<Long> previouslyBlocked = unblocked.before(projectId);
+        place.accept(task);
+        statusHistory.record(task, task.getStatus(), target, actor, actorName);
+        task.setStatus(target);
+        Task saved = taskRepository.saveAndFlush(task);
+        unblocked.after(projectId, previouslyBlocked, actor);
+        return saved;
+    }
+
+    /** The drag's position: right after {@code after} in the target column (or first). */
+    private void placeAfter(Long projectId, Task task, ProjectBoardColumn target, Task after) {
         Long previous = (after == null) ? null : after.getBoardPosition();
-        Long next = taskRepository.findNextInColumn(projectId, target.getId(), taskId,
+        Long next = taskRepository.findNextInColumn(projectId, target.getId(), task.getId(),
                         previous == null ? Long.MIN_VALUE : previous, FIRST).stream()
                 .findFirst().map(Task::getBoardPosition).orElse(null);
         Long position = TaskRanks.between(previous, next);
-
-        statusHistory.record(task, task.getStatus(), target, user);
-        task.setStatus(target);
         if (position != null) {
             task.setBoardPosition(position);
         } else {
             renumber(taskRepository.findColumnInBoardOrder(projectId, target.getId()), task, after,
                     Task::setBoardPosition);
         }
-        TaskResponse saved = responseWithProgress(taskRepository.saveAndFlush(task));
-        unblocked.after(projectId, previouslyBlocked, user);
-        return saved.withWipWarning(wipWarning(projectId, target));
     }
 
     /**
@@ -474,12 +531,23 @@ public class TaskApiService {
     }
 
     private TaskResponse responseWithProgress(Task task) {
-        TaskResponse response = TaskResponse.from(task);
+        TaskResponse response = TaskResponse.from(task)
+                .withPullRequest(pullRequestsOf(List.of(task.getId())).get(task.getId()));
         if (task.getParent() != null) return response;
         Map<Long, int[]> progress = progressByParentIds(List.of(task.getId()));
         int[] counts = progress.getOrDefault(task.getId(), new int[]{0, 0});
         return response.withProgress(counts[0], counts[1]).withBlockers(
                 blockedState.openBlockers(List.of(task.getId())).getOrDefault(task.getId(), List.of()));
+    }
+
+    /** The board badge of each task that has a pull request link (R28), in one query. */
+    private Map<Long, PullRequestSummary> pullRequestsOf(List<Long> taskIds) {
+        if (taskIds.isEmpty()) return Map.of();
+        Map<Long, PullRequestSummary> result = new HashMap<>();
+        for (GitHubLink link : githubLinks.findLatestPullRequests(taskIds)) {
+            result.put(link.getTask().getId(), PullRequestSummary.of(link));
+        }
+        return result;
     }
 
     private Map<Long, int[]> progressByParentIds(List<Long> parentIds) {

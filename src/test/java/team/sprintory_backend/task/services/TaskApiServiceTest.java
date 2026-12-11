@@ -58,6 +58,7 @@ import team.sprintory_backend.user.models.User;
 import team.sprintory_backend.user.repositories.UserRepository;
 import team.sprintory_backend.workspace.models.Workspace;
 import tools.jackson.databind.json.JsonMapper;
+import team.sprintory_backend.github.repositories.GitHubLinkRepository;
 
 import java.util.HashSet;
 import java.util.List;
@@ -107,7 +108,8 @@ class TaskApiServiceTest {
                 columnRepository, userRepository,
                 new ProjectBoardStrategies(List.of(new ScrumBoardStrategy(), new KanbanBoardStrategy())),
                 history, auditLog, events,
-                new TaskContent(new RichTextParser(JsonMapper.builder().build()), mentions, events), mock(SprintScopeHistoryWriter.class), mock(BlockedStateService.class), mock(UnblockedTracker.class));
+                new TaskContent(new RichTextParser(JsonMapper.builder().build()), mentions, events), mock(SprintScopeHistoryWriter.class), mock(BlockedStateService.class), mock(UnblockedTracker.class),
+                mock(GitHubLinkRepository.class));
         user = User.builder().id(42L).firstName("Ada").lastName("Lovelace")
                 .email("ada@example.com").build();
 
