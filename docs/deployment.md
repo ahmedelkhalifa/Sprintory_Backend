@@ -49,6 +49,10 @@ startup.
 - **Set** `BACKEND_IMAGE`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`.
 - **Production values**: `COOKIE_SECURE=true`, `FRONTEND_URL=https://app.<domain>`, the real
   `MAIL_*` values, the real `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, the new `JWT_SECRET`.
+- **GitHub (R28):** `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
+  `GITHUB_WEBHOOK_SECRET` of the **production** GitHub App, whose webhook URL is
+  `https://api.<domain>/api/v1/integrations/github/webhook` and whose callback URL is
+  `https://app.<domain>/integrations/github/callback`. Setup steps: [integrations-docs.md §9](./integrations-docs.md#9-github-app-setup-and-configuration).
 - `SEED_ADMIN_*` are not needed: the seeder runs only under the `dev` profile.
 
 `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect **only the first time** the `db-data` volume is
@@ -85,7 +89,11 @@ application starting. Prod runs `ddl-auto=validate`, so a missing migration stop
 5. The proxy sends `X-Forwarded-Proto` by default. `application-prod.properties` sets
    `server.forward-headers-strategy=framework` so Spring trusts it. Without it, the Google
    `redirect_uri` would start with `http://` and Google would reject it.
-6. Close the admin UI to the public afterwards. Docker-published ports bypass `ufw`, so a firewall
+6. **Calendar feed URLs (R28)** carry their secret token in the path
+   (`/api/v1/ical/<token>.ics`), so the proxy's access logs contain those tokens. Treat the logs
+   as confidential, and do not share them. GitHub must be able to reach
+   `https://api.<domain>/api/v1/integrations/github/webhook`; no extra proxy setting is needed.
+7. Close the admin UI to the public afterwards. Docker-published ports bypass `ufw`, so a firewall
    rule alone does not do it. Change the mapping in `docker-compose.yml` to `"127.0.0.1:81:81"`,
    run `docker compose up -d`, and reach the UI through an SSH tunnel:
    `ssh -L 8181:localhost:81 <user>@<vps-ip>`, then open `http://localhost:8181`.

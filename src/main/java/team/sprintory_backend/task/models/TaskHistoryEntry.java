@@ -65,7 +65,8 @@ public class TaskHistoryEntry {
     @Column(name = "ref_id", updatable = false)
     private Long refId;
 
-    @Column(name = "actor_id", nullable = false, updatable = false)
+    /** Null only for a GitHub move of an unassigned task (R28, V28); actorName is then "GitHub (PR #n)". */
+    @Column(name = "actor_id", updatable = false)
     private Long actorId;
 
     @Column(name = "actor_name", nullable = false, updatable = false, length = 512)

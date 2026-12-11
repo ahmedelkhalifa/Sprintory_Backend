@@ -92,6 +92,15 @@ public class Project extends BaseEntity {
     private int sprintLengthDays = 14;
 
     /**
+     * Whether a merged GitHub pull request moves its linked tasks to Done (R28,
+     * docs/integrations-docs.md §4.5). On by default; switched by the Project Manager.
+     */
+    @Builder.Default
+    @ColumnDefault("true")
+    @Column(name = "github_auto_move", nullable = false)
+    private boolean githubAutoMove = true;
+
+    /**
      * The number of the project's latest task, so the next one is {@code KEY-(n+1)} (story 9).
      * Never decreases, so task keys are never reused. Only {@code ProjectRepository
      * .incrementTaskNumber} changes it: {@code updatable = false} keeps a save of this entity from
