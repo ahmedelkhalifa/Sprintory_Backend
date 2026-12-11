@@ -113,12 +113,27 @@ public class ProjectService {
 
     /** Admins see every project of the workspace, members only the projects they belong to. */
     public PageResponse<ProjectResponse> list(User user, Long workspaceId, String q, Pageable pageable) {
+        return list(user, workspaceId, q, pageable, false);
+    }
+
+    public PageResponse<ProjectResponse> list(User user, Long workspaceId, String q, Pageable pageable,
+                                               boolean showArchived) {
+        return list(user, workspaceId, q, pageable, showArchived, null);
+    }
+
+    public PageResponse<ProjectResponse> list(User user, Long workspaceId, String q, Pageable pageable,
+                                               boolean showArchived, ProjectLifecycleState state) {
         WorkspaceMember membership = workspaceAccess.requireMember(workspaceId, user);
         String pattern = Pageables.containsPattern(q);
         Pageable page = Pageables.withoutSort(pageable);
-        Page<Project> projects = membership.isAdmin()
-                ? projectRepository.searchByWorkspaceId(workspaceId, pattern, page)
-                : projectRepository.searchByWorkspaceIdAndMemberId(workspaceId, user.getId(), pattern, page);
+        Page<Project> projects = state != null
+                ? (membership.isAdmin() ? projectRepository.searchByState(workspaceId, pattern, state, page)
+                   : projectRepository.searchByStateForMember(workspaceId, user.getId(), pattern, state, page))
+                : membership.isAdmin()
+                ? (showArchived ? projectRepository.searchIncludingArchived(workspaceId, pattern, page)
+                                : projectRepository.searchByWorkspaceId(workspaceId, pattern, page))
+                : (showArchived ? projectRepository.searchIncludingArchivedForMember(workspaceId, user.getId(), pattern, page)
+                                : projectRepository.searchByWorkspaceIdAndMemberId(workspaceId, user.getId(), pattern, page));
         // Load the caller's roles for the page in one query; workspace admins may not be project members.
         List<Long> ids = projects.getContent().stream().map(Project::getId).toList();
         Map<Long, Set<ProjectRole>> rolesByProject = new HashMap<>();

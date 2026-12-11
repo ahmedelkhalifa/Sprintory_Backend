@@ -198,9 +198,9 @@ class TimeEntryIntegrationTest extends AbstractIntegrationTest {
             jdbc.update("update projects set lifecycle_status=? where id=?", state, projectId);
             assertEquals(60, time.summary(viewer, task.id()).totalMinutes());
             assertFalse(time.summary(dev, task.id()).canLog());
-            assertThrows(TimeEntryConflictException.class, () -> time.create(dev, task.id(), request(1)));
-            assertThrows(TimeEntryConflictException.class, () -> time.update(dev, entry.id(), request(1)));
-            assertThrows(TimeEntryConflictException.class, () -> time.delete(dev, entry.id()));
+            assertThrows(team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException.class, () -> time.create(dev, task.id(), request(1)));
+            assertThrows(team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException.class, () -> time.update(dev, entry.id(), request(1)));
+            assertThrows(team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException.class, () -> time.delete(dev, entry.id()));
         }
         jdbc.update("update projects set lifecycle_status='ACTIVE' where id=?", projectId);
         jdbc.update("update workspaces set archived_at=now() where id=?", workspaceId);

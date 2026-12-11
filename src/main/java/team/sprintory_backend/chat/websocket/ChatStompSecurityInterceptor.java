@@ -81,7 +81,8 @@ public class ChatStompSecurityInterceptor implements ChannelInterceptor {
             AppUserDetails user = requireUser(stomp.getUser());
             Long projectId = matchProject(SEND, stomp.getDestination());
             // Never trust a socket destination or incoming author id. Check again in ChatService.
-            var access = projectAccess.requireActive(projectId, user.getUser(), ProjectPermission.COMMENT);
+            var access = projectAccess.require(projectId, user.getUser(), ProjectPermission.COMMENT);
+            team.sprintory_backend.workspace.services.WorkspaceAccess.requireNotArchived(access.workspaceMember());
             if (access.projectMember() == null) throw new AccessDeniedException("Project membership required.");
         }
         return message;

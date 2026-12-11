@@ -106,6 +106,7 @@ public class UniversalSearchRepository {
                 + "join workspace_members wm on wm.workspace_id = p.workspace_id and wm.user_id = :userId "
                 + "where (wm.role = 'WORKSPACE_ADMIN' or exists (select 1 from project_members pm "
                 + "where pm.project_id = p.id and pm.user_id = :userId)) "
+                + (filters.projectId() == null ? "and p.lifecycle_status <> 'ARCHIVED' " : "")
                 + "and (lower(p.name)" + LIKE + " or lower(p.project_key)" + LIKE + ")"
                 + (filters.workspaceId() != null ? " and p.workspace_id = :workspaceId" : "")
                 + (filters.projectId() != null ? " and p.id = :projectId" : "");
@@ -134,6 +135,7 @@ public class UniversalSearchRepository {
                 + "join project_members pm on pm.project_id = t.project_id and pm.user_id = :userId "
                 + "join workspace_members wm on wm.workspace_id = p.workspace_id and wm.user_id = :userId "
                 + "where t.deleted_at is null "
+                + (filters.projectId() == null ? "and p.lifecycle_status <> 'ARCHIVED' " : "")
                 + "and (lower(t.title)" + LIKE + " or lower(t.task_key)" + LIKE + ")"
                 + (filters.workspaceId() != null ? " and p.workspace_id = :workspaceId" : "")
                 + (filters.projectId() != null ? " and t.project_id = :projectId" : "");

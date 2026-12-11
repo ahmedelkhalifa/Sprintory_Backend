@@ -144,7 +144,7 @@ public class AttachmentService {
         if (!mayDelete(attachment, access, user)) {
             throw new AccessDeniedException("Only the uploader or the Project Manager can delete an attachment.");
         }
-        WorkspaceAccess.requireNotArchived(access.workspaceMember());
+        projectAccess.requireWritable(access);
 
         attachment.setDeletedAt(Instant.now());
         attachment.setDeletedById(user.getId());
