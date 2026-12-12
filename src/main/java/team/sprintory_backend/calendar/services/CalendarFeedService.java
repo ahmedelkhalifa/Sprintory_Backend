@@ -149,7 +149,8 @@ public class CalendarFeedService {
         for (Milestone milestone : milestones.findListByProjectId(project.getId())) {
             events.add(new CalendarRenderer.Event("milestone-" + milestone.getId() + "@sprintory",
                     "Milestone: " + milestone.getName(), milestone.getTargetDate(), milestone.getTargetDate(),
-                    project.getName(), frontendUrl + fill(milestonePath, project)));
+                    project.getName(), frontendUrl + fill(milestonePath, project)
+                            .replace("{milestoneId}", String.valueOf(milestone.getId()))));
         }
         tasks.findByProjectIdAndDueDateIsNotNull(project.getId()).forEach(task -> events.add(taskEvent(task)));
         return CalendarRenderer.render(name, events, now);

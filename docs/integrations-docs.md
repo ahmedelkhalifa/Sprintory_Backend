@@ -444,7 +444,7 @@ Every download is built from the database at that moment, with the owner's **cur
 | --- | --- | --- | --- |
 | Task / subtask | `[SPR-12] Login page` | its due date | the task page |
 | Sprint | `Sprint 3` (the sprint's name) | start date to end date | the sprint page |
-| Milestone | `Milestone: Beta release` | its target date | the milestones page |
+| Milestone | `Milestone: Beta release` | its target date | the milestone page |
 
 - **All-day events** (`DTSTART;VALUE=DATE`), so they never shift with time zones. As the format requires, the end date (`DTEND`) is the day **after** the last day.
 - Every event has a stable `UID` (`task-42@sprintory`, `sprint-7@sprintory`, `milestone-3@sprintory`), so a changed date moves the event instead of adding a second one.
@@ -547,8 +547,8 @@ GitHub cannot reach `localhost`. Use [smee.io](https://smee.io), GitHub's recomm
 | `app.github.client-id` | `GITHUB_CLIENT_ID` | empty | builds `authorizeUrl`; code exchange |
 | `app.github.client-secret` | `GITHUB_CLIENT_SECRET` | empty | code exchange |
 | `app.github.webhook-secret` | `GITHUB_WEBHOOK_SECRET` | empty | signature check; empty = every delivery is refused |
-| `app.integrations.calendar.sprint-path` | – | `/workspaces/{workspaceId}/projects/{projectId}/sprints/{sprintId}` | feed link to a sprint (to confirm with the frontend) |
-| `app.integrations.calendar.milestone-path` | – | `/workspaces/{workspaceId}/projects/{projectId}/milestones` | feed link to milestones (to confirm with the frontend) |
+| `app.integrations.calendar.sprint-path` | – | `/workspaces/{workspaceId}/projects/{projectId}/sprints/{sprintId}` | feed link to a sprint |
+| `app.integrations.calendar.milestone-path` | – | `/workspaces/{workspaceId}/projects/{projectId}/milestones/{milestoneId}` | feed link to a milestone |
 
 - `configured` (3.1) is `true` only when slug, client id and client secret are all set. Without them the application still starts.
 - Secrets live only in environment variables (`.env` locally, `deploy/.env` in production), never in the database or the repository.

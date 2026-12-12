@@ -73,7 +73,7 @@ class CalendarFeedServiceTest {
         ReflectionTestUtils.setField(service, "frontendUrl", "http://front");
         ReflectionTestUtils.setField(service, "taskPath", "/w/{workspaceId}/p/{projectId}/tasks/{taskId}");
         ReflectionTestUtils.setField(service, "sprintPath", "/w/{workspaceId}/p/{projectId}/sprints/{sprintId}");
-        ReflectionTestUtils.setField(service, "milestonePath", "/w/{workspaceId}/p/{projectId}/milestones");
+        ReflectionTestUtils.setField(service, "milestonePath", "/w/{workspaceId}/p/{projectId}/milestones/{milestoneId}");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
 
         user = User.builder().id(42L).firstName("Ada").lastName("Lovelace").email("ada@example.com").build();
@@ -131,6 +131,7 @@ class CalendarFeedServiceTest {
         assertTrue(ics.contains("X-WR-CALNAME:Sprintory: Mobile app"), ics);
         assertTrue(ics.contains("UID:sprint-7@sprintory"), ics);
         assertTrue(ics.contains("SUMMARY:Milestone: Beta release"), ics);
+        assertTrue(ics.contains("URL:http://front/w/9/p/3/milestones/4"), ics);
         assertTrue(ics.contains("SUMMARY:[MOB-12] Login page"), ics);
         assertTrue(ics.contains("URL:http://front/w/9/p/3/tasks/42"), ics);
     }
