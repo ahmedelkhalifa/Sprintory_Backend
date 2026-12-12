@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import team.sprintory_backend.allocation.repositories.AllocationRepository;
+import team.sprintory_backend.calendar.repositories.CalendarFeedRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -83,6 +84,7 @@ class ProjectServiceTest {
     private TaskRepository taskRepository;
     private TaskWatcherRepository taskWatcherRepository;
     private AllocationRepository allocationRepository;
+    private CalendarFeedRepository calendarFeedRepository;
     private AuditLogService auditLog;
     private ApplicationEventPublisher events;
 
@@ -104,12 +106,14 @@ class ProjectServiceTest {
         taskRepository = mock(TaskRepository.class);
         taskWatcherRepository = mock(TaskWatcherRepository.class);
         allocationRepository = mock(AllocationRepository.class);
+        calendarFeedRepository = mock(CalendarFeedRepository.class);
         auditLog = mock(AuditLogService.class);
         events = mock(ApplicationEventPublisher.class);
         service = new ProjectService(charterRepository, projectRepository, projectMemberRepository, workspaceMemberRepository,
                 teamRepository, teamMemberRepository, workspaceAccess,
                 new ProjectAccess(projectRepository, projectMemberRepository, workspaceAccess), boardService,
-                taskRepository, taskWatcherRepository, allocationRepository, auditLog, events);
+                taskRepository, taskWatcherRepository, allocationRepository, calendarFeedRepository,
+                auditLog, events);
 
         workspace = Workspace.builder().id(WORKSPACE_ID).name("Acme").slug("acme").build();
         project = Project.builder().id(PROJECT_ID).workspace(workspace).name("Mobile App").key("MOB")
@@ -570,6 +574,7 @@ class ProjectServiceTest {
 
         verify(projectMemberRepository).deleteByProjectIdAndUserId(PROJECT_ID, member.getId());
         verify(taskRepository).unassignInProject(PROJECT_ID, member.getId());
+        verify(calendarFeedRepository).deleteInProject(PROJECT_ID, member.getId());
         verify(taskWatcherRepository).deleteInProject(PROJECT_ID, member.getId());
         verify(allocationRepository).endOrDeleteInProject(PROJECT_ID, member.getId());
     }

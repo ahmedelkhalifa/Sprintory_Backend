@@ -212,7 +212,9 @@ class AuditLogServiceTest {
         assertEquals(AuditArea.SECURITY, AuditAction.LOGIN_FAILED_REPEATED.area());
         assertEquals(AuditArea.PROJECT, AuditAction.ALLOCATION_DELETED.area());
         assertEquals(AuditArea.PROJECT, AuditAction.REPORT_EXPORTED.area());
-        assertEquals(31, AuditAction.values().length, "a new action needs a migration and a row in the docs");
+        assertEquals(AuditArea.PROJECT, AuditAction.GITHUB_REPOSITORY_CONNECTED.area());
+        assertEquals(AuditArea.PROJECT, AuditAction.GITHUB_AUTO_MOVE_CHANGED.area());
+        assertEquals(34, AuditAction.values().length, "a new action needs a migration and a row in the docs");
     }
 
     // --- reading the log ---

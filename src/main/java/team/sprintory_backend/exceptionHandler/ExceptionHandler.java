@@ -26,6 +26,7 @@ import team.sprintory_backend.attachment.exceptions.FileTooLargeException;
 import team.sprintory_backend.attachment.exceptions.FileTypeNotAllowedException;
 import team.sprintory_backend.attachment.exceptions.TooManyFilesException;
 import team.sprintory_backend.attachment.services.AttachmentService;
+import team.sprintory_backend.calendar.exceptions.CalendarFeedException;
 import team.sprintory_backend.common.richtext.InvalidRichTextException;
 import team.sprintory_backend.github.exceptions.GitHubIntegrationException;
 import team.sprintory_backend.github.exceptions.InvalidWebhookSignatureException;
@@ -82,6 +83,12 @@ public class ExceptionHandler {
     @org.springframework.web.bind.annotation.ExceptionHandler(GitHubIntegrationException.class)
     public ResponseEntity<ErrorResponse> handleGitHubIntegration(GitHubIntegrationException e,
                                                                  HttpServletRequest request) {
+        return body(e.getStatus(), e.getCode(), e.getMessage(), request);
+    }
+
+    /** The calendar feeds' 409 and 429 (docs/integrations-docs.md §5). */
+    @org.springframework.web.bind.annotation.ExceptionHandler(CalendarFeedException.class)
+    public ResponseEntity<ErrorResponse> handleCalendarFeed(CalendarFeedException e, HttpServletRequest request) {
         return body(e.getStatus(), e.getCode(), e.getMessage(), request);
     }
 

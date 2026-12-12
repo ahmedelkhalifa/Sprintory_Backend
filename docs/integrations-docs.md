@@ -1,7 +1,7 @@
 # Sprintory — GitHub and calendar integrations API contract (R28, PMP-58 / PMP-59)
 
 **Status:** contract written before the code (11 Dec 2026) for the frontend (Aliaksandr, PMP-190). Backend: PMP-189 (Ahmed), branch `features/integrations-pmp-58`, not started. Acceptance testing: Amir (PMP-191). See [§13 Implementation status](#13-implementation-status).
-**Applies to:** backend `/api/v1/projects/{projectId}/integrations/github/**`, `/api/v1/projects/{projectId}/tasks/{taskId}/github-links`, `/api/v1/integrations/github/webhook`, `/api/v1/calendar-feeds/**`, `/api/v1/projects/{projectId}/calendar-feed`, `/api/v1/ical/{token}.ics`, a new `pullRequest` field on `TaskResponse`, two new permissions, three audit actions, migration `V28__integrations.sql`.
+**Applies to:** backend `/api/v1/projects/{projectId}/integrations/github/**`, `/api/v1/projects/{projectId}/tasks/{taskId}/github-links`, `/api/v1/integrations/github/webhook`, `/api/v1/calendar-feeds/**`, `/api/v1/projects/{projectId}/calendar-feed`, `/api/v1/ical/{token}.ics`, a new `pullRequest` field on `TaskResponse`, two new permissions, three audit actions, migration `V31__integrations.sql`.
 **Related:** [Roles and permissions](./roles-docs.md), [Tasks](./tasks-docs.md) (board moves, subtasks, soft delete), [Board](./board-docs.md) (column categories, WIP limits), [Task history](./task-history-docs.md), [Notifications](./notifications-docs.md), [Audit log](./audit-log-docs.md), [Sprints](./sprints-docs.md), [Milestones](./milestones-docs.md), [Deployment](./deployment.md), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Requirements](./requirements.md) R28.
 
 This document is the single reference for the GitHub and calendar integrations. The backend implements it, the frontend builds the Integrations settings, the task's GitHub section, the board badge and the Calendar feeds page against it, and acceptance testing checks it. If the code and this file disagree, fix one of them in the same PR.
@@ -369,6 +369,7 @@ The server stores only a hash of the token, so **the URL is shown only once**, r
 
 - **Who:** any signed-in user. Only the caller's own feeds.
 - **`projects`:** the caller's project feeds of projects they still can see, sorted by project name ignoring case. Never the URLs.
+- **`createdAt`** is when the **current** link was created: regenerating resets it.
 - **Response `200`:** `CalendarFeedsResponse`.
 
 ### 5.2 Personal feed: create, regenerate, delete
@@ -558,7 +559,7 @@ GitHub cannot reach `localhost`. Use [smee.io](https://smee.io), GitHub's recomm
 
 ## 10. Data model
 
-Migration `V28__integrations.sql`:
+Migration `V31__integrations.sql`:
 
 | Table / change | Columns and rules |
 | --- | --- |
@@ -609,11 +610,11 @@ Migration `V28__integrations.sql`:
 | Part | Status |
 | --- | --- |
 | This contract | written 11 Dec 2026 |
-| V28 migration, permissions, configuration | done 11 Dec 2026 (ical4j 4.5.0, `ical4j.properties`, `permitAll` for the webhook and feed download) |
+| V31 migration, permissions, configuration | done 11 Dec 2026 (ical4j 4.5.0, `ical4j.properties`, `permitAll` for the webhook and feed download) |
 | Task key extraction, signature check | done 11 Dec 2026 (`TaskKeyExtractor`, `GitHubSignature`) |
 | Webhook endpoint, inbox, processing, links, auto-move | done 11 Dec 2026 (`GitHubWebhookController`, `GitHubWebhookService`, `GitHubDeliveryWorker`, `GitHubEventProcessor`, `TaskApiService.moveToDoneByGitHub`) |
 | Connect flow (authorize, connect, disconnect, auto-move switch), audit | done 11 Dec 2026 (`GitHubIntegrationService`, `GitHubClient`, `JwtService` connect token) |
 | Task links endpoint, `TaskResponse.pullRequest` | done 11 Dec 2026 (`GitHubIntegrationController`, `TaskApiService.pullRequestsOf`) |
-| Calendar feeds (endpoints, download, rate limit, clean-up on removal) | not started |
-| Tests | not started |
+| Calendar feeds (endpoints, download, rate limit, clean-up on removal) | done 12 Dec 2026 (`CalendarFeedService`, `CalendarRenderer`, `CalendarFeedController`, shared `common/SlidingWindowRateLimiter`) |
+| Tests | done 12 Dec 2026 (`TaskKeyExtractorTest`, `GitHubSignatureTest`, `GitHubWebhookServiceTest`, `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`, `CalendarFeedServiceTest`, `CalendarRendererTest`, auto-move in `TaskApiServiceTest`, matrix in `ProjectRoleTest`); `clean verify` green, 1321 tests |
 | Manual end-to-end run (smee.io, a real repository, Google Calendar) | not started |

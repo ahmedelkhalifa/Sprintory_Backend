@@ -22,15 +22,16 @@ class ProjectRoleTest {
                 PROJECT_MANAGER, EnumSet.of(VIEW_PROJECT, VIEW_WORK, EDIT_SETTINGS, ARCHIVE_PROJECT,
                         MANAGE_MEMBERS, MANAGE_ROLES, CONFIGURE_BOARD, CANCEL_SPRINTS, EDIT_TASKS, COMMENT,
                         MODERATE_COMMENTS, EDIT_CHARTER, LOG_TIME, TIME_VIEW_ALL, RETRO_MANAGE, RETRO_CONTRIBUTE, DEPENDENCY_MANAGE,
-                        MILESTONE_MANAGE, MILESTONE_LINK, ALLOCATION_MANAGE, ALLOCATION_VIEW_ALL, ALLOCATION_VIEW_OWN),
+                        MILESTONE_MANAGE, MILESTONE_LINK, ALLOCATION_MANAGE, ALLOCATION_VIEW_ALL, ALLOCATION_VIEW_OWN,
+                        INTEGRATION_MANAGE, CALENDAR_FEED),
                 PRODUCT_OWNER, EnumSet.of(VIEW_PROJECT, VIEW_WORK, MANAGE_BACKLOG, CANCEL_SPRINTS, EDIT_TASKS, COMMENT,
                         EDIT_CHARTER, LOG_TIME, TIME_VIEW_ALL, RETRO_MANAGE, RETRO_CONTRIBUTE, DEPENDENCY_MANAGE,
-                        MILESTONE_MANAGE, MILESTONE_LINK, ALLOCATION_VIEW_ALL, ALLOCATION_VIEW_OWN),
+                        MILESTONE_MANAGE, MILESTONE_LINK, ALLOCATION_VIEW_ALL, ALLOCATION_VIEW_OWN, CALENDAR_FEED),
                 SCRUM_MASTER, EnumSet.of(VIEW_PROJECT, VIEW_WORK, MANAGE_SPRINTS, EDIT_TASKS, COMMENT, LOG_TIME, TIME_VIEW_ALL,
                         RETRO_MANAGE, RETRO_CONTRIBUTE, DEPENDENCY_MANAGE, MILESTONE_LINK, ALLOCATION_VIEW_ALL,
-                        ALLOCATION_VIEW_OWN),
+                        ALLOCATION_VIEW_OWN, CALENDAR_FEED),
                 MEMBER, EnumSet.of(VIEW_PROJECT, VIEW_WORK, EDIT_TASKS, COMMENT, LOG_TIME, RETRO_CONTRIBUTE, DEPENDENCY_MANAGE,
-                        MILESTONE_LINK, ALLOCATION_VIEW_OWN),
+                        MILESTONE_LINK, ALLOCATION_VIEW_OWN, CALENDAR_FEED),
                 VIEWER, EnumSet.of(VIEW_PROJECT, VIEW_WORK));
 
         assertEquals(EnumSet.allOf(ProjectRole.class), matrix.keySet(), "every role is in the matrix");
@@ -40,7 +41,7 @@ class ProjectRoleTest {
     @Test
     void workspaceAdminsManageProjectsButDoNotSeeTheirWork() {
         assertEquals(EnumSet.of(VIEW_PROJECT, EDIT_SETTINGS, ARCHIVE_PROJECT, MANAGE_MEMBERS, MANAGE_ROLES, CONFIGURE_BOARD,
-                        ALLOCATION_MANAGE),
+                        ALLOCATION_MANAGE, INTEGRATION_MANAGE),
                 ProjectPermission.WORKSPACE_ADMIN);
         assertFalse(ProjectPermission.WORKSPACE_ADMIN.contains(VIEW_WORK));
     }
@@ -82,7 +83,7 @@ class ProjectRoleTest {
 
         assertEquals(EnumSet.of(VIEW_PROJECT, VIEW_WORK, MANAGE_BACKLOG, MANAGE_SPRINTS, CANCEL_SPRINTS,
                 EDIT_TASKS, COMMENT, EDIT_CHARTER, LOG_TIME, TIME_VIEW_ALL, RETRO_MANAGE, RETRO_CONTRIBUTE, DEPENDENCY_MANAGE,
-                MILESTONE_MANAGE, MILESTONE_LINK, ALLOCATION_VIEW_ALL, ALLOCATION_VIEW_OWN), combined);
+                MILESTONE_MANAGE, MILESTONE_LINK, ALLOCATION_VIEW_ALL, ALLOCATION_VIEW_OWN, CALENDAR_FEED), combined);
     }
 
     @Test
@@ -205,6 +206,18 @@ class ProjectRoleTest {
             assertEquals(role != VIEWER, role.permissions().contains(ALLOCATION_VIEW_OWN), role.name());
         }
         assertTrue(ProjectPermission.WORKSPACE_ADMIN.contains(ALLOCATION_MANAGE), "criterion 8");
+    }
+
+    // --- PMP-58 integrations ---
+
+    @Test
+    void onlyTheProjectManagerAndWorkspaceAdminsManageIntegrationsAndEveryoneButTheViewerHasAProjectFeed() {
+        for (ProjectRole role : ProjectRole.values()) {
+            assertEquals(role == PROJECT_MANAGER, role.permissions().contains(INTEGRATION_MANAGE), role.name());
+            assertEquals(role != VIEWER, role.permissions().contains(CALENDAR_FEED), role.name());
+        }
+        assertTrue(ProjectPermission.WORKSPACE_ADMIN.contains(INTEGRATION_MANAGE));
+        assertFalse(ProjectPermission.WORKSPACE_ADMIN.contains(CALENDAR_FEED), "admins do not see project work");
     }
 
     // --- story 6 acceptance criterion 14 ---

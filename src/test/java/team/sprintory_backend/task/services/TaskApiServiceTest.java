@@ -59,6 +59,8 @@ import team.sprintory_backend.user.repositories.UserRepository;
 import team.sprintory_backend.workspace.models.Workspace;
 import tools.jackson.databind.json.JsonMapper;
 import team.sprintory_backend.github.repositories.GitHubLinkRepository;
+import team.sprintory_backend.project.models.BoardColumnCategory;
+import java.util.Map;
 
 import java.util.HashSet;
 import java.util.List;
@@ -86,6 +88,7 @@ class TaskApiServiceTest {
     private ApplicationEventPublisher events;
     private TaskStatusHistoryService history;
     private MentionService mentions;
+    private BlockedStateService blockedState;
     private TaskApiService service;
     private User user;
     private Workspace workspace;
@@ -104,11 +107,12 @@ class TaskApiServiceTest {
         events = mock(ApplicationEventPublisher.class);
         history = mock(TaskStatusHistoryService.class);
         mentions = mock(MentionService.class);
+        blockedState = mock(BlockedStateService.class);
         service = new TaskApiService(access, taskRepository, projectRepository, projectMemberRepository,
                 columnRepository, userRepository,
                 new ProjectBoardStrategies(List.of(new ScrumBoardStrategy(), new KanbanBoardStrategy())),
                 history, auditLog, events,
-                new TaskContent(new RichTextParser(JsonMapper.builder().build()), mentions, events), mock(SprintScopeHistoryWriter.class), mock(BlockedStateService.class), mock(UnblockedTracker.class),
+                new TaskContent(new RichTextParser(JsonMapper.builder().build()), mentions, events), mock(SprintScopeHistoryWriter.class), blockedState, mock(UnblockedTracker.class),
                 mock(GitHubLinkRepository.class));
         user = User.builder().id(42L).firstName("Ada").lastName("Lovelace")
                 .email("ada@example.com").build();
@@ -835,6 +839,64 @@ class TaskApiServiceTest {
     /** A one-paragraph TipTap document, already in the normalized form the backend stores. */
     private static String doc(String text) {
         return docWith(text(text));
+    }
+
+    // --- R28 auto-move on a merged pull request ---
+
+    @Test
+    void aMergedPullRequestMovesTheTaskLastIntoTheFirstDoneColumnAsGitHubAndTheAssignee() {
+        ProjectBoardColumn done = withDoneColumn();
+        when(taskRepository.findMaxBoardPosition(PROJECT_ID, 13L)).thenReturn(2 * TaskRanks.GAP);
+        Task task = githubTask(user);
+
+        assertTrue(service.moveToDoneByGitHub(task, 12));
+
+        verify(history).record(task, firstColumn, done, user, "GitHub (PR #12) - Ada Lovelace");
+        assertEquals(done, task.getStatus());
+        assertEquals(3 * TaskRanks.GAP, task.getBoardPosition(), "last in the Done column");
+    }
+
+    @Test
+    void anUnassignedTaskIsMovedByGitHubAloneWithNoActor() {
+        ProjectBoardColumn done = withDoneColumn();
+        Task task = githubTask(null);
+
+        assertTrue(service.moveToDoneByGitHub(task, 12));
+
+        verify(history).record(task, firstColumn, done, null, "GitHub (PR #12)");
+    }
+
+    @Test
+    void autoMoveSkipsSubtasksDoneTasksAndTasksWithOpenSubtasksOrOpenBlockers() {
+        ProjectBoardColumn done = withDoneColumn();
+        Task subtask = githubTask(user);
+        subtask.setParent(githubTask(user));
+        Task alreadyDone = githubTask(user);
+        alreadyDone.setStatus(done);
+        Task withOpenSubtasks = githubTask(user);
+        withOpenSubtasks.setId(6L);
+        when(taskRepository.countByParentIdAndStatusCategoryNot(6L, BoardColumnCategory.DONE)).thenReturn(1L);
+        Task blocked = githubTask(user);
+        blocked.setId(7L);
+        when(blockedState.openBlockers(List.of(7L))).thenReturn(Map.of(7L, List.of()));
+
+        for (Task task : List.of(subtask, alreadyDone, withOpenSubtasks, blocked)) {
+            assertFalse(service.moveToDoneByGitHub(task, 12), task.getId() + "");
+        }
+        verify(history, never()).record(any(), any(), any(), any(), any());
+    }
+
+    private ProjectBoardColumn withDoneColumn() {
+        ProjectBoard board = new ProjectBoard(project);
+        ProjectBoardColumn done = column(board, 13L, "Done", 2);
+        when(columnRepository.findByBoardProjectIdOrderByPositionAscIdAsc(PROJECT_ID))
+                .thenReturn(List.of(firstColumn, column(board, 12L, "To Do", 1), done));
+        return done;
+    }
+
+    private Task githubTask(User assignee) {
+        return Task.builder().id(5L).project(project).number(5).key("MOB-5").title("Login page")
+                .type(TaskType.TASK).priority(TaskPriority.MEDIUM).status(firstColumn).assignee(assignee).build();
     }
 
     private static String docWith(String... inline) {

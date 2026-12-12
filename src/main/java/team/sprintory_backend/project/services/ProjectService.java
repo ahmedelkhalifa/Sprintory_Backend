@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import team.sprintory_backend.allocation.repositories.AllocationRepository;
+import team.sprintory_backend.calendar.repositories.CalendarFeedRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -81,6 +82,7 @@ public class ProjectService {
     private final TaskRepository taskRepository;
     private final TaskWatcherRepository taskWatcherRepository;
     private final AllocationRepository allocationRepository;
+    private final CalendarFeedRepository calendarFeedRepository;
     private final AuditLogService auditLog;
     private final ApplicationEventPublisher events;
 
@@ -259,6 +261,8 @@ public class ProjectService {
         taskWatcherRepository.deleteInProject(project.getId(), userId);
         // Running allocations end today, future ones go (docs/allocations-docs.md §5).
         allocationRepository.endOrDeleteInProject(project.getId(), userId);
+        // Their feed of this project stops for good (docs/integrations-docs.md §5).
+        calendarFeedRepository.deleteInProject(project.getId(), userId);
         if (deleted > 0 && removed != null) {
             auditLog.record(project.getWorkspace(), user, AuditAction.PROJECT_MEMBER_REMOVED, removed, project,
                     AuditChange.of("roles", oldRoles, null));

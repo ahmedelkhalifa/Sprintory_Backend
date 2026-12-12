@@ -33,6 +33,21 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     @EntityGraph(attributePaths = {"status", "assignee"})
     List<Task> findByProjectIdAndNumberIn(Long projectId, Collection<Integer> numbers);
 
+    /**
+     * The personal calendar feed (R28): live tasks and subtasks assigned to the user that have a
+     * due date, in ACTIVE projects of unarchived workspaces where the user is still a member.
+     */
+    @Query("select t from Task t join fetch t.project p join fetch p.workspace w join fetch t.status "
+            + "where t.assignee.id = :userId and t.dueDate is not null "
+            + "and p.lifecycleStatus = team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE "
+            + "and w.archivedAt is null "
+            + "and exists (select m.id from ProjectMember m where m.project = p and m.user.id = :userId)")
+    List<Task> findPersonalCalendarTasks(@Param("userId") Long userId);
+
+    /** The project calendar feed (R28): live tasks and subtasks with a due date. */
+    @EntityGraph(attributePaths = {"status"})
+    List<Task> findByProjectIdAndDueDateIsNotNull(Long projectId);
+
     /** The filtered task list; the status column, assignee and milestone come in the same query. */
     @Override
     @EntityGraph(attributePaths = {"status", "assignee", "milestone"})

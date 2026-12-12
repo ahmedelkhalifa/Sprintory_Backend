@@ -103,7 +103,7 @@ Time-entry notes are private and never copied into history. See [time-logging-do
 
 `actor` is always the person who did it. `actor.id` can belong to someone who has since left; `actor.name` is the name they had at the time.
 
-**Exception: moves by GitHub** (R28, PMP-58). When a merged pull request moves a task to Done ([integrations-docs.md §4.5](./integrations-docs.md#45-auto-move-on-merge)), the `STATUS` entry's actor is `{ "id": <assignee id>, "name": "GitHub (PR #12) - Damir Gabaidullin" }` when the task has an assignee, and `{ "id": null, "name": "GitHub (PR #12)" }` when it has none. **`actor.id` can therefore be `null`** (since V28); show a GitHub icon instead of an avatar then.
+**Exception: moves by GitHub** (R28, PMP-58). When a merged pull request moves a task to Done ([integrations-docs.md §4.5](./integrations-docs.md#45-auto-move-on-merge)), the `STATUS` entry's actor is `{ "id": <assignee id>, "name": "GitHub (PR #12) - Damir Gabaidullin" }` when the task has an assignee, and `{ "id": null, "name": "GitHub (PR #12)" }` when it has none. **`actor.id` can therefore be `null`** (since V31); show a GitHub icon instead of an avatar then.
 
 **Deleting and restoring a parent.** Deleting a parent also deletes its live subtasks, and every one of them disappears with it, so no entry is written: a deleted task's history cannot be read. Restoring the parent writes **one** `RESTORED` entry on the parent. The subtasks that come back with it get no entry of their own; the parent's entry covers them.
 
@@ -207,7 +207,7 @@ Rules:
 | --- | --- | --- |
 | `task_history` | `id`, `task_id`, `type`, `field` (nullable), `old_value` (`text`, nullable), `new_value` (`text`, nullable), `ref_id` (nullable), `actor_id`, `actor_name`, `occurred_at` | check constraints on `type` and `field`; index on (`task_id`, `occurred_at`, `id`) |
 
-- **Foreign keys:** `task_id` → `tasks`, `ON DELETE CASCADE`. A soft-deleted task keeps its history; deleting the project or workspace removes it. `actor_id` has **no** foreign key on purpose, so entries outlive their author, as in the audit log. It is nullable since V28 (GitHub moves of unassigned tasks); `actor_name` is never null.
+- **Foreign keys:** `task_id` → `tasks`, `ON DELETE CASCADE`. A soft-deleted task keeps its history; deleting the project or workspace removes it. `actor_id` has **no** foreign key on purpose, so entries outlive their author, as in the audit log. It is nullable since V31 (GitHub moves of unassigned tasks); `actor_name` is never null.
 - **Append-only:** `TaskHistoryEntry` is `@Immutable`, and the repository offers no update or delete.
 - **Migration:** `V11__task_history.sql`, which also creates the comments table ([comments-docs.md §6](./comments-docs.md#6-data-model)). `V10__subtasks.sql` is Damir's PMP-131/132 migration.
   - It creates `task_history` and copies every `task_status_history` row into it as `FIELD_CHANGED` / `STATUS`. The actor name is taken from `users`; an actor who no longer exists becomes "Deleted user".
