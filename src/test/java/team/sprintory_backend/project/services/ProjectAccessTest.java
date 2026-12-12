@@ -63,6 +63,20 @@ class ProjectAccessTest {
                 .thenReturn(Optional.empty());
     }
 
+    @Test
+    void closedProjectAllowsReadsButRefusesOrdinaryWrites() {
+        givenWorkspaceRole(Role.WORKSPACE_MEMBER);
+        givenInProject(ProjectRole.PROJECT_MANAGER);
+        for (var state : java.util.List.of(team.sprintory_backend.project.models.ProjectLifecycleState.COMPLETED,
+                team.sprintory_backend.project.models.ProjectLifecycleState.ARCHIVED)) {
+            project.setLifecycleStatus(state);
+            assertSame(project, access.require(PROJECT_ID, grace, VIEW_WORK).project());
+            var error = assertThrows(team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException.class,
+                    () -> access.requireActive(PROJECT_ID, grace, EDIT_TASKS));
+            assertEquals("Project is read-only.", error.getMessage());
+        }
+    }
+
     // --- visibility (404) ---
 
     @Test

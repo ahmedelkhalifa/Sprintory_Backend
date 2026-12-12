@@ -34,6 +34,9 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     @EntityGraph(attributePaths = {"status", "assignee", "milestone"})
     Page<Task> findAll(Specification<Task> spec, Pageable pageable);
 
+    @Query("select t from Task t join fetch t.status where t.project.id = :projectId order by t.number, t.id")
+    List<Task> findForClosure(@Param("projectId") Long projectId);
+
     /** Sprint order; the parent owns the assignment, and subtasks follow it. */
     List<Task> findBySprintIdAndParentIsNullOrderBySprintPositionAscIdAsc(Long sprintId);
 

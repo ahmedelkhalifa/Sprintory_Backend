@@ -54,7 +54,7 @@ import team.sprintory_backend.task.dto.CreateSubtaskRequest;
 import team.sprintory_backend.task.dto.CreateTaskRequest;
 import team.sprintory_backend.task.dto.TaskResponse;
 import team.sprintory_backend.task.dto.UpdateTaskRequest;
-import team.sprintory_backend.task.exceptions.TaskDatesReadOnlyException;
+import team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException;
 import team.sprintory_backend.task.models.TaskHistoryField;
 import team.sprintory_backend.task.models.TaskType;
 import team.sprintory_backend.task.repositories.TaskRepository;
@@ -199,8 +199,8 @@ class ScheduleIntegrationTest extends AbstractIntegrationTest {
             assertThrows(ResourceNotFoundException.class, () -> schedule.get(nonmember, projectId, ALL));
         for (String state : List.of("COMPLETED", "ARCHIVED")) {
             jdbc.update("update projects set lifecycle_status=? where id=?", state, projectId);
-            assertThrows(TaskDatesReadOnlyException.class, () -> tasks.update(pm, projectId, row.id(), dates(null, null, true)));
-            assertThrows(TaskDatesReadOnlyException.class, () -> create(projectId, "New", DAY, DAY, null));
+            assertThrows(ProjectLifecycleConflictException.class, () -> tasks.update(pm, projectId, row.id(), dates(null, null, true)));
+            assertThrows(ProjectLifecycleConflictException.class, () -> create(projectId, "New", DAY, DAY, null));
             assertFalse(schedule.get(pm, projectId, ALL).canEditDates());
             assertEquals(1, schedule.get(viewer, projectId, ALL).tasks().size());
         }

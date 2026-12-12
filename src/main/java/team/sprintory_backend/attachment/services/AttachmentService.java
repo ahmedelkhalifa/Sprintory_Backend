@@ -144,7 +144,7 @@ public class AttachmentService {
         if (!mayDelete(attachment, access, user)) {
             throw new AccessDeniedException("Only the uploader or the Project Manager can delete an attachment.");
         }
-        WorkspaceAccess.requireNotArchived(access.workspaceMember());
+        projectAccess.requireWritable(access);
 
         attachment.setDeletedAt(Instant.now());
         attachment.setDeletedById(user.getId());
@@ -302,7 +302,8 @@ public class AttachmentService {
     }
 
     private static boolean archived(ProjectAccessResult access) {
-        return access.workspaceMember() != null && access.workspaceMember().getWorkspace().isArchived();
+        return (access.project() != null && access.project().getLifecycleStatus() != team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE)
+                || (access.workspaceMember() != null && access.workspaceMember().getWorkspace().isArchived());
     }
 
     /** The audit columns are local date-times written in the server's zone. */

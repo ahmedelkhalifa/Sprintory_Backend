@@ -478,3 +478,5 @@ Task creation and editing accept `startDate` and `dueDate` together. To remove b
 ## Allocations (PMP-52)
 
 A top-level task can carry **task allocations**: a person's planned share of their time for that task over a period, as a breakdown of their project allocation. They are read through `GET /api/v1/tasks/{taskId}/allocations` and created through `POST /api/v1/projects/{projectId}/allocations` with a `taskId`; `TaskResponse` does not change. Subtasks cannot be allocated. The allocation dialog suggests the task's `startDate` and `dueDate` as the period. Soft-deleting a task hides and ignores its allocations, and restoring it brings them back unchanged. See [allocations-docs.md](./allocations-docs.md) for exact fields, errors and flows.
+
+PMP-186 adds `closedAsWontDo` to task responses; see [lifecycle API](project-lifecycle-docs.md).

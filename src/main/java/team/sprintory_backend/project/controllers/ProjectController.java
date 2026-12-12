@@ -54,8 +54,12 @@ public class ProjectController {
     public PageResponse<ProjectResponse> list(@AuthenticationPrincipal AppUserDetails principal,
                                               @PathVariable Long workspaceId,
                                               @RequestParam(required = false) String q,
+                                              @RequestParam(defaultValue = "false") boolean showArchived,
+                                              @RequestParam(required = false) team.sprintory_backend.project.models.ProjectLifecycleState status,
                                               Pageable pageable) {
-        return projectService.list(principal.getUser(), workspaceId, q, pageable);
+        if (status != null) return projectService.list(principal.getUser(), workspaceId, q, pageable, showArchived, status);
+        return showArchived ? projectService.list(principal.getUser(), workspaceId, q, pageable, true)
+                : projectService.list(principal.getUser(), workspaceId, q, pageable);
     }
 
     @GetMapping("/projects/{projectId}")

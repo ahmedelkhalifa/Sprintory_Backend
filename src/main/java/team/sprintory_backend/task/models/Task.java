@@ -164,6 +164,10 @@ public class Task extends BaseEntity {
     @Column(name = "deleted_with_parent_id")
     private Long deletedWithParentId;
 
+    /** Closed without delivery by project completion; cleared when the project reopens. */
+    @Column(name = "closed_as_wont_do", nullable = false)
+    private boolean closedAsWontDo;
+
     /** Set when the task is deleted; the row stays in the database. */
     private Instant deletedAt;
 

@@ -135,7 +135,7 @@ public class CommentService {
         if (!mayDelete(comment, access, user)) {
             throw new AccessDeniedException("Only the author or the Project Manager can delete a comment.");
         }
-        WorkspaceAccess.requireNotArchived(access.workspaceMember());
+        projectAccess.requireWritable(access);
 
         comment.setDeletedAt(Instant.now());
         comment.setDeletedById(user.getId());
@@ -206,7 +206,8 @@ public class CommentService {
     }
 
     private static boolean archived(ProjectAccessResult access) {
-        return access.workspaceMember() != null && access.workspaceMember().getWorkspace().isArchived();
+        return (access.project() != null && access.project().getLifecycleStatus() != team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE)
+                || (access.workspaceMember() != null && access.workspaceMember().getWorkspace().isArchived());
     }
 
     /** The audit columns are local date-times written in the server's zone. */

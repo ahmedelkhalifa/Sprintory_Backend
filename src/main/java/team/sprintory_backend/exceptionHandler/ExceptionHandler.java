@@ -113,6 +113,12 @@ public class ExceptionHandler {
         return body(HttpStatus.CONFLICT.value(), ErrorCode.CONFLICT, e.getMessage(), request);
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException.class)
+    public ResponseEntity<ErrorResponse> handleProjectLifecycleConflict(
+            team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException e, HttpServletRequest request) {
+        return body(HttpStatus.CONFLICT.value(), ErrorCode.CONFLICT, e.getMessage(), request);
+    }
+
     @org.springframework.web.bind.annotation.ExceptionHandler(TaskDatesReadOnlyException.class)
     public ResponseEntity<ErrorResponse> handleTaskDatesReadOnly(TaskDatesReadOnlyException e, HttpServletRequest request) {
         return body(HttpStatus.CONFLICT.value(), ErrorCode.CONFLICT, e.getMessage(), request);
