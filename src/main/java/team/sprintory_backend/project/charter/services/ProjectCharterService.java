@@ -62,7 +62,7 @@ public class ProjectCharterService {
         if (!checked.can(ProjectPermission.EDIT_CHARTER)) {
             throw new AccessDeniedException("Project permission required: EDIT_CHARTER");
         }
-        WorkspaceAccess.requireNotArchived(checked.workspaceMember());
+        access.requireWritable(checked);
         // A common project-row lock prevents competing edits/reorders racing or getting partial history.
         Project locked = projects.lockById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project not found."));

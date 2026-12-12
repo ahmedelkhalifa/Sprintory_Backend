@@ -14,6 +14,10 @@ import team.sprintory_backend.user.models.User;
 import team.sprintory_backend.workspace.models.WorkspaceMember;
 import team.sprintory_backend.workspace.services.WorkspaceAccess;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException;
+import team.sprintory_backend.project.models.ProjectLifecycleState;
+
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
@@ -61,11 +65,25 @@ public class ProjectAccess {
         return access;
     }
 
-    /** As {@link #require}, and 409 if the workspace is archived. For anything that changes data. */
+    /** As {@link #require}, and 409 if either the project or workspace is read-only. */
     public ProjectAccessResult requireActive(Long projectId, User user, ProjectPermission permission) {
         ProjectAccessResult access = require(projectId, user, permission);
-        WorkspaceAccess.requireNotArchived(access.workspaceMember());
+        requireWritable(access);
         return access;
+    }
+
+    /** For ownership-based operations (delete comment/attachment) after authorization. */
+    public void requireWritable(ProjectAccessResult access) {
+        WorkspaceAccess.requireNotArchived(access.workspaceMember());
+        ProjectLifecycleState current = access.project().getLifecycleStatus();
+        // Transactional writers serialize with complete/archive/restore/reopen. The STOMP
+        // interceptor and read-only previews only precheck; the actual writer takes the lock.
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            current = ProjectLifecycleState.valueOf(projectRepository.lockLifecycleState(access.project().getId())
+                    .orElseThrow(ProjectAccess::projectNotFound));
+        }
+        if (current != ProjectLifecycleState.ACTIVE) throw ProjectLifecycleConflictException.readOnly();
     }
 
     private static Set<ProjectPermission> permissionsOf(WorkspaceMember workspaceMember,

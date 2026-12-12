@@ -610,3 +610,5 @@ Code lives in `notification/{events,models,repositories,services,controllers,dto
 ## Task unblocked (PMP-45)
 
 `TASK_UNBLOCKED` uses `STATUS_CHANGE` preferences and ordinary task navigation. Message `KEY is no longer blocked.` goes only to the current member assignee, including when the assignee is the actor (an explicit exception to the usual actor-exclusion rule). See [dependencies-docs.md §7](./dependencies-docs.md#7-history-and-notifications).
+
+PMP-186 adds `PROJECT_LIFECYCLE_CHANGED`, `PROJECT_HANDOVER_READY` and `PROJECT_HANDOVER_FAILED`; see [lifecycle API](project-lifecycle-docs.md).

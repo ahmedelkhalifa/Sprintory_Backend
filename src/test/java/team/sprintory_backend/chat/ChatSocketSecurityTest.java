@@ -67,7 +67,7 @@ class ChatSocketSecurityTest {
     @Test void viewerCannotSendAndClientCannotPublishDirectlyToTopic() {
         var send = StompHeaderAccessor.create(StompCommand.SEND);
         send.setUser(auth); send.setDestination("/app/projects/42/chat.send");
-        when(access.requireActive(42L, user, ProjectPermission.COMMENT))
+        when(access.require(42L, user, ProjectPermission.COMMENT))
                 .thenThrow(new AccessDeniedException("Viewer"));
         assertThrows(AccessDeniedException.class, () -> interceptor.inbound(frame(send), null));
         var topicSend = StompHeaderAccessor.create(StompCommand.SEND);

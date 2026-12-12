@@ -64,7 +64,7 @@ class ProjectControllerTest {
         PageResponse<ProjectResponse> page = new PageResponse<>(List.of(PROJECT), 0, 20, 1, 1);
         when(service.list(user, 3L, "mob", pageable)).thenReturn(page);
 
-        assertSame(page, controller.list(principal, 3L, "mob", pageable));
+        assertSame(page, controller.list(principal, 3L, "mob", false, null, pageable));
     }
 
     @Test

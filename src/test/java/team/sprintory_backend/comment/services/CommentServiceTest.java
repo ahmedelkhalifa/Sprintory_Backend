@@ -75,6 +75,7 @@ class CommentServiceTest {
     @BeforeEach
     void setUp() {
         access = mock(ProjectAccess.class);
+        doCallRealMethod().when(access).requireWritable(any(ProjectAccessResult.class));
         taskRepository = mock(TaskRepository.class);
         commentRepository = mock(TaskCommentRepository.class);
         mentions = mock(MentionService.class);

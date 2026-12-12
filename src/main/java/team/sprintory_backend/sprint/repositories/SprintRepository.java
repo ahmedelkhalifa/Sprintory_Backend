@@ -33,11 +33,11 @@ public interface SprintRepository extends JpaRepository<Sprint, Long> {
     Optional<Sprint> findFirstByProjectIdAndStatus(Long projectId, SprintStatus status);
     /** Active sprints past their end date, for the daily reminder (PMP-41). */
     @Query("select s.id from Sprint s where s.status = team.sprintory_backend.sprint.models.SprintStatus.ACTIVE "
-            + "and s.endDate < :today order by s.id")
+            + "and s.project.lifecycleStatus = team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE and s.endDate < :today order by s.id")
     List<Long> findOverdueActiveIds(@Param("today") java.time.LocalDate today);
     /** Every active sprint, for the nightly burndown snapshot (PMP-42). */
     @Query("select s.id from Sprint s where s.status = team.sprintory_backend.sprint.models.SprintStatus.ACTIVE "
-            + "order by s.id")
+            + "and s.project.lifecycleStatus = team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE order by s.id")
     List<Long> findActiveIds();
     @Query("select coalesce(max(s.number), 0) from Sprint s where s.project.id = :projectId")
     int maxNumber(@Param("projectId") Long projectId);

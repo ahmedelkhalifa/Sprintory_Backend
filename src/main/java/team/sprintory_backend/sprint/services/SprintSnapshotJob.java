@@ -45,7 +45,8 @@ public class SprintSnapshotJob {
                 transactions.executeWithoutResult(status -> {
                     // Re-read inside the transaction: the sprint may have ended since the id query.
                     Sprint sprint = sprints.findById(sprintId).orElse(null);
-                    if (sprint != null && sprint.getStatus() == SprintStatus.ACTIVE) {
+                    if (sprint != null && sprint.getStatus() == SprintStatus.ACTIVE
+                            && sprint.getProject().getLifecycleStatus() == team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE) {
                         snapshots.record(sprint, today);
                     }
                 });

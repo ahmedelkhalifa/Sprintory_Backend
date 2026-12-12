@@ -43,6 +43,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query("select p.lifecycleStatus from Project p where p.id = :projectId")
     Optional<ProjectLifecycleState> findLifecycleState(@Param("projectId") Long projectId);
 
+    /** Scalar row lock: even an already managed Project cannot conceal a concurrent transition. */
+    @Query(value = "select lifecycle_status from projects where id = :projectId for update", nativeQuery = true)
+    Optional<String> lockLifecycleState(@Param("projectId") Long projectId);
+
     /**
      * Locks the project row until the transaction ends, so role changes in one project run one at
      * a time and two of them cannot both pass the "at least one Project Manager" check.
@@ -68,18 +72,42 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
      * One page of a workspace's projects whose name contains the search, for admins.
      * {@code pattern} is "%" for no search (see Pageables.containsPattern).
      */
-    @Query("select p from Project p where p.workspace.id = :workspaceId and lower(p.name) like :pattern "
+    @Query("select p from Project p where p.workspace.id = :workspaceId and lower(p.name) like :pattern and p.lifecycleStatus <> team.sprintory_backend.project.models.ProjectLifecycleState.ARCHIVED "
             + "order by p.name, p.id")
     Page<Project> searchByWorkspaceId(@Param("workspaceId") Long workspaceId,
                                       @Param("pattern") String pattern,
                                       Pageable pageable);
 
-    /** The same, limited to the projects the user is a member of, for plain members. */
+    @Query("select p from Project p where p.workspace.id = :workspaceId and lower(p.name) like :pattern order by p.name, p.id")
+    Page<Project> searchIncludingArchived(@Param("workspaceId") Long workspaceId,
+                                         @Param("pattern") String pattern, Pageable pageable);
+
     @Query(value = "select pm.project from ProjectMember pm where pm.project.workspace.id = :workspaceId "
-            + "and pm.user.id = :userId and lower(pm.project.name) like :pattern "
-            + "order by pm.project.name, pm.project.id",
+            + "and pm.user.id = :userId and lower(pm.project.name) like :pattern order by pm.project.name, pm.project.id",
             countQuery = "select count(pm) from ProjectMember pm where pm.project.workspace.id = :workspaceId "
                     + "and pm.user.id = :userId and lower(pm.project.name) like :pattern")
+    Page<Project> searchIncludingArchivedForMember(@Param("workspaceId") Long workspaceId,
+                                                   @Param("userId") Long userId,
+                                                   @Param("pattern") String pattern, Pageable pageable);
+
+    @Query("select p from Project p where p.workspace.id = :workspaceId and lower(p.name) like :pattern and p.lifecycleStatus = :state order by p.name, p.id")
+    Page<Project> searchByState(@Param("workspaceId") Long workspaceId, @Param("pattern") String pattern,
+                                @Param("state") ProjectLifecycleState state, Pageable pageable);
+
+    @Query(value = "select pm.project from ProjectMember pm where pm.project.workspace.id = :workspaceId "
+            + "and pm.user.id = :userId and lower(pm.project.name) like :pattern and pm.project.lifecycleStatus = :state order by pm.project.name, pm.project.id",
+            countQuery = "select count(pm) from ProjectMember pm where pm.project.workspace.id = :workspaceId "
+                    + "and pm.user.id = :userId and lower(pm.project.name) like :pattern and pm.project.lifecycleStatus = :state")
+    Page<Project> searchByStateForMember(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId,
+                                         @Param("pattern") String pattern, @Param("state") ProjectLifecycleState state,
+                                         Pageable pageable);
+
+    /** The same, limited to the projects the user is a member of, for plain members. */
+    @Query(value = "select pm.project from ProjectMember pm where pm.project.workspace.id = :workspaceId "
+            + "and pm.user.id = :userId and lower(pm.project.name) like :pattern and pm.project.lifecycleStatus <> team.sprintory_backend.project.models.ProjectLifecycleState.ARCHIVED "
+            + "order by pm.project.name, pm.project.id",
+            countQuery = "select count(pm) from ProjectMember pm where pm.project.workspace.id = :workspaceId "
+                    + "and pm.user.id = :userId and lower(pm.project.name) like :pattern and pm.project.lifecycleStatus <> team.sprintory_backend.project.models.ProjectLifecycleState.ARCHIVED")
     Page<Project> searchByWorkspaceIdAndMemberId(@Param("workspaceId") Long workspaceId,
                                                  @Param("userId") Long userId,
                                                  @Param("pattern") String pattern,

@@ -86,6 +86,9 @@ public class ChatStompController {
         if (e instanceof ResourceNotFoundException) {
             return body(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, e.getMessage(), destination);
         }
+        if (e instanceof team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException) {
+            return body(HttpStatus.CONFLICT, ErrorCode.CONFLICT, e.getMessage(), destination);
+        }
         if (e instanceof WorkspaceArchivedException) {
             return body(HttpStatus.CONFLICT, ErrorCode.WORKSPACE_ARCHIVED,
                     "This workspace is archived. Restore it to make changes.", destination);

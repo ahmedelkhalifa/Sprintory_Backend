@@ -22,7 +22,7 @@ class SprintSnapshotJobTest {
         LocalDate today = LocalDate.of(2026, 12, 2);
         SprintRepository sprints = mock(SprintRepository.class);
         SprintSnapshotWriter writer = mock(SprintSnapshotWriter.class);
-        Sprint active = new Sprint(null, 1, "MOB Sprint 1", "Goal", null, today, today.plusDays(13));
+        Sprint active = new Sprint(team.sprintory_backend.project.models.Project.builder().id(1L).build(), 1, "MOB Sprint 1", "Goal", null, today, today.plusDays(13));
         active.setStatus(SprintStatus.ACTIVE);
         Sprint closed = new Sprint(null, 2, "MOB Sprint 2", "Goal", null, today, today.plusDays(13));
         closed.setStatus(SprintStatus.COMPLETED);

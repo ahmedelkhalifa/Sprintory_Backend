@@ -85,6 +85,17 @@ public class Project extends BaseEntity {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    /** State to which an archived project is restored. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "archived_from", length = 20)
+    private ProjectLifecycleState archivedFrom;
+
+    @Column(name = "archive_reason", length = 1000)
+    private String archiveReason;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     /** Project default sprint length; 14 days until the settings UI supports editing it. */
     @Builder.Default
     @ColumnDefault("14")

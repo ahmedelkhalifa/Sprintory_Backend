@@ -12,7 +12,7 @@ import team.sprintory_backend.common.richtext.InvalidRichTextException;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import team.sprintory_backend.project.charter.dto.*;
-import team.sprintory_backend.project.charter.exceptions.CharterReadOnlyException;
+import team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException;
 import team.sprintory_backend.project.charter.models.*;
 import team.sprintory_backend.project.charter.repositories.ProjectCharterRepository;
 import team.sprintory_backend.project.charter.services.ProjectCharterService;
@@ -181,7 +181,7 @@ class ProjectCharterIntegrationTest extends AbstractIntegrationTest {
             project.setLifecycleStatus(state);
             em.flush();
             assertTrue(charter.get(pm, projectId).readOnly());
-            assertThrows(CharterReadOnlyException.class,
+            assertThrows(ProjectLifecycleConflictException.class,
                     () -> charter.addGoal(pm, projectId, new CharterGoalRequest("Cannot", null)));
         }
         project.setLifecycleStatus(ProjectLifecycleState.ACTIVE);

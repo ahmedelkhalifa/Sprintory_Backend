@@ -122,7 +122,7 @@ public class TimeEntryService {
         ProjectAccessResult checked = visible(actor, projectId);
         if (!checked.can(ProjectPermission.LOG_TIME))
             throw new AccessDeniedException("Project permission required: LOG_TIME");
-        WorkspaceAccess.requireNotArchived(checked.workspaceMember());
+        access.requireWritable(checked);
     }
 
     private ProjectAccessResult visible(User actor, Long projectId) {

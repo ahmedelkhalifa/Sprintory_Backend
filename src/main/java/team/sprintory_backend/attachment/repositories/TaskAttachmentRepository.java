@@ -39,6 +39,7 @@ public interface TaskAttachmentRepository extends JpaRepository<TaskAttachment, 
     int deleteDeletedBefore(@Param("cutoff") Instant cutoff);
 
     /** The key of every row, live or deleted: a stored file is kept while its row exists. */
-    @Query(value = "select storage_key from task_attachments", nativeQuery = true)
+    @Query(value = "select storage_key from task_attachments union select storage_key from project_handover_jobs "
+            + "where status='READY' and expires_at > now() and storage_key is not null", nativeQuery = true)
     List<String> findAllStorageKeys();
 }
