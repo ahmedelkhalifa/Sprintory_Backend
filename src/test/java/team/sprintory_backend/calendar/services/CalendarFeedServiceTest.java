@@ -12,7 +12,6 @@ import team.sprintory_backend.calendar.dto.CalendarFeedCreatedResponse;
 import team.sprintory_backend.calendar.exceptions.CalendarFeedException;
 import team.sprintory_backend.calendar.models.CalendarFeed;
 import team.sprintory_backend.calendar.repositories.CalendarFeedRepository;
-import team.sprintory_backend.exceptionHandler.ErrorCode;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import team.sprintory_backend.milestone.models.Milestone;
 import team.sprintory_backend.milestone.repositories.MilestoneRepository;
@@ -44,7 +43,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -155,19 +153,6 @@ class CalendarFeedServiceTest {
         assertTrue(ics.contains("BEGIN:VCALENDAR"), ics);
         assertFalse(ics.contains("BEGIN:VEVENT"), ics);
         verifyNoInteractions(tasks, sprints, milestones);
-    }
-
-    @Test
-    void noProjectFeedCanBeCreatedForACompletedProject() {
-        project.setLifecycleStatus(ProjectLifecycleState.COMPLETED);
-        when(access.requireActive(PROJECT_ID, user, ProjectPermission.CALENDAR_FEED))
-                .thenReturn(new ProjectAccessResult(project, null, null, Set.of(ProjectPermission.CALENDAR_FEED)));
-
-        CalendarFeedException refused = assertThrows(CalendarFeedException.class,
-                () -> service.createForProject(user, PROJECT_ID));
-
-        assertEquals(ErrorCode.CONFLICT, refused.getCode());
-        verify(feeds, never()).save(any());
     }
 
     @Test

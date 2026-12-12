@@ -264,7 +264,7 @@ Every error has the usual shape ([API conventions §4](./api-conventions.md)). B
 | `404 RESOURCE_NOT_FOUND` | 3.6 | "Task not found." |
 | `409 GITHUB_REPOSITORY_LIMIT_REACHED` | 3.3 | "A project can have at most 5 connected repositories." |
 | `409 GITHUB_REPOSITORY_ALREADY_CONNECTED` | 3.3 | "ahmed/sprintory-web is already connected to this project." |
-| `409 CONFLICT` | 3.2–3.5, project `COMPLETED` / `ARCHIVED` | "Integrations are read-only when the project is completed or archived." |
+| `409 CONFLICT` | 3.2–3.5, project `COMPLETED` / `ARCHIVED` | "Project is read-only." |
 | `409 WORKSPACE_ARCHIVED` | 3.2–3.5 | "Workspace is archived." |
 | `502 GITHUB_UNAVAILABLE` | 3.2 | "GitHub could not be reached. Try again later." |
 
@@ -387,7 +387,7 @@ The server stores only a hash of the token, so **the URL is shown only once**, r
 - **Who:** `CALENDAR_FEED` (every role but Viewer; criterion 16). Workspace active, project `ACTIVE`.
 - As 5.2: creates, or regenerates the caller's feed of this project.
 - **Response `201`:** `CalendarFeedCreatedResponse`.
-- **Errors:** `401`; `403`; `404` "Project not found."; `409 WORKSPACE_ARCHIVED`; `409 CONFLICT` "Calendar feeds cannot be created for a completed or archived project.".
+- **Errors:** `401`; `403`; `404` "Project not found."; `409 WORKSPACE_ARCHIVED`; `409 CONFLICT` "Project is read-only.".
 
 ### 5.4 Project feed: delete
 
@@ -414,7 +414,7 @@ The server stores only a hash of the token, so **the URL is shown only once**, r
 | `404 RESOURCE_NOT_FOUND` | 5.3, 5.4 | "Project not found." |
 | `404 RESOURCE_NOT_FOUND` | 5.2, 5.4 | "Calendar feed not found." |
 | `404 RESOURCE_NOT_FOUND` | 5.5 | "Calendar feed not found." |
-| `409 CONFLICT` | 5.3, project `COMPLETED` / `ARCHIVED` | "Calendar feeds cannot be created for a completed or archived project." |
+| `409 CONFLICT` | 5.3, project `COMPLETED` / `ARCHIVED` | "Project is read-only." |
 | `409 WORKSPACE_ARCHIVED` | 5.3 | "Workspace is archived." |
 | `429 CALENDAR_FEED_RATE_LIMIT` | 5.5 | "Too many requests for this calendar feed." |
 
@@ -601,7 +601,7 @@ Migration `V31__integrations.sql`:
 | 11 Dec 2026 | Feeds are generated with **ical4j**, which handles escaping, line folding and date formats. |
 | 11 Dec 2026 | **Removal deletes the person's project feeds**, so an old link never works again after rejoining. Every download also re-checks access. |
 | 11 Dec 2026 | Paths follow the `/api/v1` prefix (the story wrote `/api/integrations/github/webhook` and `/ical/{token}.ics`). Table names are plural. |
-| 11 Dec 2026 | Until PMP-63 merges, "read-only" here means project lifecycle not `ACTIVE` or workspace archived, checked in this feature's services. |
+| 12 Dec 2026 | PMP-63 is merged, so requests by people are refused in read-only projects by `ProjectAccess.requireActive` ("Project is read-only."), not by checks of this feature. Webhook processing and feed downloads have no such request and still check the lifecycle and the archive themselves. |
 
 ---
 
@@ -616,5 +616,5 @@ Migration `V31__integrations.sql`:
 | Connect flow (authorize, connect, disconnect, auto-move switch), audit | done 11 Dec 2026 (`GitHubIntegrationService`, `GitHubClient`, `JwtService` connect token) |
 | Task links endpoint, `TaskResponse.pullRequest` | done 11 Dec 2026 (`GitHubIntegrationController`, `TaskApiService.pullRequestsOf`) |
 | Calendar feeds (endpoints, download, rate limit, clean-up on removal) | done 12 Dec 2026 (`CalendarFeedService`, `CalendarRenderer`, `CalendarFeedController`, shared `common/SlidingWindowRateLimiter`) |
-| Tests | done 12 Dec 2026 (`TaskKeyExtractorTest`, `GitHubSignatureTest`, `GitHubWebhookServiceTest`, `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`, `CalendarFeedServiceTest`, `CalendarRendererTest`, auto-move in `TaskApiServiceTest`, matrix in `ProjectRoleTest`); `clean verify` green, 1321 tests |
+| Tests | done 12 Dec 2026 (`TaskKeyExtractorTest`, `GitHubSignatureTest`, `GitHubWebhookServiceTest`, `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`, `CalendarFeedServiceTest`, `CalendarRendererTest`, auto-move in `TaskApiServiceTest`, matrix in `ProjectRoleTest`); `clean verify` green after merging main, 1325 tests |
 | Manual end-to-end run (smee.io, a real repository, Google Calendar) | not started |

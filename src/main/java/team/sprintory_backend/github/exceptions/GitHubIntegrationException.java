@@ -51,12 +51,6 @@ public class GitHubIntegrationException extends RuntimeException {
                 fullName + " is already connected to this project.");
     }
 
-    /** The project is completed or archived. */
-    public static GitHubIntegrationException readOnlyProject() {
-        return new GitHubIntegrationException(409, ErrorCode.CONFLICT,
-                "Integrations are read-only when the project is completed or archived.");
-    }
-
     public static GitHubIntegrationException unavailable() {
         return new GitHubIntegrationException(502, ErrorCode.GITHUB_UNAVAILABLE,
                 "GitHub could not be reached. Try again later.");

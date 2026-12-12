@@ -15,11 +15,10 @@ import team.sprintory_backend.github.exceptions.GitHubIntegrationException;
 import team.sprintory_backend.github.models.GitHubRepositoryConnection;
 import team.sprintory_backend.github.repositories.GitHubLinkRepository;
 import team.sprintory_backend.github.repositories.GitHubRepositoryConnectionRepository;
+import team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException;
 import team.sprintory_backend.project.models.Project;
-import team.sprintory_backend.project.models.ProjectLifecycleState;
 import team.sprintory_backend.project.models.ProjectPermission;
 import team.sprintory_backend.project.models.ProjectTemplate;
-import team.sprintory_backend.project.repositories.ProjectRepository;
 import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectAccessResult;
 import team.sprintory_backend.security.jwt.JwtService;
@@ -31,7 +30,6 @@ import team.sprintory_backend.workspace.models.WorkspaceMember;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +50,6 @@ class GitHubIntegrationServiceTest {
     private static final Long PROJECT_ID = 3L;
 
     private ProjectAccess access;
-    private ProjectRepository projects;
     private GitHubRepositoryConnectionRepository connections;
     private GitHubClient github;
     private AuditLogService auditLog;
@@ -65,12 +62,11 @@ class GitHubIntegrationServiceTest {
     @BeforeEach
     void setUp() {
         access = mock(ProjectAccess.class);
-        projects = mock(ProjectRepository.class);
         connections = mock(GitHubRepositoryConnectionRepository.class);
         github = mock(GitHubClient.class);
         auditLog = mock(AuditLogService.class);
         jwt = new JwtService("a-test-only-secret-of-at-least-32-bytes!", 900_000);
-        service = new GitHubIntegrationService(access, projects, connections, mock(GitHubLinkRepository.class),
+        service = new GitHubIntegrationService(access, connections, mock(GitHubLinkRepository.class),
                 mock(TaskRepository.class), github, jwt, auditLog);
 
         user = User.builder().id(42L).firstName("Ada").lastName("Lovelace").email("ada@example.com").build();
@@ -80,7 +76,6 @@ class GitHubIntegrationServiceTest {
         WorkspaceMember member = WorkspaceMember.builder().workspace(workspace).user(user).role(Role.WORKSPACE_ADMIN).build();
         when(access.requireActive(PROJECT_ID, user, ProjectPermission.INTEGRATION_MANAGE))
                 .thenReturn(new ProjectAccessResult(project, member, null, Set.of(ProjectPermission.INTEGRATION_MANAGE)));
-        when(projects.findLifecycleState(PROJECT_ID)).thenReturn(Optional.of(ProjectLifecycleState.ACTIVE));
         when(connections.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 
@@ -107,19 +102,17 @@ class GitHubIntegrationServiceTest {
         assertEquals(100L, saved.getValue().getGithubRepositoryId());
         assertEquals(11L, saved.getValue().getInstallationId());
         assertEquals("Alpha/api", saved.getValue().getFullName());
-        verify(projects).lockById(PROJECT_ID);
         verify(auditLog).record(eq(workspace), eq(user), eq(AuditAction.GITHUB_REPOSITORY_CONNECTED),
                 any(AuditTarget.class), eq(project), eq(AuditChange.of("repository", null, "Alpha/api")));
     }
 
     @Test
     void aReadOnlyProjectIsRefusedBeforeGitHubIsCalled() {
-        project.setLifecycleStatus(ProjectLifecycleState.COMPLETED);
+        when(access.requireActive(PROJECT_ID, user, ProjectPermission.INTEGRATION_MANAGE))
+                .thenThrow(ProjectLifecycleConflictException.readOnly());
 
-        GitHubIntegrationException refused = assertThrows(GitHubIntegrationException.class,
-                () -> service.authorize(user, PROJECT_ID, "code-1"));
+        assertThrows(ProjectLifecycleConflictException.class, () -> service.authorize(user, PROJECT_ID, "code-1"));
 
-        assertEquals(ErrorCode.CONFLICT, refused.getCode());
         verifyNoInteractions(github);
     }
 

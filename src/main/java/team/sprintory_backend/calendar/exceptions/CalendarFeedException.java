@@ -3,8 +3,8 @@ package team.sprintory_backend.calendar.exceptions;
 import team.sprintory_backend.exceptionHandler.ErrorCode;
 
 /**
- * The calendar feeds' 409 and 429 (docs/integrations-docs.md §5, "Error messages"). It carries
- * its own status and code, so one handler maps both.
+ * The calendar feeds' 429 (docs/integrations-docs.md §5, "Error messages"). It carries its own
+ * status and code.
  */
 public class CalendarFeedException extends RuntimeException {
 
@@ -23,12 +23,6 @@ public class CalendarFeedException extends RuntimeException {
 
     public ErrorCode getCode() {
         return code;
-    }
-
-    /** The project is completed or archived. */
-    public static CalendarFeedException readOnlyProject() {
-        return new CalendarFeedException(409, ErrorCode.CONFLICT,
-                "Calendar feeds cannot be created for a completed or archived project.");
     }
 
     public static CalendarFeedException rateLimited() {

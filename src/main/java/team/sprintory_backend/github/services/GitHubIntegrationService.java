@@ -24,7 +24,6 @@ import team.sprintory_backend.github.repositories.GitHubRepositoryConnectionRepo
 import team.sprintory_backend.project.models.Project;
 import team.sprintory_backend.project.models.ProjectLifecycleState;
 import team.sprintory_backend.project.models.ProjectPermission;
-import team.sprintory_backend.project.repositories.ProjectRepository;
 import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectAccessResult;
 import team.sprintory_backend.security.jwt.JwtService;
@@ -41,7 +40,8 @@ import java.util.stream.Stream;
 /**
  * Connecting GitHub repositories to a project and reading a task's links (R28,
  * docs/integrations-docs.md §3). Changes need {@code INTEGRATION_MANAGE}, an active workspace and
- * an {@code ACTIVE} project, and run under the project row lock.
+ * an {@code ACTIVE} project; {@code ProjectAccess.requireActive} checks all three and, inside a
+ * transaction, takes the project row lock.
  */
 @Service
 @RequiredArgsConstructor
@@ -51,7 +51,6 @@ public class GitHubIntegrationService {
     private static final String CONNECTION_NOT_FOUND = "Repository connection not found.";
 
     private final ProjectAccess access;
-    private final ProjectRepository projects;
     private final GitHubRepositoryConnectionRepository connections;
     private final GitHubLinkRepository links;
     private final TaskRepository tasks;
@@ -70,7 +69,7 @@ public class GitHubIntegrationService {
      * written. The GitHub user token lives only in this method.
      */
     public GitHubAuthorizeResponse authorize(User actor, Long projectId, String code) {
-        checkWritable(actor, projectId);
+        access.requireActive(projectId, actor, ProjectPermission.INTEGRATION_MANAGE);
         List<GitHubClient.Repository> available = github.repositoriesOf(github.exchangeCode(code));
         Set<Long> connected = connections.findAllByProject(projectId).stream()
                 .filter(connection -> !connection.isDisconnected())
@@ -91,7 +90,7 @@ public class GitHubIntegrationService {
     /** §3.3. */
     @Transactional
     public RepositoryConnectionResponse connect(User actor, Long projectId, ConnectRepositoryRequest request) {
-        Project project = writable(actor, projectId).project();
+        Project project = access.requireActive(projectId, actor, ProjectPermission.INTEGRATION_MANAGE).project();
         String[] chosen = jwt.readGitHubConnectToken(request.connectToken(), actor.getEmail(), projectId)
                 .orElseThrow(GitHubIntegrationException::connectTokenExpired).stream()
                 .map(entry -> entry.split(":", 3))
@@ -114,7 +113,7 @@ public class GitHubIntegrationService {
     /** §3.4: soft; the links stay on their tasks. */
     @Transactional
     public void disconnect(User actor, Long projectId, Long connectionId) {
-        Project project = writable(actor, projectId).project();
+        Project project = access.requireActive(projectId, actor, ProjectPermission.INTEGRATION_MANAGE).project();
         GitHubRepositoryConnection connection = connections
                 .findByIdAndProjectIdAndDisconnectedAtIsNull(connectionId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException(CONNECTION_NOT_FOUND));
@@ -126,7 +125,7 @@ public class GitHubIntegrationService {
     /** §3.5: the same value changes nothing and writes no audit entry. */
     @Transactional
     public GitHubSettingsResponse setAutoMove(User actor, Long projectId, AutoMoveRequest request) {
-        ProjectAccessResult checked = writable(actor, projectId);
+        ProjectAccessResult checked = access.requireActive(projectId, actor, ProjectPermission.INTEGRATION_MANAGE);
         Project project = checked.project();
         boolean autoMove = request.autoMove();
         if (project.isGithubAutoMove() != autoMove) {
@@ -162,27 +161,5 @@ public class GitHubIntegrationService {
                 .map(RepositoryConnectionResponse::of).toList();
         return new GitHubSettingsResponse(github.isConfigured(), github.installUrl(), github.authorizeUrl(),
                 project.isGithubAutoMove(), canManage, list);
-    }
-
-    /** {@code INTEGRATION_MANAGE} (403), an active workspace (409) and an ACTIVE project (409). */
-    private ProjectAccessResult checkWritable(User actor, Long projectId) {
-        ProjectAccessResult checked = access.requireActive(projectId, actor, ProjectPermission.INTEGRATION_MANAGE);
-        if (checked.project().getLifecycleStatus() != ProjectLifecycleState.ACTIVE) {
-            throw GitHubIntegrationException.readOnlyProject();
-        }
-        return checked;
-    }
-
-    /**
-     * As {@link #checkWritable}, then the project row lock, and the lifecycle read again from the
-     * database: the project may have been completed while this request waited for the lock.
-     */
-    private ProjectAccessResult writable(User actor, Long projectId) {
-        ProjectAccessResult checked = checkWritable(actor, projectId);
-        projects.lockById(projectId);
-        if (projects.findLifecycleState(projectId).orElse(null) != ProjectLifecycleState.ACTIVE) {
-            throw GitHubIntegrationException.readOnlyProject();
-        }
-        return checked;
     }
 }

@@ -103,9 +103,6 @@ public class CalendarFeedService {
     @Transactional
     public CalendarFeedCreatedResponse createForProject(User user, Long projectId) {
         Project project = access.requireActive(projectId, user, ProjectPermission.CALENDAR_FEED).project();
-        if (project.getLifecycleStatus() != ProjectLifecycleState.ACTIVE) {
-            throw CalendarFeedException.readOnlyProject();
-        }
         return issue(feeds.findByUserIdAndProjectId(user.getId(), projectId).orElse(null), user, project);
     }
 
