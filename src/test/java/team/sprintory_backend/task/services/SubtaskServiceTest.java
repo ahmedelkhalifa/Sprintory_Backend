@@ -145,7 +145,7 @@ class SubtaskServiceTest {
 
         Task saved = savedSubtask();
         assertSame(inProgress, saved.getStatus());
-        verify(events).publishEvent(new TaskAssigned(saved, user, bob));
+        verify(events).publishEvent(new TaskAssigned(saved, user, bob, true));
     }
 
     @Test

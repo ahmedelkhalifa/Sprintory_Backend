@@ -188,7 +188,7 @@ class TaskApiServiceTest {
         assertEquals(List.of(), response.labels());
         Task created = savedTask();
         verify(events).publishEvent(new TaskCreated(created, user));
-        verify(events).publishEvent(new TaskAssigned(created, user, assignee));
+        verify(events).publishEvent(new TaskAssigned(created, user, assignee, true));
     }
 
     @Test

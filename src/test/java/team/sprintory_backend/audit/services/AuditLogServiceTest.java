@@ -214,7 +214,10 @@ class AuditLogServiceTest {
         assertEquals(AuditArea.PROJECT, AuditAction.REPORT_EXPORTED.area());
         assertEquals(AuditArea.PROJECT, AuditAction.GITHUB_REPOSITORY_CONNECTED.area());
         assertEquals(AuditArea.PROJECT, AuditAction.GITHUB_AUTO_MOVE_CHANGED.area());
-        assertEquals(35, AuditAction.values().length, "a new action needs a migration and a row in the docs");
+        assertEquals(AuditArea.PROJECT, AuditAction.SLACK_CHANNEL_CONNECTED.area());
+        assertEquals(AuditArea.PROJECT, AuditAction.SLACK_CHANNEL_DISCONNECTED.area());
+        assertEquals(AuditArea.PROJECT, AuditAction.SLACK_SWITCHES_CHANGED.area());
+        assertEquals(38, AuditAction.values().length, "a new action needs a migration and a row in the docs");
     }
 
     // --- reading the log ---
