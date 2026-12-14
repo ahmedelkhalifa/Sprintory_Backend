@@ -1,5 +1,8 @@
 package team.sprintory_backend.comment.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +25,7 @@ import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
 
 /** PMP-133: comments on a task (or a subtask). Contract: docs/comments-docs.md. */
+@Tag(name = "Comments")
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/tasks/{taskId}/comments")
 @RequiredArgsConstructor
@@ -30,6 +34,7 @@ public class CommentController {
     private final CommentService commentService;
 
     /** Oldest first, paged; {@code ?sort=} is ignored. */
+    @Operation(summary = "List the comments of a task, oldest first")
     @GetMapping
     public PageResponse<CommentResponse> list(@AuthenticationPrincipal AppUserDetails principal,
                                               @PathVariable Long projectId, @PathVariable Long taskId,
@@ -37,6 +42,8 @@ public class CommentController {
         return commentService.list(principal.getUser(), projectId, taskId, Pageables.withoutSort(pageable));
     }
 
+    @Operation(summary = "Write a comment (not Viewers)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping
     public ResponseEntity<CommentResponse> create(@AuthenticationPrincipal AppUserDetails principal,
                                                   @PathVariable Long projectId, @PathVariable Long taskId,
@@ -45,6 +52,7 @@ public class CommentController {
                 .body(commentService.create(principal.getUser(), projectId, taskId, request));
     }
 
+    @Operation(summary = "Edit my comment")
     @PatchMapping("/{commentId}")
     public CommentResponse update(@AuthenticationPrincipal AppUserDetails principal,
                                   @PathVariable Long projectId, @PathVariable Long taskId,
@@ -53,6 +61,7 @@ public class CommentController {
         return commentService.update(principal.getUser(), projectId, taskId, commentId, request);
     }
 
+    @Operation(summary = "Delete my comment, or anyone's (Project Manager)")
     @DeleteMapping("/{commentId}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long projectId, @PathVariable Long taskId,

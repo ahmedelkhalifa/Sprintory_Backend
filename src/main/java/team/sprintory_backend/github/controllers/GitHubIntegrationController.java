@@ -1,5 +1,8 @@
 package team.sprintory_backend.github.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +29,7 @@ import team.sprintory_backend.github.services.GitHubIntegrationService;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
 
 /** GitHub integration (R28), contract docs/integrations-docs.md §3. Rules live in {@link GitHubIntegrationService}. */
+@Tag(name = "GitHub integration")
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}")
 @RequiredArgsConstructor
@@ -34,6 +38,7 @@ public class GitHubIntegrationController {
     private final GitHubIntegrationService github;
 
     /** §3.1. */
+    @Operation(summary = "Get the GitHub settings and connected repositories of a project")
     @GetMapping("/integrations/github")
     public GitHubSettingsResponse settings(@AuthenticationPrincipal AppUserDetails principal,
                                            @PathVariable Long projectId) {
@@ -41,6 +46,7 @@ public class GitHubIntegrationController {
     }
 
     /** §3.2. */
+    @Operation(summary = "Finish the GitHub authorization and list the repositories I can connect (Project Manager / workspace admin)")
     @PostMapping("/integrations/github/authorize")
     public GitHubAuthorizeResponse authorize(@AuthenticationPrincipal AppUserDetails principal,
                                              @PathVariable Long projectId,
@@ -49,6 +55,8 @@ public class GitHubIntegrationController {
     }
 
     /** §3.3. */
+    @Operation(summary = "Connect a repository (Project Manager / workspace admin)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping("/integrations/github/repositories")
     public ResponseEntity<RepositoryConnectionResponse> connect(@AuthenticationPrincipal AppUserDetails principal,
                                                                 @PathVariable Long projectId,
@@ -57,6 +65,7 @@ public class GitHubIntegrationController {
     }
 
     /** §3.4. */
+    @Operation(summary = "Disconnect a repository (Project Manager / workspace admin)")
     @DeleteMapping("/integrations/github/repositories/{connectionId}")
     public ResponseEntity<Void> disconnect(@AuthenticationPrincipal AppUserDetails principal,
                                            @PathVariable Long projectId, @PathVariable Long connectionId) {
@@ -65,6 +74,7 @@ public class GitHubIntegrationController {
     }
 
     /** §3.5. */
+    @Operation(summary = "Switch moving tasks to Done on merge (Project Manager / workspace admin)")
     @PatchMapping("/integrations/github")
     public GitHubSettingsResponse setAutoMove(@AuthenticationPrincipal AppUserDetails principal,
                                               @PathVariable Long projectId,
@@ -73,6 +83,7 @@ public class GitHubIntegrationController {
     }
 
     /** §3.6: newest first; {@code ?sort=} is ignored. */
+    @Operation(summary = "List the branches, pull requests and commits of a task, newest first")
     @GetMapping("/tasks/{taskId}/github-links")
     public PageResponse<GitHubLinkResponse> links(@AuthenticationPrincipal AppUserDetails principal,
                                                   @PathVariable Long projectId, @PathVariable Long taskId,
