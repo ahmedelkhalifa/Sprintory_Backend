@@ -139,7 +139,7 @@ public class TaskApiService {
         recordDateChange(task, TaskHistoryField.DUE_DATE, null, task.getDueDate(), user);
         events.publishEvent(new TaskCreated(task, user));
         if (assignee != null) {
-            events.publishEvent(new TaskAssigned(task, user, assignee));
+            events.publishEvent(new TaskAssigned(task, user, assignee, true));
         }
         content.publishMentions(task, user, mentioned, description);
         return TaskResponse.from(task);

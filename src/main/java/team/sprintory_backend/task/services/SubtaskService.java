@@ -66,7 +66,7 @@ public class SubtaskService {
         statusHistory.recordSubtaskAdded(parent, child, user);
         events.publishEvent(new TaskCreated(child, user));
         if (assignee != null) {
-            events.publishEvent(new TaskAssigned(child, user, assignee));
+            events.publishEvent(new TaskAssigned(child, user, assignee, true));
         }
         content.publishMentions(child, user, mentioned, description);
         return TaskResponse.from(child);
