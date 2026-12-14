@@ -166,7 +166,7 @@ class NotificationListenerTest {
         when(watchers.watcherIdsOf(TASK_ID)).thenReturn(List.of(17L));
         when(preferences.isEnabled(17L, NotificationCategory.STATUS_CHANGE, NotificationChannel.EMAIL)).thenReturn(false);
 
-        listener.on(new TaskStatusChanged(task, damir, "To Do", "Done"));
+        listener.on(new TaskStatusChanged(task, damir, "Damir Gabaidullin", "To Do", "Done"));
 
         verify(notifications).create(eq(17L), eq(NotificationType.TASK_STATUS_CHANGED), any(), any(), any());
         verifyNoInteractions(emails);
@@ -203,7 +203,7 @@ class NotificationListenerTest {
     void aStatusChangeNotifiesWatchersButNotTheActor() {
         when(watchers.watcherIdsOf(TASK_ID)).thenReturn(List.of(31L, 17L, 18L));
 
-        listener.on(new TaskStatusChanged(task, damir, "To Do", "In Progress"));
+        listener.on(new TaskStatusChanged(task, damir, "Damir Gabaidullin", "To Do", "In Progress"));
 
         String message = "Damir Gabaidullin moved MOB-42 \"Fix login\" from To Do to In Progress";
         verifyNotified(17L, NotificationType.TASK_STATUS_CHANGED, message);
@@ -215,7 +215,7 @@ class NotificationListenerTest {
     void aWatcherNoLongerInTheProjectIsSkipped() {
         when(watchers.watcherIdsOf(TASK_ID)).thenReturn(List.of(17L, 99L));
 
-        listener.on(new TaskStatusChanged(task, damir, "To Do", "Done"));
+        listener.on(new TaskStatusChanged(task, damir, "Damir Gabaidullin", "To Do", "Done"));
 
         verifyNotified(17L, NotificationType.TASK_STATUS_CHANGED,
                 "Damir Gabaidullin moved MOB-42 \"Fix login\" from To Do to Done");
@@ -226,7 +226,7 @@ class NotificationListenerTest {
     void aStatusChangeWithNoOtherWatchersQueriesNoMembers() {
         when(watchers.watcherIdsOf(TASK_ID)).thenReturn(List.of(31L));
 
-        listener.on(new TaskStatusChanged(task, damir, "To Do", "Done"));
+        listener.on(new TaskStatusChanged(task, damir, "Damir Gabaidullin", "To Do", "Done"));
 
         verifyNoInteractions(notifications);
         verify(projectMembers, never()).findUserIdsByProjectId(anyLong());
@@ -238,7 +238,7 @@ class NotificationListenerTest {
         when(preferences.isEnabled(18L, NotificationCategory.STATUS_CHANGE, NotificationChannel.IN_APP))
                 .thenReturn(false);
 
-        listener.on(new TaskStatusChanged(task, damir, "To Do", "Done"));
+        listener.on(new TaskStatusChanged(task, damir, "Damir Gabaidullin", "To Do", "Done"));
 
         verify(notifications).create(eq(17L), any(), any(), any(), any());
         verifyNotNotified(18L);

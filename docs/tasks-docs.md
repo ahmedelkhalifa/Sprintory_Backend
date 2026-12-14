@@ -97,7 +97,8 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
   "parentTaskId": null, "estimateMinutes": null,
   "subtaskTotal": 0, "subtaskDone": 0, "carriedOverCount": 0,
   "blocked": false, "openBlockers": [],
-  "milestone": { "id": 4, "name": "Beta release", "targetDate": "2026-12-15" } }
+  "milestone": { "id": 4, "name": "Beta release", "targetDate": "2026-12-15" },
+  "pullRequest": { "number": 12, "state": "OPEN", "url": "https://github.com/ahmed/sprintory-web/pull/12" } }
 ```
 
 - `labels` come back sorted. Labels are trimmed, and duplicates that differ only in case collapse into the first spelling (`["backend", "Backend"]` stores `backend`).
@@ -109,6 +110,7 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
 - Top-level responses include `subtaskTotal` and `subtaskDone` (zero until children exist); child responses have `parentTaskId`, `estimateMinutes`, and `estimate: null` (no story points). Children do not appear as separate board cards or in the main project task list.
 - `confirmOpenSubtasks` is an optional boolean on `PATCH /{taskId}` and `PUT /{taskId}/position`. A transition of a parent with open subtasks to a `DONE`-category column returns `409 OPEN_SUBTASKS_CONFIRMATION_REQUIRED` unless explicitly confirmed.
 - The board positions and backlog ranks are internal and never sent; lists come back already sorted (§3.2).
+- `pullRequest` (R28) is the task's most recently changed linked GitHub pull request (`state`: `OPEN` / `CLOSED` / `MERGED`), or `null`; the board card shows it as a badge. See [integrations-docs.md §3.7](./integrations-docs.md#37-the-pr-badge-taskresponsepullrequest). A merged PR can move a task to Done by itself ([§4.5](./integrations-docs.md#45-auto-move-on-merge)).
 - `wipWarning` is `null` normally. On a move into a Kanban column above its WIP limit, the *move succeeds* and `wipWarning` contains `{ "columnId", "count", "limit", "message" }`. See [board-docs §3.6](./board-docs.md#36-soft-wip-warning-on-task-move).
 
 ---

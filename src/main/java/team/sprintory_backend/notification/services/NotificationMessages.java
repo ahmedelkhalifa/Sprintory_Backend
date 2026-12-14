@@ -33,8 +33,9 @@ public final class NotificationMessages {
         return name(actor) + " assigned you " + task(task);
     }
 
-    public static String statusChanged(User actor, Task task, String from, String to) {
-        return name(actor) + " moved " + task(task) + " from " + from + " to " + to;
+    /** {@code actorName} as on the event: a person's name, or "GitHub (PR #12) - …" (R28). */
+    public static String statusChanged(String actorName, Task task, String from, String to) {
+        return actorName + " moved " + task(task) + " from " + from + " to " + to;
     }
 
     public static String commented(User actor, Task task) {

@@ -51,10 +51,20 @@ public class TaskStatusHistoryService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(Task task, ProjectBoardColumn from, ProjectBoardColumn to, User actor) {
+        record(task, from, to, actor, AuditTarget.displayName(actor));
+    }
+
+    /**
+     * As {@link #record(Task, ProjectBoardColumn, ProjectBoardColumn, User)}, with the name shown as
+     * the actor. Used for moves made by GitHub (R28, docs/integrations-docs.md §4.5): the actor is
+     * the task's assignee, or null when it has none, and the name says "GitHub (PR #12) - …".
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void record(Task task, ProjectBoardColumn from, ProjectBoardColumn to, User actor, String actorName) {
         if (!from.getId().equals(to.getId())) {
             save(task, TaskHistoryType.FIELD_CHANGED, TaskHistoryField.STATUS,
-                    from.getName(), to.getName(), null, actor);
-            events.publishEvent(new TaskStatusChanged(task, actor, from.getName(), to.getName()));
+                    from.getName(), to.getName(), null, actor == null ? null : actor.getId(), actorName);
+            events.publishEvent(new TaskStatusChanged(task, actor, actorName, from.getName(), to.getName()));
         }
     }
 
@@ -214,6 +224,11 @@ public class TaskStatusHistoryService {
 
     private void save(Task task, TaskHistoryType type, TaskHistoryField field, String oldValue,
                       String newValue, Long refId, User actor) {
+        save(task, type, field, oldValue, newValue, refId, actor.getId(), AuditTarget.displayName(actor));
+    }
+
+    private void save(Task task, TaskHistoryType type, TaskHistoryField field, String oldValue,
+                      String newValue, Long refId, Long actorId, String actorName) {
         historyRepository.save(TaskHistoryEntry.builder()
                 .task(task)
                 .type(type)
@@ -221,8 +236,8 @@ public class TaskStatusHistoryService {
                 .oldValue(oldValue)
                 .newValue(newValue)
                 .refId(refId)
-                .actorId(actor.getId())
-                .actorName(AuditTarget.displayName(actor))
+                .actorId(actorId)
+                .actorName(actorName)
                 .occurredAt(Instant.now())
                 .build());
     }

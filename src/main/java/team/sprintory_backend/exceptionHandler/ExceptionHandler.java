@@ -26,7 +26,10 @@ import team.sprintory_backend.attachment.exceptions.FileTooLargeException;
 import team.sprintory_backend.attachment.exceptions.FileTypeNotAllowedException;
 import team.sprintory_backend.attachment.exceptions.TooManyFilesException;
 import team.sprintory_backend.attachment.services.AttachmentService;
+import team.sprintory_backend.calendar.exceptions.CalendarFeedException;
 import team.sprintory_backend.common.richtext.InvalidRichTextException;
+import team.sprintory_backend.github.exceptions.GitHubIntegrationException;
+import team.sprintory_backend.github.exceptions.InvalidWebhookSignatureException;
 import team.sprintory_backend.mention.exceptions.InvalidMentionException;
 import team.sprintory_backend.notification.email.EmailDeliveryException;
 import team.sprintory_backend.project.exceptions.InvalidProjectRolesException;
@@ -67,6 +70,26 @@ public class ExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBadCredentials(HttpServletRequest request) {
         return body(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTHENTICATION_ERROR,
                 "Invalid email or password.", request);
+    }
+
+    /** A GitHub webhook delivery without a valid signature (docs/integrations-docs.md §4.1). */
+    @org.springframework.web.bind.annotation.ExceptionHandler(InvalidWebhookSignatureException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidWebhookSignature(InvalidWebhookSignatureException e,
+                                                                       HttpServletRequest request) {
+        return body(HttpStatus.UNAUTHORIZED.value(), ErrorCode.INVALID_WEBHOOK_SIGNATURE, e.getMessage(), request);
+    }
+
+    /** Every GitHub 400, 409 and 502 carries its own status and code (docs/integrations-docs.md §3). */
+    @org.springframework.web.bind.annotation.ExceptionHandler(GitHubIntegrationException.class)
+    public ResponseEntity<ErrorResponse> handleGitHubIntegration(GitHubIntegrationException e,
+                                                                 HttpServletRequest request) {
+        return body(e.getStatus(), e.getCode(), e.getMessage(), request);
+    }
+
+    /** The calendar feeds' 409 and 429 (docs/integrations-docs.md §5). */
+    @org.springframework.web.bind.annotation.ExceptionHandler(CalendarFeedException.class)
+    public ResponseEntity<ErrorResponse> handleCalendarFeed(CalendarFeedException e, HttpServletRequest request) {
+        return body(e.getStatus(), e.getCode(), e.getMessage(), request);
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler(DisabledException.class)

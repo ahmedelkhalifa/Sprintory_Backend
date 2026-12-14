@@ -82,7 +82,7 @@ public class NotificationListener {
     public void on(TaskStatusChanged event) {
         deliver(NotificationType.TASK_STATUS_CHANGED, NotificationSubject.task(event.task(), event.actor()),
                 watchers.watcherIdsOf(event.task().getId()),
-                NotificationMessages.statusChanged(event.actor(), event.task(), event.fromStatus(), event.toStatus()),
+                NotificationMessages.statusChanged(event.actorName(), event.task(), event.fromStatus(), event.toStatus()),
                 null);
     }
 

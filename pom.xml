@@ -190,6 +190,13 @@
             <artifactId>metadata-extractor</artifactId>
             <version>2.22.0</version>
         </dependency>
+        <!-- R28 calendar feeds: iCalendar (RFC 5545) output. Java 11 bytecode; configured by
+             src/main/resources/ical4j.properties (no network time-zone updates). -->
+        <dependency>
+            <groupId>org.mnode.ical4j</groupId>
+            <artifactId>ical4j</artifactId>
+            <version>4.5.0</version>
+        </dependency>
     </dependencies>
 
     <build>

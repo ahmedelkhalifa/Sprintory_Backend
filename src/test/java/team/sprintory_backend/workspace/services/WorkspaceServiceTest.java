@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import team.sprintory_backend.allocation.repositories.AllocationRepository;
+import team.sprintory_backend.calendar.repositories.CalendarFeedRepository;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
@@ -67,6 +68,7 @@ class WorkspaceServiceTest {
     private TaskRepository taskRepository;
     private TaskWatcherRepository taskWatcherRepository;
     private AllocationRepository allocationRepository;
+    private CalendarFeedRepository calendarFeedRepository;
     private AuditLogService auditLog;
     private WorkspaceService service;
     private User user;
@@ -84,11 +86,12 @@ class WorkspaceServiceTest {
         taskRepository = mock(TaskRepository.class);
         taskWatcherRepository = mock(TaskWatcherRepository.class);
         allocationRepository = mock(AllocationRepository.class);
+        calendarFeedRepository = mock(CalendarFeedRepository.class);
         auditLog = mock(AuditLogService.class);
         service = new WorkspaceService(workspaceRepository, workspaceMemberRepository,
                 new WorkspaceAccess(workspaceMemberRepository), slugGenerator,
                 projectRepository, projectMemberRepository, teamMemberRepository, taskRepository,
-                taskWatcherRepository, allocationRepository, auditLog);
+                taskWatcherRepository, allocationRepository, calendarFeedRepository, auditLog);
         user = User.builder().id(7L).firstName("Ada").lastName("Lovelace").email("ada@example.com").build();
         when(workspaceMemberRepository.findByWorkspaceIdAndUserId(anyLong(), anyLong())).thenReturn(Optional.empty());
         when(workspaceMemberRepository.save(any(WorkspaceMember.class))).thenAnswer(call -> call.getArgument(0));
@@ -448,6 +451,7 @@ class WorkspaceServiceTest {
         verify(taskRepository).unassignInWorkspace(WORKSPACE_ID, OTHER_ID);
         verify(taskWatcherRepository).deleteInWorkspace(WORKSPACE_ID, OTHER_ID);
         verify(allocationRepository).endOrDeleteInWorkspace(WORKSPACE_ID, OTHER_ID);
+        verify(calendarFeedRepository).deleteInWorkspace(WORKSPACE_ID, OTHER_ID);
         verify(workspaceMemberRepository).delete(other);
         verify(auditLog).record(same(admin.getWorkspace()), same(user), eq(AuditAction.MEMBER_REMOVED),
                 eq(AuditTarget.user(grace)), isNull(), eq(AuditChange.of("role", "WORKSPACE_MEMBER", null)));

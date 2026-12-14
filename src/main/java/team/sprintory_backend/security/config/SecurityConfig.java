@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -59,6 +60,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/invitations/lookup").permitAll()
                 // Google sign-in: the start of the flow and Google's callback
                 .requestMatchers("/oauth2/authorization/**", "/login/oauth2/code/**").permitAll()
+                // R28: GitHub calls the webhook (it checks the HMAC signature itself), and calendar
+                // apps download feeds with the secret token in the URL; neither has our cookie.
+                .requestMatchers(HttpMethod.POST, "/api/v1/integrations/github/webhook").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/ical/*").permitAll()
                 .anyRequest().authenticated())
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(c -> {

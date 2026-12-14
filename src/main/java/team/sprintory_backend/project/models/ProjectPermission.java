@@ -69,13 +69,21 @@ public enum ProjectPermission {
     /** See every allocation of the project, read-only (R20, PMP-52). Project Manager, Product Owner, Scrum Master. */
     ALLOCATION_VIEW_ALL,
     /** See one's own allocations (R20, PMP-52). Everyone but the Viewer; only its holders can be allocated. */
-    ALLOCATION_VIEW_OWN;
+    ALLOCATION_VIEW_OWN,
+    /**
+     * Connect and disconnect GitHub repositories and switch auto-move on merge (R28, PMP-58).
+     * Project Manager, and workspace admins in every project of their workspace.
+     */
+    INTEGRATION_MANAGE,
+    /** Create, regenerate and delete one's own calendar feed of the project (R28, PMP-58). Everyone but the Viewer. */
+    CALENDAR_FEED;
 
     /**
      * What a workspace admin may do in every project of their workspace, member or not: manage
-     * it, and allocate its people, but not see its work unless they are a member (story 7).
+     * it, allocate its people and connect its integrations, but not see its work unless they are
+     * a member (story 7).
      */
     public static final Set<ProjectPermission> WORKSPACE_ADMIN = Collections.unmodifiableSet(EnumSet.of(
             VIEW_PROJECT, EDIT_SETTINGS, ARCHIVE_PROJECT, MANAGE_MEMBERS, MANAGE_ROLES, CONFIGURE_BOARD,
-            ALLOCATION_MANAGE));
+            ALLOCATION_MANAGE, INTEGRATION_MANAGE));
 }

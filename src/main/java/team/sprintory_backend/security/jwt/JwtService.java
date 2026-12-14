@@ -10,8 +10,11 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Optional;
 
 @Service
 public class JwtService {
@@ -56,6 +59,40 @@ public class JwtService {
         }
     }
 
+    /**
+     * The 10-minute GitHub connect token (R28, docs/integrations-docs.md §3.2): it carries the
+     * repositories this user may connect to this project, each as
+     * {@code installationId:repositoryId:owner/name}, so the GitHub user token is never stored.
+     */
+    public String generateGitHubConnectToken(String email, Long projectId, List<String> repositories) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject(email)
+                .claim("token_use", "github_connect")
+                .claim("project_id", projectId)
+                .claim("repositories", repositories)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(Duration.ofMinutes(10))))
+                .signWith(key)
+                .compact();
+    }
+
+    /** The repositories of a valid, unexpired connect token issued to this user for this project. */
+    public Optional<List<String>> readGitHubConnectToken(String token, String email, Long projectId) {
+        try {
+            Claims claims = parse(token);
+            if (!"github_connect".equals(claims.get("token_use", String.class))
+                    || !email.equals(claims.getSubject())
+                    || !(claims.get("project_id") instanceof Number id) || id.longValue() != projectId
+                    || !(claims.get("repositories") instanceof List<?> repositories)) {
+                return Optional.empty();
+            }
+            return Optional.of(repositories.stream().map(String::valueOf).toList());
+        } catch (JwtException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
     // No refresh token here on purpose: refresh tokens are opaque rows, see RefreshTokenService.
 
     public String extractSubject(String token) {
@@ -64,8 +101,8 @@ public class JwtService {
 
     public boolean isValid(String token) {
         try {
-            // STOMP credentials cannot authenticate HTTP, even if copied to a cookie.
-            return !"chat_stomp".equals(parse(token).get("token_use", String.class));
+            // Purpose tokens (chat STOMP, GitHub connect) never authenticate HTTP, even if copied to a cookie.
+            return parse(token).get("token_use") == null;
         } catch (ExpiredJwtException e) {
             return false;
         } catch (JwtException | IllegalArgumentException e) {
