@@ -222,6 +222,9 @@ For every project action, `project` is the project concerned.
 | `GITHUB_REPOSITORY_CONNECTED` | A Project Manager or workspace admin connects a GitHub repository (`POST /projects/{id}/integrations/github/repositories`, PMP-58) | the person who connected it | `PROJECT` | the project | `repository`: null → full name (`ahmed/sprintory-web`) | *Ada connected the GitHub repository ahmed/sprintory-web to "Mobile App"* |
 | `GITHUB_REPOSITORY_DISCONNECTED` | Someone disconnects a repository (`DELETE …/integrations/github/repositories/{id}`) | the person who disconnected it | `PROJECT` | the project | `repository`: full name → null | *Ada disconnected ahmed/sprintory-web from "Mobile App"* |
 | `GITHUB_AUTO_MOVE_CHANGED` | Someone switches auto-move on merge (`PATCH /projects/{id}/integrations/github`) and the value actually changes | the person who switched it | `PROJECT` | the project | `autoMove`: old → new (`true` / `false`) | *Ada turned off moving tasks to Done on merge in "Mobile App"* |
+| `SLACK_CHANNEL_CONNECTED` | Slack channel connected or refreshed | PM / workspace admin | `PROJECT` | the project | `slackChannel`: Slack team/channel IDs | Slack channel connected |
+| `SLACK_CHANNEL_DISCONNECTED` | Slack channel disconnected | PM / workspace admin | `PROJECT` | the project | `slackChannel`: Slack team/channel IDs → null | Slack channel disconnected |
+| `SLACK_SWITCHES_CHANGED` | One or more switches changed | PM / workspace admin | `PROJECT` | the project | `slackChannel`, `switches`: old → new | Slack switches changed |
 
 ### 4.4 Tasks (`area: "TASK"`)
 
