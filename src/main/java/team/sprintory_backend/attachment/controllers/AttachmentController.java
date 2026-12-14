@@ -1,5 +1,14 @@
 package team.sprintory_backend.attachment.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -30,6 +39,7 @@ import java.util.List;
  * Uploading and listing are under the task; downloading, previewing and deleting address the
  * attachment directly, and the service finds and checks its project.
  */
+@Tag(name = "Attachments")
 @RestController
 @RequiredArgsConstructor
 public class AttachmentController {
@@ -42,6 +52,7 @@ public class AttachmentController {
 
     private final AttachmentService attachmentService;
 
+    @Operation(summary = "List the files of a task")
     @GetMapping(TASK_ATTACHMENTS)
     public List<AttachmentResponse> list(@AuthenticationPrincipal AppUserDetails principal,
                                          @PathVariable Long projectId, @PathVariable Long taskId) {
@@ -52,9 +63,15 @@ public class AttachmentController {
      * {@code multipart/form-data} with one part named {@code files} per file. Without any
      * (also for a request that is not multipart) the service answers 400.
      */
+    @Operation(summary = "Upload up to 5 files of 20 MB each (not Viewers)",
+            requestBody = @RequestBody(content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                    schemaProperties = @SchemaProperty(name = "files",
+                            array = @ArraySchema(schema = @Schema(type = "string", format = "binary"))))))
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping(TASK_ATTACHMENTS)
     public ResponseEntity<List<AttachmentResponse>> upload(@AuthenticationPrincipal AppUserDetails principal,
                                                            @PathVariable Long projectId, @PathVariable Long taskId,
+                                                           @Parameter(hidden = true)
                                                            @RequestParam(name = "files", required = false)
                                                            List<MultipartFile> files) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -62,6 +79,9 @@ public class AttachmentController {
     }
 
     /** Always a download, never shown in the page; not cached. */
+    @Operation(summary = "Download a file")
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "*/*",
+            schema = @Schema(type = "string", format = "binary")))
     @GetMapping(ATTACHMENT)
     public ResponseEntity<Resource> download(@AuthenticationPrincipal AppUserDetails principal,
                                              @PathVariable Long attachmentId) {
@@ -70,6 +90,9 @@ public class AttachmentController {
     }
 
     /** Images only, shown inline for thumbnails; cached briefly by the viewer's browser only. */
+    @Operation(summary = "Show an image file, for thumbnails")
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "*/*",
+            schema = @Schema(type = "string", format = "binary")))
     @GetMapping(ATTACHMENT + "/preview")
     public ResponseEntity<Resource> preview(@AuthenticationPrincipal AppUserDetails principal,
                                             @PathVariable Long attachmentId) {
@@ -77,6 +100,7 @@ public class AttachmentController {
         return fileResponse(file, ContentDisposition.inline(), CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate());
     }
 
+    @Operation(summary = "Delete my file, or anyone's (Project Manager)")
     @DeleteMapping(ATTACHMENT)
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long attachmentId) {

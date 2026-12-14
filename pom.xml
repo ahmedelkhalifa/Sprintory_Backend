@@ -197,6 +197,12 @@
             <artifactId>ical4j</artifactId>
             <version>4.5.0</version>
         </dependency>
+        <!-- API documentation: Swagger UI at /swagger-ui.html, off in production. 3.1.x is the line for Boot 4.1. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>3.1.1</version>
+        </dependency>
     </dependencies>
 
     <build>

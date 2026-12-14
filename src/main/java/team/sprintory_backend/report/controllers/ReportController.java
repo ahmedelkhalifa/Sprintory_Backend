@@ -1,5 +1,7 @@
 package team.sprintory_backend.report.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,6 +21,7 @@ import team.sprintory_backend.security.userdetails.AppUserDetails;
 import java.time.LocalDate;
 
 /** The Reports tab's new reports (PMP-55, docs/reports-docs.md). */
+@Tag(name = "Reports")
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
@@ -27,6 +30,7 @@ public class ReportController {
     private final SprintReportService sprintReports;
     private final WorkloadHistoryService workloadHistory;
 
+    @Operation(summary = "Get the progress report of a project")
     @GetMapping("/projects/{projectId}/reports/progress")
     public ProgressReportResponse progress(@AuthenticationPrincipal AppUserDetails principal,
                                            @PathVariable Long projectId,
@@ -37,11 +41,13 @@ public class ReportController {
         return progress.progress(principal.getUser(), projectId, from, to, sprintId, milestoneId);
     }
 
+    @Operation(summary = "Get the report of a sprint")
     @GetMapping("/sprints/{sprintId}/report")
     public SprintReportResponse sprint(@AuthenticationPrincipal AppUserDetails principal, @PathVariable Long sprintId) {
         return sprintReports.report(principal.getUser(), sprintId);
     }
 
+    @Operation(summary = "Get the workload history (Members see only themselves, Viewers have no access)")
     @GetMapping("/projects/{projectId}/reports/workload-history")
     public WorkloadHistoryResponse workloadHistory(@AuthenticationPrincipal AppUserDetails principal,
                                                    @PathVariable Long projectId,

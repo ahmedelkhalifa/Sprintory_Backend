@@ -1,5 +1,8 @@
 package team.sprintory_backend.jiraimport.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -17,18 +20,21 @@ import team.sprintory_backend.security.userdetails.AppUserDetails;
 import java.io.IOException;
 
 /** Privileged one-time Jira migration; disabled unless explicitly enabled on the server. */
+@Tag(name = "Jira import")
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/jira-import")
 @RequiredArgsConstructor
 public class JiraImportController {
     private final JiraImportService service;
 
+    @Operation(summary = "List which Jira issue became which task (Project Manager)")
     @GetMapping("/mappings")
     public List<JiraIssueMappingResponse> mappings(@AuthenticationPrincipal AppUserDetails principal,
                                                   @PathVariable Long projectId) {
         return service.mappings(principal.getUser(), projectId);
     }
 
+    @Operation(summary = "Preview a Jira import without saving anything (Project Manager)")
     @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public JiraImportPreview preview(@AuthenticationPrincipal AppUserDetails principal,
                                      @PathVariable Long projectId,
@@ -40,6 +46,8 @@ public class JiraImportController {
                 sprints == null ? null : sprints.getBytes());
     }
 
+    @Operation(summary = "Run a Jira import (Project Manager)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<JiraImportResult> execute(@AuthenticationPrincipal AppUserDetails principal,
                                                     @PathVariable Long projectId,

@@ -64,6 +64,8 @@ public class SecurityConfig {
                 // apps download feeds with the secret token in the URL; neither has our cookie.
                 .requestMatchers(HttpMethod.POST, "/api/v1/integrations/github/webhook").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/ical/*").permitAll()
+                // API documentation (dev only, switched off in application-prod.properties)
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .anyRequest().authenticated())
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(c -> {

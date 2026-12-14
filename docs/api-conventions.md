@@ -31,6 +31,16 @@ Typical success responses: `200 OK` for a read/update, `201 Created` for creatio
 - Return timestamps in ISO 8601 format with a timezone (prefer UTC), for example `2026-10-19T12:30:00Z`.
 - Do not return passwords, password hashes, tokens, or internal-only fields in response DTOs.
 
+### Generated API documentation
+
+With the backend running locally, http://localhost:8080/swagger-ui.html lists every endpoint (not in production). It is generated from the controllers, so when you add one:
+
+- Give every endpoint a one-line `@Operation(summary = "...")`.
+- Give every controller a `@Tag(name = "...")` with a group from `OpenApiConfig`.
+- Add `@ApiResponse(responseCode = "201", useReturnTypeSchema = true)` when it answers `201` (or `202`) through `ResponseEntity`.
+
+A test fails when a summary or group is missing. Rules, permissions and error codes still belong in the feature's `docs/*-docs.md`.
+
 ## 3. Input validation
 
 - Validate incoming request DTOs using Jakarta Bean Validation (`@Valid`, `@NotBlank`, `@NotNull`, etc.).

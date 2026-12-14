@@ -1,5 +1,7 @@
 package team.sprintory_backend.audit.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +23,7 @@ import team.sprintory_backend.security.userdetails.AppUserDetails;
  * R05: a workspace's audit log, for its admins. Read-only on purpose: there is no endpoint to
  * create, edit or delete an entry. Contract: docs/audit-log-docs.md.
  */
+@Tag(name = "Audit log")
 @RestController
 @RequestMapping("/api/v1/workspaces/{workspaceId}/audit-log")
 @RequiredArgsConstructor
@@ -32,6 +35,7 @@ public class AuditLogController {
      * {@code ?from=&to=} (ISO-8601 instants, to exclusive), {@code ?actorId=&projectId=},
      * {@code ?actions=&areas=} (comma lists); {@code ?page=&size=} pages (max 100), newest first.
      */
+    @Operation(summary = "List audit log entries, newest first (workspace admin)")
     @GetMapping
     public PageResponse<AuditLogEntryResponse> list(@AuthenticationPrincipal AppUserDetails principal,
                                                     @PathVariable Long workspaceId,
@@ -47,6 +51,7 @@ public class AuditLogController {
     }
 
     /** Everyone who appears as an actor, for the actor filter; people who left are included. */
+    @Operation(summary = "List the people in the audit log, for the filter (workspace admin)")
     @GetMapping("/actors")
     public List<AuditActorResponse> actors(@AuthenticationPrincipal AppUserDetails principal,
                                            @PathVariable Long workspaceId) {

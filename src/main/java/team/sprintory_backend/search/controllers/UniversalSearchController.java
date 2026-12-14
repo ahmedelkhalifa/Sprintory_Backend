@@ -1,5 +1,7 @@
 package team.sprintory_backend.search.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,12 +17,14 @@ import team.sprintory_backend.search.services.UniversalSearchService;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
 
 /** Authenticated universal-search endpoint. */
+@Tag(name = "Search")
 @RestController
 @RequestMapping("/api/v1/search")
 @RequiredArgsConstructor
 public class UniversalSearchController {
     private final UniversalSearchService universalSearchService;
 
+    @Operation(summary = "Search the workspaces, projects, teams and tasks I can see")
     @GetMapping
     public PageResponse<UniversalSearchResult> search(@AuthenticationPrincipal AppUserDetails principal,
                                                        @RequestParam String q,

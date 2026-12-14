@@ -1,5 +1,8 @@
 package team.sprintory_backend.workspace.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +30,7 @@ import team.sprintory_backend.workspace.services.WorkspaceService;
 import java.util.List;
 
 /** R02 workspace endpoints. Access rules live in the service, not here. */
+@Tag(name = "Workspaces")
 @RestController
 @RequestMapping("/api/v1/workspaces")
 @RequiredArgsConstructor
@@ -34,6 +38,8 @@ public class WorkspaceController {
 
     private final WorkspaceService workspaceService;
 
+    @Operation(summary = "Create a workspace and become its admin")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping
     public ResponseEntity<WorkspaceResponse> create(@AuthenticationPrincipal AppUserDetails principal,
                                                     @Valid @RequestBody CreateWorkspaceRequest request) {
@@ -41,11 +47,13 @@ public class WorkspaceController {
                 .body(workspaceService.create(principal.getUser(), request));
     }
 
+    @Operation(summary = "List my workspaces")
     @GetMapping
     public List<WorkspaceResponse> listMine(@AuthenticationPrincipal AppUserDetails principal) {
         return workspaceService.listMine(principal.getUser());
     }
 
+    @Operation(summary = "Get a workspace")
     @GetMapping("/{workspaceId}")
     public WorkspaceResponse get(@AuthenticationPrincipal AppUserDetails principal,
                                  @PathVariable Long workspaceId) {
@@ -53,6 +61,7 @@ public class WorkspaceController {
     }
 
     /** {@code ?q=} searches first name, last name and email; {@code ?page=&size=} pages (max 100). */
+    @Operation(summary = "List or search the members of a workspace")
     @GetMapping("/{workspaceId}/members")
     public PageResponse<WorkspaceMemberResponse> listMembers(@AuthenticationPrincipal AppUserDetails principal,
                                                              @PathVariable Long workspaceId,
@@ -62,6 +71,7 @@ public class WorkspaceController {
     }
 
     /** R03: workspace admins may change a member's workspace role; the last admin is protected. */
+    @Operation(summary = "Change a member's workspace role (workspace admin)")
     @PatchMapping("/{workspaceId}/members/{userId}")
     public WorkspaceMemberResponse changeMemberRole(@AuthenticationPrincipal AppUserDetails principal,
                                                     @PathVariable Long workspaceId,
@@ -71,6 +81,7 @@ public class WorkspaceController {
     }
 
     /** An admin may remove a member; a member may leave by requesting their own user ID. */
+    @Operation(summary = "Remove a member (workspace admin), or leave the workspace")
     @DeleteMapping("/{workspaceId}/members/{userId}")
     public ResponseEntity<Void> removeMember(@AuthenticationPrincipal AppUserDetails principal,
                                              @PathVariable Long workspaceId,
@@ -79,6 +90,7 @@ public class WorkspaceController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Rename a workspace (workspace admin)")
     @PatchMapping("/{workspaceId}")
     public WorkspaceResponse rename(@AuthenticationPrincipal AppUserDetails principal,
                                     @PathVariable Long workspaceId,
@@ -86,12 +98,14 @@ public class WorkspaceController {
         return workspaceService.rename(principal.getUser(), workspaceId, request);
     }
 
+    @Operation(summary = "Archive a workspace (workspace admin)")
     @PostMapping("/{workspaceId}/archive")
     public WorkspaceResponse archive(@AuthenticationPrincipal AppUserDetails principal,
                                      @PathVariable Long workspaceId) {
         return workspaceService.archive(principal.getUser(), workspaceId);
     }
 
+    @Operation(summary = "Restore an archived workspace (workspace admin)")
     @PostMapping("/{workspaceId}/restore")
     public WorkspaceResponse restore(@AuthenticationPrincipal AppUserDetails principal,
                                      @PathVariable Long workspaceId) {
@@ -99,6 +113,7 @@ public class WorkspaceController {
     }
 
     /** Permanent; the workspace must be archived first. */
+    @Operation(summary = "Delete an archived workspace permanently (workspace admin)")
     @DeleteMapping("/{workspaceId}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long workspaceId) {

@@ -1,5 +1,8 @@
 package team.sprintory_backend.allocation.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,6 +33,7 @@ import team.sprintory_backend.security.userdetails.AppUserDetails;
 import java.time.LocalDate;
 
 /** Allocations (R20), contract docs/allocations-docs.md. Rules live in {@link AllocationService}. */
+@Tag(name = "Allocations and workload")
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
@@ -39,6 +43,7 @@ public class AllocationController {
     private final WorkloadService workload;
 
     /** PMP-53: read-only daily or weekly workload. */
+    @Operation(summary = "Get the daily or weekly workload (Members see only themselves, Viewers have no access)")
     @GetMapping("/projects/{projectId}/workload")
     public WorkloadResponse workload(@AuthenticationPrincipal AppUserDetails principal,
                                      @PathVariable Long projectId,
@@ -49,6 +54,7 @@ public class AllocationController {
     }
 
     /** §3.1. */
+    @Operation(summary = "List allocations (Members see only their own, Viewers have no access)")
     @GetMapping("/projects/{projectId}/allocations")
     public AllocationListResponse list(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long projectId) {
@@ -56,6 +62,8 @@ public class AllocationController {
     }
 
     /** §3.2. */
+    @Operation(summary = "Allocate a person to the project or a task (Project Manager / workspace admin)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping("/projects/{projectId}/allocations")
     public ResponseEntity<AllocationSaveResponse> create(@AuthenticationPrincipal AppUserDetails principal,
                                                          @PathVariable Long projectId,
@@ -65,6 +73,7 @@ public class AllocationController {
     }
 
     /** §3.5: the dialog's live check; required parameters are checked by the service for the documented 400s. */
+    @Operation(summary = "Check a person's load before saving an allocation (Project Manager / workspace admin)")
     @GetMapping("/projects/{projectId}/allocations/load")
     public AllocationLoadResponse load(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long projectId,
@@ -79,6 +88,7 @@ public class AllocationController {
     }
 
     /** §3.3: replaces percent, dates and note. */
+    @Operation(summary = "Change an allocation (Project Manager / workspace admin)")
     @PutMapping("/allocations/{allocationId}")
     public AllocationSaveResponse update(@AuthenticationPrincipal AppUserDetails principal,
                                          @PathVariable Long allocationId,
@@ -87,6 +97,7 @@ public class AllocationController {
     }
 
     /** §3.4. */
+    @Operation(summary = "Delete an allocation (Project Manager / workspace admin)")
     @DeleteMapping("/allocations/{allocationId}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long allocationId) {
@@ -95,6 +106,7 @@ public class AllocationController {
     }
 
     /** §3.7: the Team capacity card on the project Overview. */
+    @Operation(summary = "Get the team capacity card of the project overview")
     @GetMapping("/projects/{projectId}/team-capacity/summary")
     public TeamCapacitySummaryResponse summary(@AuthenticationPrincipal AppUserDetails principal,
                                                @PathVariable Long projectId) {
@@ -102,6 +114,7 @@ public class AllocationController {
     }
 
     /** §3.6. */
+    @Operation(summary = "List the allocations of a task")
     @GetMapping("/tasks/{taskId}/allocations")
     public TaskAllocationsResponse listForTask(@AuthenticationPrincipal AppUserDetails principal,
                                                @PathVariable Long taskId) {

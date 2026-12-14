@@ -1,5 +1,8 @@
 package team.sprintory_backend.task.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -24,12 +27,15 @@ import team.sprintory_backend.task.services.TaskApiService;
 import java.util.List;
 
 /** PMP-105: REST shape and validation; actual persistence belongs to PMP-104. */
+@Tag(name = "Tasks")
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/tasks")
 @RequiredArgsConstructor
 public class TaskController {
     private final TaskApiService taskApiService;
 
+    @Operation(summary = "Create a task (not Viewers)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping
     public ResponseEntity<TaskResponse> create(@AuthenticationPrincipal AppUserDetails principal,
                                                @PathVariable Long projectId,
@@ -38,6 +44,7 @@ public class TaskController {
                 .body(taskApiService.create(principal.getUser(), projectId, request));
     }
 
+    @Operation(summary = "List, search and filter top-level tasks")
     @GetMapping
     public PageResponse<TaskResponse> list(@AuthenticationPrincipal AppUserDetails principal,
                                            @PathVariable Long projectId,
@@ -64,12 +71,14 @@ public class TaskController {
                 Pageables.withoutSort(pageable));
     }
 
+    @Operation(summary = "Get a task")
     @GetMapping("/{taskId}")
     public TaskResponse get(@AuthenticationPrincipal AppUserDetails principal,
                             @PathVariable Long projectId, @PathVariable Long taskId) {
         return taskApiService.get(principal.getUser(), projectId, taskId);
     }
 
+    @Operation(summary = "Change a task (not Viewers)")
     @PatchMapping("/{taskId}")
     public TaskResponse update(@AuthenticationPrincipal AppUserDetails principal,
                                @PathVariable Long projectId, @PathVariable Long taskId,
@@ -78,6 +87,7 @@ public class TaskController {
     }
 
     /** Drag on the board: column and place in it ({@code afterTaskId} null = first). */
+    @Operation(summary = "Move a task on the board (not Viewers)")
     @PutMapping("/{taskId}/position")
     public TaskResponse moveOnBoard(@AuthenticationPrincipal AppUserDetails principal,
                                     @PathVariable Long projectId, @PathVariable Long taskId,
@@ -86,6 +96,7 @@ public class TaskController {
     }
 
     /** Drag in the Scrum backlog ({@code afterTaskId} null = first). */
+    @Operation(summary = "Move a task in the Scrum backlog (Product Owner)")
     @PutMapping("/{taskId}/backlog-rank")
     public TaskResponse moveInBacklog(@AuthenticationPrincipal AppUserDetails principal,
                                       @PathVariable Long projectId, @PathVariable Long taskId,
@@ -94,6 +105,7 @@ public class TaskController {
     }
 
     /** The task's activity feed, paged; {@code ?order=newest} (default) or {@code oldest} (docs/task-history-docs.md §2). */
+    @Operation(summary = "List the history of a task, newest or oldest first")
     @GetMapping("/{taskId}/history")
     public PageResponse<TaskHistoryEntryResponse> history(@AuthenticationPrincipal AppUserDetails principal,
                                                           @PathVariable Long projectId, @PathVariable Long taskId,
@@ -103,12 +115,14 @@ public class TaskController {
                 Pageables.withoutSort(pageable));
     }
 
+    @Operation(summary = "Restore a deleted task (not Viewers)")
     @PostMapping("/{taskId}/restore")
     public TaskResponse restore(@AuthenticationPrincipal AppUserDetails principal,
                                 @PathVariable Long projectId, @PathVariable Long taskId) {
         return taskApiService.restore(principal.getUser(), projectId, taskId);
     }
 
+    @Operation(summary = "Delete a task and its subtasks (not Viewers)")
     @DeleteMapping("/{taskId}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long projectId, @PathVariable Long taskId) {
