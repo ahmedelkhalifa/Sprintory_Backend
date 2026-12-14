@@ -80,6 +80,7 @@ public class NotificationEmails {
                     : "You were mentioned in the " + subject.project().getName() + " chat";
             case PROJECT_MEMBER_ADDED -> "You were added to " + subject.project().getName();
             case PROJECT_HANDOVER_READY -> "Handover export ready: " + subject.project().getName();
+            case SLACK_NEEDS_RECONNECTING -> "Slack needs reconnecting: " + subject.project().getName();
             case PROJECT_HANDOVER_FAILED -> "Handover export failed: " + subject.project().getName();
             case PROJECT_LIFECYCLE_CHANGED -> "Project state changed: " + subject.project().getName();
             case PROJECT_ROLES_CHANGED -> "Your roles in " + subject.project().getName() + " changed";

@@ -79,6 +79,11 @@ public class ExceptionHandler {
         return body(HttpStatus.UNAUTHORIZED.value(), ErrorCode.INVALID_WEBHOOK_SIGNATURE, e.getMessage(), request);
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.slack.SlackException.class)
+    public ResponseEntity<ErrorResponse> handleSlack(team.sprintory_backend.slack.SlackException e, HttpServletRequest request) {
+        return body(e.status(), e.code(), e.getMessage(), request);
+    }
+
     /** Every GitHub 400, 409 and 502 carries its own status and code (docs/integrations-docs.md §3). */
     @org.springframework.web.bind.annotation.ExceptionHandler(GitHubIntegrationException.class)
     public ResponseEntity<ErrorResponse> handleGitHubIntegration(GitHubIntegrationException e,
