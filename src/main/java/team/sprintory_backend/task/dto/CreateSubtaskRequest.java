@@ -16,10 +16,24 @@ public record CreateSubtaskRequest(
         @Positive Long statusId,
         @Positive Integer estimateMinutes,
         @Size(max = 20) List<@NotBlank @Size(max = 50) String> labels,
-        String description
+        String description,
+        List<@jakarta.validation.constraints.NotNull @Positive Long> assigneeIds
 ) {
+    public CreateSubtaskRequest(String title,
+            Long assigneeId,
+            Long statusId,
+            Integer estimateMinutes,
+            List<String> labels,
+            String description) {
+        this(title, assigneeId, statusId, estimateMinutes, labels, description, null);
+    }
+
     /** Existing clients may keep their 4-field constructor. */
     public CreateSubtaskRequest(String title, Long assigneeId, Long statusId, Integer estimateMinutes) {
         this(title, assigneeId, statusId, estimateMinutes, null, null);
+    }
+    @jakarta.validation.constraints.AssertTrue(message = "Choose assigneeId or assigneeIds, not both")
+    public boolean isAssignmentConsistent() {
+        return assigneeId == null || assigneeIds == null;
     }
 }

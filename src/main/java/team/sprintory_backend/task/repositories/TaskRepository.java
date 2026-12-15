@@ -26,11 +26,11 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
      * Looks the task up inside the project, so a task id from another project gives 404 instead
      * of leaking across projects. Fetches the status column for the response.
      */
-    @EntityGraph(attributePaths = {"status", "assignee"})
+    @EntityGraph(attributePaths = {"status"})
     Optional<Task> findByIdAndProjectId(Long id, Long projectId);
 
     /** The live tasks with these numbers (the part after "KEY-"): keys found in GitHub text (R28). */
-    @EntityGraph(attributePaths = {"status", "assignee"})
+    @EntityGraph(attributePaths = {"status"})
     List<Task> findByProjectIdAndNumberIn(Long projectId, Collection<Integer> numbers);
 
     /**
@@ -38,7 +38,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
      * due date, in ACTIVE projects of unarchived workspaces where the user is still a member.
      */
     @Query("select t from Task t join fetch t.project p join fetch p.workspace w join fetch t.status "
-            + "where t.assignee.id = :userId and t.dueDate is not null "
+            + "where exists (select 1 from Task assigned join assigned.assignees a where assigned.id = t.id and a.id = :userId) and t.dueDate is not null "
             + "and p.lifecycleStatus = team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE "
             + "and w.archivedAt is null "
             + "and exists (select m.id from ProjectMember m where m.project = p and m.user.id = :userId)")
@@ -50,7 +50,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
 
     /** The filtered task list; the status column, assignee and milestone come in the same query. */
     @Override
-    @EntityGraph(attributePaths = {"status", "assignee", "milestone"})
+    @EntityGraph(attributePaths = {"status", "milestone"})
     Page<Task> findAll(Specification<Task> spec, Pageable pageable);
 
     @Query("select t from Task t join fetch t.status where t.project.id = :projectId order by t.number, t.id")
@@ -67,10 +67,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
 
     /** PMP-53: open assigned top-level tasks, grouped by the requested people in this project. */
     @Query("""
-            select t.assignee.id, count(t) from Task t
+            select a.id, count(t) from Task t join t.assignees a
             where t.project.id = :projectId and t.parent is null
-              and t.assignee.id in :userIds and t.status.category <> :done
-            group by t.assignee.id
+              and a.id in :userIds and t.status.category <> :done
+            group by a.id
             """)
     List<Object[]> countOpenAssignedTopLevel(@Param("projectId") Long projectId,
                                             @Param("userIds") Collection<Long> userIds,
@@ -96,7 +96,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     long countByParentIdInAndStatusCategoryNotAndStatusIdNot(Collection<Long> parentIds,
                                                              BoardColumnCategory category, Long statusId);
 
-    @EntityGraph(attributePaths = {"status", "assignee"})
+    @EntityGraph(attributePaths = {"status"})
     List<Task> findByParentIdOrderByIdAsc(Long parentId);
 
     /** One query per task page, not a pair of subtask-count queries per task. */
@@ -208,13 +208,13 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
      * project members may be assignees. A bulk update, so it does not touch the audit columns.
      */
     @Modifying
-    @Query("update Task t set t.assignee = null where t.project.id = :projectId and t.assignee.id = :userId")
+    @Query(value = "delete from task_assignees where project_id = :projectId and user_id = :userId", nativeQuery = true)
     int unassignInProject(@Param("projectId") Long projectId, @Param("userId") Long userId);
 
     /** The same for every project of a workspace, when the user leaves or is removed from it. */
     @Modifying
-    @Query("update Task t set t.assignee = null where t.assignee.id = :userId "
-            + "and t.project.id in (select p.id from Project p where p.workspace.id = :workspaceId)")
+    @Query(value = "delete from task_assignees where user_id = :userId "
+            + "and project_id in (select id from projects where workspace_id = :workspaceId)", nativeQuery = true)
     int unassignInWorkspace(@Param("workspaceId") Long workspaceId, @Param("userId") Long userId);
 
     // --- order on the board and in the backlog (see TaskRanks) ---

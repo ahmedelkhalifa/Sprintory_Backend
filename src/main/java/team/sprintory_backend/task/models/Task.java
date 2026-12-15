@@ -12,6 +12,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
@@ -91,11 +93,34 @@ public class Task extends BaseEntity {
     @JoinColumn(name = "status_column_id", nullable = false)
     private ProjectBoardColumn status;
 
-    /** Optional; a member of the project when assigned. Cleared if the user is deleted. */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "assignee_id")
-    @OnDelete(action = OnDeleteAction.SET_NULL)
-    private User assignee;
+    /** Equal assignees. The database also enforces same-project membership. */
+    @Builder.Default
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "task_assignees", joinColumns = @JoinColumn(name = "task_id"),
+            inverseJoinColumns = @JoinColumn(name = "user_id"))
+    @BatchSize(size = 100)
+    private Set<User> assignees = new HashSet<>();
+
+    /** Stable compatibility projection for legacy callers; not a primary assignee. */
+    public User getAssignee() {
+        return orderedAssignees().stream().findFirst().orElse(null);
+    }
+
+    public java.util.List<User> orderedAssignees() {
+        return assignees.stream().sorted(java.util.Comparator.comparing(User::getId)).toList();
+    }
+
+    /** Compatibility for legacy single-person callers (Jira import and older fixtures). */
+    public void setAssignee(User user) {
+        assignees.clear();
+        if (user != null) assignees.add(user);
+    }
+
+    public static class TaskBuilder {
+        public TaskBuilder assignee(User user) {
+            return assignees(user == null ? new HashSet<>() : new HashSet<>(Set.of(user)));
+        }
+    }
 
     /** Story points, 0 or more; null when not estimated. */
     private Integer estimate;

@@ -47,20 +47,22 @@ public final class TaskSpecifications {
             }
             List<Long> assigneeIds = filters.effectiveAssigneeIds();
             if (!assigneeIds.isEmpty()) {
+                // Correlated EXISTS avoids duplicate rows and incorrect pagination/counts.
+                Subquery<Integer> parentAssignment = query.subquery(Integer.class);
+                Root<Task> assigned = parentAssignment.correlate(root);
+                parentAssignment.select(cb.literal(1)).where(assigned.join("assignees").get("id").in(assigneeIds));
+                Predicate parentMatches = cb.exists(parentAssignment);
                 if (Boolean.TRUE.equals(filters.includeSubtaskAssignees())) {
-                    // A left join keeps unassigned parents eligible. EXISTS never multiplies parent rows,
-                    // so filtering and pagination remain correct even if several children match.
-                    Predicate parentMatches = root.join("assignee", JoinType.LEFT).get("id").in(assigneeIds);
                     Subquery<Integer> matchingChild = query.subquery(Integer.class);
                     Root<Task> child = matchingChild.from(Task.class);
                     matchingChild.select(cb.literal(1)).where(
                             cb.equal(child.get("parent").get("id"), root.get("id")),
                             cb.equal(child.get("project").get("id"), projectId),
                             cb.isNull(child.get("deletedAt")),
-                            child.get("assignee").get("id").in(assigneeIds));
+                            child.join("assignees").get("id").in(assigneeIds));
                     predicates.add(cb.or(parentMatches, cb.exists(matchingChild)));
                 } else {
-                    predicates.add(root.get("assignee").get("id").in(assigneeIds));
+                    predicates.add(parentMatches);
                 }
             }
             if (filters.sprintId() != null) {

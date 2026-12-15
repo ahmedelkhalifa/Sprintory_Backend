@@ -32,8 +32,28 @@ public record UpdateTaskRequest(
         Boolean confirmBlocked,
         LocalDate startDate,
         LocalDate dueDate,
-        Boolean clearDates
+        Boolean clearDates,
+        List<@jakarta.validation.constraints.NotNull @Positive Long> assigneeIds
 ) {
+    public UpdateTaskRequest(String title,
+            TaskType type,
+            TaskPriority priority,
+            Long statusId,
+            Long assigneeId,
+            Integer estimate,
+            List<String> labels,
+            String description,
+            Boolean clearAssignee,
+            Boolean clearEstimate,
+            Boolean clearDescription,
+            Boolean confirmOpenSubtasks,
+            Boolean confirmBlocked,
+            LocalDate startDate,
+            LocalDate dueDate,
+            Boolean clearDates) {
+        this(title, type, priority, statusId, assigneeId, estimate, labels, description, clearAssignee, clearEstimate, clearDescription, confirmOpenSubtasks, confirmBlocked, startDate, dueDate, clearDates, null);
+    }
+
     /** Absent flags mean false. Jackson 3 rejects a missing field for a primitive boolean with 400. */
     public UpdateTaskRequest {
         clearAssignee = Boolean.TRUE.equals(clearAssignee);
@@ -81,7 +101,8 @@ public record UpdateTaskRequest(
 
     @AssertTrue(message = "A field cannot be set and cleared together")
     public boolean isConsistent() {
-        return !(clearAssignee && assigneeId != null)
+        return !(clearAssignee && (assigneeId != null || assigneeIds != null))
+                && !(assigneeId != null && assigneeIds != null)
                 && !(clearEstimate && estimate != null)
                 && !(clearDescription && description != null);
     }

@@ -2,7 +2,6 @@ package team.sprintory_backend.task.services;
 
 import team.sprintory_backend.audit.models.AuditTarget;
 import team.sprintory_backend.task.models.Task;
-import team.sprintory_backend.user.models.User;
 
 import java.util.Collection;
 import java.util.stream.Collectors;
@@ -20,15 +19,12 @@ record TaskSnapshot(String title, String type, String priority, String assignee,
         return new TaskSnapshot(task.getTitle(),
                 task.getType() == null ? null : task.getType().name(),
                 task.getPriority() == null ? null : task.getPriority().name(),
-                person(task.getAssignee()),
+                task.getAssignees().isEmpty() ? null : task.orderedAssignees().stream()
+                        .map(AuditTarget::displayName).collect(Collectors.joining(", ")),
                 number(task.getEstimate()),
                 number(task.getEstimateMinutes()),
                 labels(task.getLabels()),
                 task.getDescription());
-    }
-
-    private static String person(User user) {
-        return (user == null) ? null : AuditTarget.displayName(user);
     }
 
     private static String number(Integer value) {

@@ -17,11 +17,19 @@ public interface ScheduleRepository extends Repository<Task, Long> {
             t.id, t.key, t.title, t.startDate, t.dueDate, c.category, c.id, c.name,
             t.type, a.id, case when a.id is null then null else concat(a.firstName, ' ', a.lastName) end, s.id,
             t.milestone.id)
-        from Task t join t.status c left join t.assignee a left join t.sprint s
+        from Task t join t.status c left join t.assignees a left join t.sprint s
         where t.project.id = :projectId and t.parent is null
-        order by t.startDate asc nulls last, t.id asc
+        order by t.startDate asc nulls last, t.id asc, a.id asc
         """)
-    List<ScheduleTask> findRows(@Param("projectId") Long projectId);
+    List<ScheduleTask> findAssignmentRows(@Param("projectId") Long projectId);
+
+    default List<ScheduleTask> findRows(Long projectId) {
+        var grouped = new java.util.LinkedHashMap<Long, java.util.List<ScheduleTask>>();
+        for (ScheduleTask row : findAssignmentRows(projectId))
+            grouped.computeIfAbsent(row.id(), ignored -> new java.util.ArrayList<>()).add(row);
+        return grouped.values().stream().map(rows -> rows.get(0).withAssignees(rows.stream()
+                .flatMap(row -> row.assignees().stream()).toList())).toList();
+    }
 
     // The project's live milestones, in the order of the milestone list (docs/milestones-docs.md §3.1).
     @Query("""

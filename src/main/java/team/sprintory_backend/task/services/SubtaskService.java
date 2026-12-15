@@ -50,7 +50,7 @@ public class SubtaskService {
         Set<Long> mentioned = content.newMentions(project, description, null);
         projectRepository.incrementTaskNumber(projectId); // serializes with project board edits & tasks
         Task parent = requireParent(projectId, parentId);
-        User assignee = assignee(projectId, request.assigneeId());
+        Set<User> assignees = TaskAssignees.resolve(request.assigneeIds(), request.assigneeId(), false, id -> assignee(projectId, id));
         ProjectBoardColumn status = request.statusId() == null
                 ? firstColumn(projectId) : requireColumn(projectId, request.statusId());
         int number = projectRepository.findLastTaskNumber(projectId);
@@ -58,15 +58,17 @@ public class SubtaskService {
                 .project(project).parent(parent)
                 .number(number).key(project.getKey() + "-" + number)
                 .title(request.title().trim()).type(TaskType.TASK).priority(TaskPriority.MEDIUM)
-                .status(status).assignee(assignee).estimateMinutes(request.estimateMinutes())
+                .status(status).assignees(assignees).estimateMinutes(request.estimateMinutes())
                 .description(description == null ? null : description.json())
                 .labels(TaskContent.normalizeLabels(request.labels()))
                 .boardPosition(0).backlogRank(0).build());
         statusHistory.recordCreated(child, user);
         statusHistory.recordSubtaskAdded(parent, child, user);
         events.publishEvent(new TaskCreated(child, user));
-        if (assignee != null) {
-            events.publishEvent(new TaskAssigned(child, user, assignee));
+        boolean firstAssignment = true;
+        for (User assignee : child.orderedAssignees()) {
+            events.publishEvent(new TaskAssigned(child, user, assignee, true, firstAssignment));
+            firstAssignment = false;
         }
         content.publishMentions(child, user, mentioned, description);
         return TaskResponse.from(child);
@@ -100,16 +102,8 @@ public class SubtaskService {
             statusHistory.record(child, child.getStatus(), target, user);
             child.setStatus(target);
         }
-        // Only a change to another person notifies; clearing or re-setting the same one does not.
-        User newAssignee = null;
-        if (request.clearAssignee()) {
-            child.setAssignee(null);
-        } else if (request.assigneeId() != null) {
-            Long oldAssigneeId = child.getAssignee() == null ? null : child.getAssignee().getId();
-            User assignee = assignee(projectId, request.assigneeId());
-            if (!assignee.getId().equals(oldAssigneeId)) newAssignee = assignee;
-            child.setAssignee(assignee);
-        }
+        List<User> addedAssignees = TaskAssignees.update(child, request.assigneeIds(), request.assigneeId(),
+                request.clearAssignee(), id -> assignee(projectId, id));
         if (request.clearEstimateMinutes()) child.setEstimateMinutes(null);
         else if (request.estimateMinutes() != null) child.setEstimateMinutes(request.estimateMinutes());
         if (request.clearDescription()) {
@@ -123,8 +117,10 @@ public class SubtaskService {
         }
         statusHistory.recordChanges(child, before, TaskSnapshot.of(child), user);
         TaskResponse saved = TaskResponse.from(taskRepository.saveAndFlush(child));
-        if (newAssignee != null) {
-            events.publishEvent(new TaskAssigned(child, user, newAssignee));
+        boolean firstAssignment = true;
+        for (User newAssignee : addedAssignees) {
+            events.publishEvent(new TaskAssigned(child, user, newAssignee, false, firstAssignment));
+            firstAssignment = false;
         }
         content.publishMentions(child, user, mentioned, description);
         return saved;

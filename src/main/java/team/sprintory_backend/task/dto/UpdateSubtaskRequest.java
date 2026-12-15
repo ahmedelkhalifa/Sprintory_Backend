@@ -20,8 +20,21 @@ public record UpdateSubtaskRequest(
         Boolean clearEstimateMinutes,
         @Size(max = 20) List<@NotBlank @Size(max = 50) String> labels,
         String description,
-        Boolean clearDescription
+        Boolean clearDescription,
+        List<@jakarta.validation.constraints.NotNull @Positive Long> assigneeIds
 ) {
+    public UpdateSubtaskRequest(String title,
+            Long assigneeId,
+            Long statusId,
+            Integer estimateMinutes,
+            Boolean clearAssignee,
+            Boolean clearEstimateMinutes,
+            List<String> labels,
+            String description,
+            Boolean clearDescription) {
+        this(title, assigneeId, statusId, estimateMinutes, clearAssignee, clearEstimateMinutes, labels, description, clearDescription, null);
+    }
+
     public UpdateSubtaskRequest {
         clearAssignee = Boolean.TRUE.equals(clearAssignee);
         clearEstimateMinutes = Boolean.TRUE.equals(clearEstimateMinutes);
@@ -42,7 +55,8 @@ public record UpdateSubtaskRequest(
 
     @AssertTrue(message = "A field cannot be set and cleared together")
     public boolean isConsistent() {
-        return !(clearAssignee && assigneeId != null)
+        return !(clearAssignee && (assigneeId != null || assigneeIds != null))
+                && !(assigneeId != null && assigneeIds != null)
                 && !(clearEstimateMinutes && estimateMinutes != null)
                 && !(clearDescription && description != null);
     }

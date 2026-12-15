@@ -24,12 +24,25 @@ public interface ProgressReportRepository extends Repository<Task, Long> {
                 t.type, t.priority, a.id, concat(a.firstName, ' ', a.lastName), c.category,
                 count(t), coalesce(sum(t.estimate), 0),
                 coalesce(sum(case when t.estimate is null then 1 else 0 end), 0))
-            from Task t join t.status c left join t.assignee a
+            from Task t join t.status c left join t.assignees a
             where t.project.id = :projectId and t.parent is null
               and (:sprintId is null or t.sprint.id = :sprintId)
               and (:milestoneId is null or t.milestone.id = :milestoneId)
             group by t.type, t.priority, a.id, a.firstName, a.lastName, c.category""")
     List<ProgressGroupRow> groups(@Param("projectId") Long projectId, @Param("sprintId") Long sprintId,
+                                  @Param("milestoneId") Long milestoneId);
+
+    @Query("""
+            select new team.sprintory_backend.report.dto.ProgressGroupRow(
+                t.type, t.priority, cast(null as Long), cast(null as String), c.category,
+                count(t), coalesce(sum(t.estimate), 0),
+                coalesce(sum(case when t.estimate is null then 1 else 0 end), 0))
+            from Task t join t.status c
+            where t.project.id = :projectId and t.parent is null
+              and (:sprintId is null or t.sprint.id = :sprintId)
+              and (:milestoneId is null or t.milestone.id = :milestoneId)
+            group by t.type, t.priority, c.category""")
+    List<ProgressGroupRow> totalsGroups(@Param("projectId") Long projectId, @Param("sprintId") Long sprintId,
                                   @Param("milestoneId") Long milestoneId);
 
     /** Due before {@code today} and not done: the rule of the task list's {@code overdueOnly}. */
