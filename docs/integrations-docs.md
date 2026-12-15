@@ -618,3 +618,8 @@ Migration `V31__integrations.sql`:
 | Calendar feeds (endpoints, download, rate limit, clean-up on removal) | done 12 Dec 2026 (`CalendarFeedService`, `CalendarRenderer`, `CalendarFeedController`, shared `common/SlidingWindowRateLimiter`) |
 | Tests | done 12 Dec 2026 (`TaskKeyExtractorTest`, `GitHubSignatureTest`, `GitHubWebhookServiceTest`, `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`, `CalendarFeedServiceTest`, `CalendarRendererTest`, auto-move in `TaskApiServiceTest`, matrix in `ProjectRoleTest`); `clean verify` green after merging main, 1325 tests |
 | Manual end-to-end run (smee.io, a real repository, Google Calendar) | not started |
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

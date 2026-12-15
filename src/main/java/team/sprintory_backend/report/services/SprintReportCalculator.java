@@ -129,7 +129,7 @@ public final class SprintReportCalculator {
             ReportTask task = tasks.get(id);
             if (task == null) return new Item(id, keys.get(id), null, points.get(id), null, true);
             UserRef assignee = task.assigneeId() == null ? null : new UserRef(task.assigneeId(), task.assigneeName());
-            return new Item(id, task.key(), task.title(), points.get(id), assignee, task.deleted());
+            return new Item(id, task.key(), task.title(), points.get(id), assignee, task.deleted(), task.assignees());
         }).toList();
     }
 

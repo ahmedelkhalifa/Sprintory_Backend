@@ -88,11 +88,12 @@ public class NotificationListener {
 
     @EventListener
     public void on(TaskUnblocked event) {
-        var assignee = event.task().getAssignee();
-        if (assignee == null) return;
+        var assigneeIds = event.task().orderedAssignees().stream()
+                .map(team.sprintory_backend.user.models.User::getId).toList();
+        if (assigneeIds.isEmpty()) return;
         // PMP-45 requires telling the assignee even if they completed the blocker themselves.
         deliver(NotificationType.TASK_UNBLOCKED, NotificationSubject.task(event.task(), event.actor()),
-                List.of(assignee.getId()), event.task().getKey() + " is no longer blocked.", null, false);
+                assigneeIds, event.task().getKey() + " is no longer blocked.", null, false);
     }
 
     @EventListener

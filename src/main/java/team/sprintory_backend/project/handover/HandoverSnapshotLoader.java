@@ -25,15 +25,22 @@ class HandoverSnapshotLoader {
     private static final String TASKS = """
             select jsonb_build_object('id',t.id,'key',t.task_key,'title',t.title,'type',t.type,
                 'priority',t.priority,'statusId',t.status_column_id,'statusName',c.name,'statusCategory',c.category,
-                'closedAsWontDo',t.closed_as_wont_do,'assigneeId',t.assignee_id,
-                'assigneeName',case when u.id is not null then concat(u.first_name,' ',u.last_name) end,
+                'closedAsWontDo',t.closed_as_wont_do,'assigneeId',a.first_id,
+                'assigneeName',a.first_name,'assigneeIds',coalesce(a.ids,'[]'::jsonb),
+                'assignees',coalesce(a.people,'[]'::jsonb),
                 'estimate',t.estimate,'estimateMinutes',t.estimate_minutes,'description',t.description,
                 'parentTaskId',t.parent_task_id,'sprintId',coalesce(t.sprint_id,p.sprint_id),
                 'milestoneId',coalesce(t.milestone_id,p.milestone_id),'startDate',t.start_date,'dueDate',t.due_date,
                 'createdAt',t.created_at,'updatedAt',t.updated_at,'carriedOverCount',t.carry_over_count,
                 'labels',coalesce((select jsonb_agg(l.label order by l.label) from task_labels l where l.task_id=t.id),'[]'::jsonb))::text
             from tasks t join project_board_columns c on c.id=t.status_column_id
-                left join users u on u.id=t.assignee_id left join tasks p on p.id=t.parent_task_id
+                left join lateral (
+                    select min(u.id) as first_id,
+                        (array_agg(concat(u.first_name,' ',u.last_name) order by u.id))[1] as first_name,
+                        jsonb_agg(u.id order by u.id) as ids,
+                        jsonb_agg(jsonb_build_object('id',u.id,'name',concat(u.first_name,' ',u.last_name)) order by u.id) as people
+                    from task_assignees ta join users u on u.id=ta.user_id where ta.task_id=t.id
+                ) a on true left join tasks p on p.id=t.parent_task_id
             where t.project_id=? and t.deleted_at is null order by t.task_number,t.id
             """;
     private static final String COMMENTS = """

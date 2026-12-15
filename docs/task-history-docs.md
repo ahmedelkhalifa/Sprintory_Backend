@@ -273,3 +273,8 @@ As of 6 Nov 2026 (merged to `main`; the subtask description and label entries co
 `DEPENDENCY_ADDED` / `DEPENDENCY_REMOVED` record one entry on each task. `refId` is the other task id; `newValue` (add) or `oldValue` (remove) is `Blocks KEY` or `Blocked by KEY`, `field` is null. Written directly by `TaskStatusHistoryService.recordDependencyAdded` / `recordDependencyRemoved` in the dependency action transaction. See [dependencies-docs.md §7](./dependencies-docs.md#7-history-and-notifications).
 
 PMP-186 adds `RESOLUTION` to field changes for the project-completion “Won’t do” resolution.
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

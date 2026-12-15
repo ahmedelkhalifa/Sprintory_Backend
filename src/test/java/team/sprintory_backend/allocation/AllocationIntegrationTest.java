@@ -263,7 +263,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         TaskResponse task = tasks.create(pm, projectId, new CreateTaskRequest("Open work", TaskType.TASK, null, null,
                 null, null, null));
         allocate(projectId, task.id(), 90, JAN_5, JAN_30);
-        jdbc.update("update tasks set assignee_id=? where id=?", dev.getId(), task.id());
+        jdbc.update("insert into task_assignees(task_id,user_id) values (?,?) on conflict do nothing", task.id(), dev.getId());
         String path = "/api/v1/projects/" + projectId + "/workload";
         String week = path + "?granularity=week&from=2027-01-18&to=2027-01-24";
         HttpResult result = http(pm, HttpMethod.GET, week, null);
@@ -341,7 +341,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
                 null, null, null));
         TaskResponse deleted = tasks.create(pm, projectId, new CreateTaskRequest("Deleted work", TaskType.TASK, null, null,
                 null, null, null));
-        jdbc.update("update tasks set assignee_id=? where id in (?,?)", dev.getId(), done.id(), deleted.id());
+        jdbc.update("insert into task_assignees(task_id,user_id) values (?,?),(?,?) on conflict do nothing", done.id(), dev.getId(), deleted.id(), dev.getId());
         jdbc.update("update tasks set status_column_id=(select id from project_board_columns where project_id=? and category='DONE' order by id limit 1) where id=?", projectId, done.id());
         tasks.delete(pm, projectId, deleted.id());
         String range = "?granularity=day&from=2027-01-05&to=2027-01-05";
