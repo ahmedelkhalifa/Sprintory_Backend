@@ -37,6 +37,6 @@ The supplied baseline does not contain Slack. `TaskAssigned` carries `initialAss
 
 ## 6. Migration and verification
 
-V34 creates the assignment relation, migrates valid old assignments (including soft-deleted tasks), and removes the old column. Invalid assignments to former members are not retained. V32 is reserved for Slack; V33 is SPR-179. Apply migrations in that order, coordinate with parallel developers and deploy backend and frontend together. The migration also connects assignment-table changes to SPR-179 if its trigger function is installed.
+V33 creates the assignment relation, migrates valid old assignments (including soft-deleted tasks), and removes the old column. Invalid assignments to former members are not retained. V32 is SPR-179; V34 is reserved for Slack. Apply migrations in that order, coordinate with parallel developers and deploy backend and frontend together. The migration also connects assignment-table changes to SPR-179 if its trigger function is installed.
 
 Run full Maven clean verify, frontend npm test/build, and verify with two members: create, edit, clear, reject foreign IDs, filter each member, verify one task/point total and both workload counts, remove a member, restore a deleted task, verify notification/history and calendar visibility. Verify board/backlog and subtask rendering in Scrum and Kanban.
