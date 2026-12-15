@@ -1,5 +1,6 @@
 package team.sprintory_backend.audit.models;
 
+import team.sprintory_backend.attachment.models.ProjectFile;
 import team.sprintory_backend.milestone.models.Milestone;
 import team.sprintory_backend.project.models.Project;
 import team.sprintory_backend.sprint.models.Sprint;
@@ -32,6 +33,10 @@ public record AuditTarget(AuditTargetType type, Long id, String name) {
 
     public static AuditTarget milestone(Milestone milestone) {
         return new AuditTarget(AuditTargetType.MILESTONE, milestone.getId(), milestone.getName());
+    }
+
+    public static AuditTarget projectFile(ProjectFile file) {
+        return new AuditTarget(AuditTargetType.PROJECT_FILE, file.getId(), file.getFileName());
     }
 
     /** Named "KEY title", e.g. "MOB-42 Fix login". */

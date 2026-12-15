@@ -42,6 +42,8 @@ public enum AuditAction {
     GITHUB_REPOSITORY_DISCONNECTED(AuditArea.PROJECT),
     GITHUB_AUTO_MOVE_CHANGED(AuditArea.PROJECT),
     PROJECT_LIFECYCLE_CHANGED(AuditArea.PROJECT),
+    /** A project file was deleted; the target is the file, by name. */
+    PROJECT_FILE_DELETED(AuditArea.PROJECT),
 
     TASK_DELETED(AuditArea.TASK),
     /** Written by the task restore endpoint (PMP-131). */

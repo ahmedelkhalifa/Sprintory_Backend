@@ -222,6 +222,7 @@ For every project action, `project` is the project concerned.
 | `GITHUB_REPOSITORY_CONNECTED` | A Project Manager or workspace admin connects a GitHub repository (`POST /projects/{id}/integrations/github/repositories`, PMP-58) | the person who connected it | `PROJECT` | the project | `repository`: null → full name (`ahmed/sprintory-web`) | *Ada connected the GitHub repository ahmed/sprintory-web to "Mobile App"* |
 | `GITHUB_REPOSITORY_DISCONNECTED` | Someone disconnects a repository (`DELETE …/integrations/github/repositories/{id}`) | the person who disconnected it | `PROJECT` | the project | `repository`: full name → null | *Ada disconnected ahmed/sprintory-web from "Mobile App"* |
 | `GITHUB_AUTO_MOVE_CHANGED` | Someone switches auto-move on merge (`PATCH /projects/{id}/integrations/github`) and the value actually changes | the person who switched it | `PROJECT` | the project | `autoMove`: old → new (`true` / `false`) | *Ada turned off moving tasks to Done on merge in "Mobile App"* |
+| `PROJECT_FILE_DELETED` | The uploader or the Project Manager deletes a project file (`DELETE /project-files/{id}`); it leaves every task it was attached to ([project-files-docs.md §3.4](./project-files-docs.md#34-delete-a-file)) | the person who deleted it | `PROJECT_FILE` (file name at the time) | the project | none | *Ada deleted the project file "Brand guidelines.pdf" in "Mobile App"* |
 
 ### 4.4 Tasks (`area: "TASK"`)
 
@@ -270,7 +271,7 @@ These actions write **no** audit entry (by decision, see [§13](#13-decisions)):
 | `actor.id` | number | never | The user id. It stays valid for filtering after the person leaves. |
 | `actor.name` | string | never | `firstName lastName` at the time. |
 | `actor.email` | string | never | Email at the time. |
-| `target.type` | string enum | never | `WORKSPACE`, `TEAM`, `PROJECT`, `SPRINT`, `MILESTONE`, `TASK`, `USER`, `INVITATION`. |
+| `target.type` | string enum | never | `WORKSPACE`, `TEAM`, `PROJECT`, `SPRINT`, `MILESTONE`, `PROJECT_FILE`, `TASK`, `USER`, `INVITATION`. |
 | `target.id` | number | only for `INVITATION` | Do **not** turn a target into a link without checking it still exists: teams can be deleted, people can leave, tasks can be deleted. |
 | `target.name` | string | never | Snapshot. Person: `firstName lastName`; task: `KEY title`; invitation: the email. |
 | `project` | object | yes | Set for `PROJECT` and `TASK` area actions only. |
@@ -435,4 +436,6 @@ Every service test also checks that a refused or no-op action writes no entry (a
 | 26 Nov 2026 | `MILESTONE_CREATED` / `UPDATED` / `DELETED` / `RESTORED` and the `MILESTONE` target type (PMP-46, V21), in the `PROJECT` area. The story asks only for edits; create, delete and restore are logged too, because a delete unlinks tasks. Linking tasks is not logged: the task history records it. |
 | 4 Dec 2026 | `ALLOCATION_CREATED` / `UPDATED` / `DELETED` (PMP-52, V25), in the `PROJECT` area, with the allocated person as the `USER` target (no new target type). Allocations ended or deleted automatically when someone leaves the project, becomes Viewer only or leaves the workspace are not logged separately ([allocations-docs.md §5](./allocations-docs.md#5-interaction-with-other-features)). |
 | 2 Nov 2026 | The story's criterion "a Member changes another member's project role" is read as "whoever holds `MANAGE_ROLES`" (the Project Manager or a workspace admin); members cannot change roles. |
+15 Dec 2026: `PROJECT_FILE_DELETED` and the `PROJECT_FILE` target type (V35), in the `PROJECT` area. Uploading, renaming, describing, attaching and detaching project files are not logged; attach and detach are in the task history ([project-files-docs.md §4](./project-files-docs.md#4-task-history-and-audit-log)).
+
 PMP-186 adds `PROJECT_LIFECYCLE_CHANGED` (project status and optional archive reason); see [lifecycle API](project-lifecycle-docs.md).

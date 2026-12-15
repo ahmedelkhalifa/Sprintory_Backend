@@ -1,5 +1,8 @@
 package team.sprintory_backend.attachment.services;
 
+import team.sprintory_backend.attachment.models.AttachmentType;
+
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -39,6 +42,17 @@ final class AttachmentFileNames {
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
         return limit(base + "." + extension);
+    }
+
+    /**
+     * The name kept when it ends in one of the type's extensions, else with the type's first
+     * extension added: {@code Brand guidelines} → {@code Brand guidelines.pdf}. A rename never
+     * makes a name lie about the content.
+     */
+    static String forType(String name, AttachmentType type) {
+        int dot = name.lastIndexOf('.');
+        String extension = dot > 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+        return type.extensions().contains(extension) ? name : limit(name + "." + type.extensions().get(0));
     }
 
     private static String limit(String name) {

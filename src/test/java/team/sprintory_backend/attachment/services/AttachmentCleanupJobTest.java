@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import team.sprintory_backend.attachment.repositories.ProjectFileRepository;
 import team.sprintory_backend.attachment.repositories.TaskAttachmentRepository;
 import team.sprintory_backend.attachment.storage.LocalAttachmentStorage;
 import team.sprintory_backend.attachment.storage.StoredFileMissingException;
@@ -31,29 +32,33 @@ class AttachmentCleanupJobTest {
     Path dir;
 
     private TaskAttachmentRepository repository;
+    private ProjectFileRepository projectFiles;
     private LocalAttachmentStorage storage;
     private AttachmentCleanupJob job;
 
     @BeforeEach
     void setUp() {
         repository = mock(TaskAttachmentRepository.class);
+        projectFiles = mock(ProjectFileRepository.class);
         storage = new LocalAttachmentStorage(dir.toString());
-        job = new AttachmentCleanupJob(repository, storage, 30);
+        job = new AttachmentCleanupJob(repository, projectFiles, storage, 30);
     }
 
     @Test
-    void removesRowsDeletedMoreThanTheRetentionAgo() {
+    void removesAttachmentsAndProjectFilesDeletedMoreThanTheRetentionAgo() {
         when(repository.deleteDeletedBefore(any())).thenReturn(4);
+        when(projectFiles.deleteDeletedBefore(any())).thenReturn(2);
 
         Instant before = Instant.now();
         AttachmentCleanupJob.Result result = job.run();
 
         ArgumentCaptor<Instant> cutoff = ArgumentCaptor.forClass(Instant.class);
         verify(repository).deleteDeletedBefore(cutoff.capture());
+        verify(projectFiles).deleteDeletedBefore(cutoff.getValue());
         Duration age = Duration.between(cutoff.getValue(), before);
         assertTrue(age.compareTo(Duration.ofDays(30).minusSeconds(5)) > 0 && age.compareTo(Duration.ofDays(30).plusSeconds(5)) < 0,
                 "cutoff is 30 days back, was " + age);
-        assertEquals(4, result.rows());
+        assertEquals(6, result.rows());
     }
 
     @Test

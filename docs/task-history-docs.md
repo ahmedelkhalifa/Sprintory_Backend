@@ -98,6 +98,8 @@ Reading needs `VIEW_WORK`.
 | `TIME_ENTRY_ADDED` | own work log created | `null` | `null` → duration and work date | time entry id |
 | `TIME_ENTRY_CHANGED` | own work log edited | `null` | old → new duration and work date; suffix ` (note changed)` if applicable | time entry id |
 | `TIME_ENTRY_DELETED` | own work log soft-deleted | `null` | duration and work date → `null` | time entry id |
+| `PROJECT_FILE_ATTACHED` | a project file is attached to the task or subtask, alone or in a bulk attach to a sprint ([project-files-docs.md §3.7](./project-files-docs.md#37-attach-a-file-to-tasks-or-to-a-sprint)) | `null` | `null` → the file name | the project file id |
+| `PROJECT_FILE_DETACHED` | a project file is detached from the task, or deleted while attached to it (one entry per live task) ([project-files-docs.md §3.4, §3.8](./project-files-docs.md#38-detach-a-file-from-a-task)) | `null` | the file name → `null` | the project file id |
 
 Time-entry notes are private and never copied into history. See [time-logging-docs.md](./time-logging-docs.md).
 

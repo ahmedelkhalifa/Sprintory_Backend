@@ -7,6 +7,7 @@ public enum AuditTargetType {
     PROJECT,
     SPRINT,
     MILESTONE,
+    PROJECT_FILE,
     TASK,
     USER,
     INVITATION

@@ -35,6 +35,14 @@ public class User extends BaseEntity {
     @Column(nullable = false)
     private Provider provider = Provider.LOCAL;
 
+    /**
+     * The avatar's key in the attachment storage, null when none (docs/images-docs.md). Changed
+     * only by {@code UserRepository.setAvatarKey}: {@code updatable = false} keeps a save of this
+     * entity from writing back a stale key.
+     */
+    @Column(name = "avatar_key", updatable = false, length = 36)
+    private String avatarKey;
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

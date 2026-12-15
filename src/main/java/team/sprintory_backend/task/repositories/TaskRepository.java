@@ -29,6 +29,9 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     @EntityGraph(attributePaths = {"status", "assignee"})
     Optional<Task> findByIdAndProjectId(Long id, Long projectId);
 
+    /** The live tasks and subtasks of the project among these ids; others' and deleted ones are left out. */
+    List<Task> findByProjectIdAndIdIn(Long projectId, Collection<Long> ids);
+
     /** The live tasks with these numbers (the part after "KEY-"): keys found in GitHub text (R28). */
     @EntityGraph(attributePaths = {"status", "assignee"})
     List<Task> findByProjectIdAndNumberIn(Long projectId, Collection<Integer> numbers);
