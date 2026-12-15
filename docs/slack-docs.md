@@ -1,6 +1,6 @@
 # Sprintory — Slack integration API contract (R28)
 
-**Status:** backend implementation prepared against main `ff968f7`, branch `features/slack-integration`. Migration V32. Full Maven/PostgreSQL verification and live Slack OAuth acceptance testing are required before merge. See [§11 Implementation status](#11-implementation-status).
+**Status:** backend implementation prepared against main `ff968f7`, branch `features/slack-integration`. Migration V34. Full Maven/PostgreSQL verification and live Slack OAuth acceptance testing are required before merge. See [§11 Implementation status](#11-implementation-status).
 **Applies to:** `/api/v1/projects/{projectId}/integrations/slack/**`, the frontend `/integrations/slack/callback` page, Slack event delivery and reconnect notifications.
 **Related:** [Requirements](./requirements.md) R28, [Roles and permissions](./roles-docs.md), [API conventions](./api-conventions.md), [Authentication](./auth-endpoints.md), [Project lifecycle](./project-lifecycle-docs.md) (PMP-63), [Notifications](./notifications-docs.md), [Audit log](./audit-log-docs.md). Depends on PMP-58 / PMP-59 and PMP-63.
 
@@ -320,7 +320,7 @@ The callback page is frontend-owned. OAuth code exchange and webhook validation/
 
 ## 8. Data model and delivery
 
-Migration `V32__slack_integration.sql` adds the Slack connection, OAuth state, outbox and shared channel-rate tables and extends the audit/notification constraints. No new Maven dependency or permission is introduced.
+Migration `V34__slack_integration.sql` adds the Slack connection, OAuth state, outbox and shared channel-rate tables and extends the audit/notification constraints. No new Maven dependency or permission is introduced.
 
 | Table | Purpose |
 | --- | --- |
@@ -375,7 +375,7 @@ No incoming webhook URL, Slack token, encryption key or raw provider error body 
 
 ## 11. Implementation status
 
-Backend base `ff968f7`; migration V32. Frontend implementation and acceptance testing are separate tasks. No frontend files are changed by the backend delivery.
+Backend base `ff968f7`; migration V34. Frontend implementation and acceptance testing are separate tasks. No frontend files are changed by the backend delivery.
 
 | Area | Status |
 | --- | --- |
