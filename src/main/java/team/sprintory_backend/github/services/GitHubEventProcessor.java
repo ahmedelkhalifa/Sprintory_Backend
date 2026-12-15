@@ -26,6 +26,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -173,7 +175,10 @@ public class GitHubEventProcessor {
 
         if (merged && connection.getProject().isGithubAutoMove()) {
             // findAllById leaves out deleted tasks (@SQLRestriction); moveToDoneByGitHub skips the rest.
-            for (Task task : tasks.findAllById(linkedTaskIds)) {
+            // Subtasks first, so a parent named in the same PR no longer counts them as open.
+            List<Task> merging = new ArrayList<>(tasks.findAllById(linkedTaskIds));
+            merging.sort(Comparator.comparing(task -> task.getParent() == null));
+            for (Task task : merging) {
                 taskApi.moveToDoneByGitHub(task, number);
             }
         }

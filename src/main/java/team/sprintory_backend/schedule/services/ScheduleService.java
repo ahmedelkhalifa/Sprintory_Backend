@@ -4,14 +4,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
+import team.sprintory_backend.project.models.BoardColumnCategory;
 import team.sprintory_backend.project.models.ProjectLifecycleState;
 import team.sprintory_backend.project.models.ProjectPermission;
 import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectAccessResult;
 import team.sprintory_backend.schedule.api.ScheduleFilters;
 import team.sprintory_backend.schedule.dto.ScheduleConflict;
+import team.sprintory_backend.schedule.dto.ScheduleConflictDetail;
+import team.sprintory_backend.schedule.dto.ScheduleConflictType;
 import team.sprintory_backend.schedule.dto.ScheduleDependency;
 import team.sprintory_backend.schedule.dto.ScheduleMilestone;
 import team.sprintory_backend.schedule.dto.ScheduleResponse;
@@ -79,6 +83,59 @@ public class ScheduleService {
                         (sprintId == null || sprintId.equals(task.sprintId()))
                                 && (milestoneId == null || milestoneId.equals(task.milestoneId()))))
                 .toList();
+    }
+
+    /**
+     * The conflicts a top-level task would get with new dates (and the category of the column it
+     * ends up in) that it does not have now (docs/schedule-docs.md §5). Same rules as the Timeline,
+     * on either side of a dependency. A conflict is the same when its type, dependency and
+     * milestone are. Runs inside the task update, before the task changes; no access check.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<ScheduleConflictDetail> newConflicts(Long projectId, Long taskId, LocalDate startDate,
+                                                     LocalDate dueDate, BoardColumnCategory category) {
+        Graph graph = load(projectId);
+        ScheduleTask now = graph.index().get(taskId);
+        ScheduleTask moved = new ScheduleTask(now.id(), now.key(), now.title(), startDate, dueDate, category,
+                now.statusId(), now.statusName(), now.type(), now.assigneeId(), now.assignee(), now.sprintId(),
+                now.milestoneId());
+        List<ScheduleTask> after = graph.tasks().stream().map(row -> row.id().equals(taskId) ? moved : row).toList();
+        Set<ConflictKey> existing = new HashSet<>();
+        for (ScheduleConflict conflict : ScheduleConflicts.find(graph.tasks(), graph.links(), graph.milestones())) {
+            if (conflict.taskIds().contains(taskId)) existing.add(ConflictKey.of(conflict));
+        }
+        Map<Long, ScheduleTask> rows = new HashMap<>(graph.index());
+        rows.put(taskId, moved);
+        Map<Long, ScheduleMilestone> milestones = new HashMap<>();
+        graph.milestones().forEach(milestone -> milestones.put(milestone.id(), milestone));
+        return ScheduleConflicts.find(after, graph.links(), graph.milestones()).stream()
+                .filter(conflict -> conflict.taskIds().contains(taskId) && !existing.contains(ConflictKey.of(conflict)))
+                .map(conflict -> detail(conflict, rows, milestones))
+                .toList();
+    }
+
+    private record ConflictKey(ScheduleConflictType type, Long dependencyId, Long milestoneId) {
+        static ConflictKey of(ScheduleConflict conflict) {
+            return new ConflictKey(conflict.type(), conflict.dependencyId(), conflict.milestoneId());
+        }
+    }
+
+    /** A dependency conflict's task ids are [blocker, blocked]; a milestone conflict has its milestone. */
+    private static ScheduleConflictDetail detail(ScheduleConflict conflict, Map<Long, ScheduleTask> rows,
+                                                 Map<Long, ScheduleMilestone> milestones) {
+        ScheduleConflictDetail.Blocker blocker = null;
+        ScheduleConflictDetail.Blocked blocked = null;
+        ScheduleConflictDetail.Milestone milestone = null;
+        if (conflict.type() == ScheduleConflictType.DEPENDENCY) {
+            ScheduleTask first = rows.get(conflict.taskIds().get(0)), second = rows.get(conflict.taskIds().get(1));
+            blocker = new ScheduleConflictDetail.Blocker(first.id(), first.key(), first.title(), first.dueDate());
+            blocked = new ScheduleConflictDetail.Blocked(second.id(), second.key(), second.title(), second.startDate());
+        } else {
+            ScheduleMilestone target = milestones.get(conflict.milestoneId());
+            milestone = new ScheduleConflictDetail.Milestone(target.id(), target.name(), target.targetDate());
+        }
+        return new ScheduleConflictDetail(conflict.type(), conflict.taskIds(), conflict.dependencyId(),
+                conflict.milestoneId(), conflict.message(), blocker, blocked, milestone);
     }
 
     /** The project's live top-level tasks (by id too), the links between them, and its milestones. */

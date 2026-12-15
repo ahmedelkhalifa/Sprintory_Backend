@@ -19,7 +19,12 @@ import team.sprintory_backend.github.dto.PullRequestSummary;
 import team.sprintory_backend.github.models.GitHubLink;
 import team.sprintory_backend.github.repositories.GitHubLinkRepository;
 import team.sprintory_backend.common.richtext.RichTextDocument;
+import team.sprintory_backend.dependency.dto.DependencyTaskSummary;
+import team.sprintory_backend.schedule.dto.ScheduleConflictDetail;
+import team.sprintory_backend.schedule.exceptions.ScheduleConflictConfirmationException;
+import team.sprintory_backend.schedule.services.ScheduleService;
 import team.sprintory_backend.notification.events.TaskAssigned;
+import team.sprintory_backend.notification.events.TaskAutoMoveSkipped;
 import team.sprintory_backend.notification.events.TaskCreated;
 import team.sprintory_backend.project.models.Project;
 import team.sprintory_backend.project.models.ProjectLifecycleState;
@@ -93,6 +98,7 @@ public class TaskApiService {
     private final BlockedStateService blockedState;
     private final UnblockedTracker unblocked;
     private final GitHubLinkRepository githubLinks;
+    private final ScheduleService schedule;
 
     /**
      * Creates the task with the next key ({@code MOB-42}) in the board's first column: To Do for
@@ -193,6 +199,8 @@ public class TaskApiService {
             throw new BadRequestException("Use the subtask endpoint to edit a subtask.");
         }
         if (request.changesDates()) requireCurrentDateEditing(projectId);
+        ProjectBoardColumn status = request.statusId() == null ? null : requireColumn(projectId, request.statusId());
+        requireScheduleConfirmation(projectId, task, status, request);
         Set<Long> previouslyBlocked = request.statusId() != null ? unblocked.before(projectId) : Set.of();
         TaskSnapshot before = TaskSnapshot.of(task);
         // Check a new description and its newly added mentions before anything changes.
@@ -210,8 +218,7 @@ public class TaskApiService {
         if (request.priority() != null) {
             task.setPriority(request.priority());
         }
-        if (request.statusId() != null) {
-            ProjectBoardColumn status = requireColumn(projectId, request.statusId());
+        if (status != null) {
             if (!status.getId().equals(task.getStatus().getId())) {
                 blockedState.requireMoveConfirmation(task, status, request.confirmBlocked());
                 requireCompletionConfirmation(task, status, request.confirmOpenSubtasks());
@@ -266,6 +273,23 @@ public class TaskApiService {
         content.publishMentions(task, user, mentioned, description);
         if (changedColumn) unblocked.after(projectId, previouslyBlocked, user);
         return changedColumn ? saved.withWipWarning(wipWarning(projectId, task.getStatus())) : saved;
+    }
+
+    /**
+     * New dates that give the task a schedule conflict it does not have yet need
+     * {@code confirmScheduleConflict} (docs/schedule-docs.md §5). Runs before anything changes, with
+     * the category of the column the task ends up in. Clearing or re-sending the same dates never asks.
+     */
+    private void requireScheduleConfirmation(Long projectId, Task task, ProjectBoardColumn status,
+                                             UpdateTaskRequest request) {
+        if (request.startDate() == null || request.confirmScheduleConflict()
+                || (request.startDate().equals(task.getStartDate()) && request.dueDate().equals(task.getDueDate()))) {
+            return;
+        }
+        BoardColumnCategory category = (status == null ? task.getStatus() : status).getCategory();
+        List<ScheduleConflictDetail> conflicts = schedule.newConflicts(projectId, task.getId(),
+                request.startDate(), request.dueDate(), category);
+        if (!conflicts.isEmpty()) throw new ScheduleConflictConfirmationException(conflicts);
     }
 
     private static void validateDates(LocalDate start, LocalDate due, boolean clear) {
@@ -379,21 +403,30 @@ public class TaskApiService {
     }
 
     /**
-     * A merged GitHub pull request moves a linked task to the first DONE column, placed last (R28,
-     * docs/integrations-docs.md §4.5). Runs inside the webhook processing's transaction; the caller
-     * has taken the project row lock and loaded the task after it. Moves nothing, and returns
-     * false, for a subtask, a task already in a DONE column, and a task with open subtasks or open
-     * blockers: a person would have to confirm those moves, and nobody is there to. WIP limits are
-     * soft and never stop it.
+     * A merged GitHub pull request moves a linked task or subtask to the first DONE column, a task
+     * placed last (R28, docs/integrations-docs.md §4.5). Runs inside the webhook processing's
+     * transaction; the caller has taken the project row lock and loaded the task after it. Moves
+     * nothing, and returns false, for a task already in a DONE column. A task with open subtasks or
+     * open blockers is not moved either: a person would have to confirm that move and nobody is
+     * there to, so its watchers are told why ({@link TaskAutoMoveSkipped}). Subtasks have neither,
+     * so they always move. WIP limits are soft and never stop it.
      *
      * @return true when the task was moved
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean moveToDoneByGitHub(Task task, int prNumber) {
-        if (task.getParent() != null || task.getStatus().getCategory() == BoardColumnCategory.DONE
-                || taskRepository.countByParentIdAndStatusCategoryNot(task.getId(), BoardColumnCategory.DONE) > 0
-                || blockedState.openBlockers(List.of(task.getId())).containsKey(task.getId())) {
+        if (task.getStatus().getCategory() == BoardColumnCategory.DONE) {
             return false;
+        }
+        boolean subtask = task.getParent() != null;
+        if (!subtask) {
+            long openSubtasks = taskRepository.countByParentIdAndStatusCategoryNot(task.getId(), BoardColumnCategory.DONE);
+            List<String> blockerKeys = blockedState.openBlockers(List.of(task.getId()))
+                    .getOrDefault(task.getId(), List.of()).stream().map(DependencyTaskSummary::key).toList();
+            if (openSubtasks > 0 || !blockerKeys.isEmpty()) {
+                events.publishEvent(new TaskAutoMoveSkipped(task, prNumber, blockerKeys, openSubtasks));
+                return false;
+            }
         }
         Long projectId = task.getProject().getId();
         ProjectBoardColumn done = columnRepository.findByBoardProjectIdOrderByPositionAscIdAsc(projectId).stream()
@@ -403,10 +436,13 @@ public class TaskApiService {
         User assignee = task.getAssignee();
         String actorName = "GitHub (PR #" + prNumber + ")"
                 + (assignee == null ? "" : " - " + AuditTarget.displayName(assignee));
-        // The column's last rank is read while the task is still in its old column.
-        moveTo(projectId, task, done,
-                moving -> moving.setBoardPosition(TaskRanks.last(taskRepository.findMaxBoardPosition(projectId, done.getId()))),
-                assignee, actorName);
+        // The column's last rank is read while the task is still in its old column. Subtasks are
+        // not board cards, so they keep their position.
+        moveTo(projectId, task, done, moving -> {
+            if (!subtask) {
+                moving.setBoardPosition(TaskRanks.last(taskRepository.findMaxBoardPosition(projectId, done.getId())));
+            }
+        }, assignee, actorName);
         return true;
     }
 

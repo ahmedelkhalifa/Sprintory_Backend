@@ -326,15 +326,18 @@ One link per task, type and GitHub item (unique), so a repeated event updates th
 
 ### 4.5 Auto-move on merge
 
-When a PR becomes `MERGED` and the project's `autoMove` is on, each linked task moves to the **first column of category `DONE`** (lowest position), placed last in that column, **unless**:
+When a PR becomes `MERGED` and the project's `autoMove` is on, each linked task and subtask moves to the **first column of category `DONE`** (lowest position), a task placed last in that column, **unless**:
 
 | Case | Result |
 | --- | --- |
 | auto-move is off for the project (criterion 7) | not moved |
 | the task is already in a `DONE`-category column (criterion 7) | not moved |
-| the task is a **subtask** | not moved (only linked) |
-| the task has **open subtasks** | not moved: a person would have to confirm (`OPEN_SUBTASKS_CONFIRMATION_REQUIRED` in a manual move), and nobody is there to |
-| the task has **open blockers** (dependencies) | not moved, for the same reason (`BLOCKED_TASK_CONFIRMATION_REQUIRED`) |
+| the task has **open subtasks** | not moved: a person would have to confirm (`OPEN_SUBTASKS_CONFIRMATION_REQUIRED` in a manual move), and nobody is there to. Its watchers get `GITHUB_MOVE_SKIPPED` |
+| the task has **open blockers** (dependencies) | not moved, for the same reason (`BLOCKED_TASK_CONFIRMATION_REQUIRED`). Its watchers get `GITHUB_MOVE_SKIPPED` |
+
+- **Subtasks move too.** They have no subtasks and no dependencies, so they never need a confirmation. A subtask is not a board card, so only its column changes.
+- **Subtasks are moved before tasks.** When one PR names both a task and its subtasks, the subtasks reach `DONE` first, so they no longer hold the task back.
+- **`GITHUB_MOVE_SKIPPED`** ([notifications-docs §5](./notifications-docs.md#5-event-catalogue)) goes to every watcher of the task, the assignee included (nobody acted, so nobody is left out), and says why: *PR #12 was merged, but MOB-42 "Fix login" stayed in In Review: blocked by MOB-40 and 2 subtasks are not Done*. It writes no task history.
 
 The PR link appears in every case; a task that was not moved can be moved by hand.
 
@@ -503,7 +506,7 @@ Every download is built from the database at that moment, with the owner's **cur
 | `GITHUB_AUTO_MOVE_CHANGED` | the project | 3.5, only when the value changes | `autoMove`: `true` → `false` (or back) |
 
 - Creating, regenerating and deleting calendar feeds is not logged: a feed is the user's own and grants no new access.
-- No new notification types. An auto-move sends the normal `TASK_STATUS_CHANGED` ([§4.5](#45-auto-move-on-merge)).
+- An auto-move sends the normal `TASK_STATUS_CHANGED`; a task left behind because it is blocked or has open subtasks sends `GITHUB_MOVE_SKIPPED` to its watchers ([§4.5](#45-auto-move-on-merge)).
 - Never in a log, a notification or task history: tokens, feed URLs, the GitHub `code` or the webhook payload.
 
 ---
@@ -595,6 +598,7 @@ Migration `V31__integrations.sql`:
 | 11 Dec 2026 | **Auto-move actor:** `GitHub (PR #n) - <assignee>` with the assignee's id, or `GitHub (PR #n)` with no id. `task_history.actor_id` became nullable. |
 | 11 Dec 2026 | **Open subtasks or open blockers skip the auto-move**: the confirmation a manual move needs cannot be given by a webhook. |
 | 11 Dec 2026 | **Auto-move is a project setting**, not per repository (the story: "the PM can turn it off per project"). Only top-level tasks move. |
+| 15 Dec 2026 | **A skipped auto-move is no longer silent** (feedback): a task left behind because it is blocked or has open subtasks sends `GITHUB_MOVE_SKIPPED` to its watchers, with the blockers' keys and the number of open subtasks (V32). Already-done tasks and auto-move turned off send nothing. **Subtasks now move too**, before the tasks of the same PR; this replaces "only top-level tasks move" above. |
 | 11 Dec 2026 | **One repository may be connected to several projects**; each links its own keys. Max 5 active connections per project. |
 | 11 Dec 2026 | **Feeds:** one personal (any user, own assigned tasks) and one per project (new `CALENDAR_FEED`, every role but Viewer) per user. Regenerating replaces the token in place; delete removes the row. No `revoked_at` column (the story's table had one): a deleted token simply does not exist. |
 | 11 Dec 2026 | **Read-only projects drop out of the personal feed too**, not only the project feed. |

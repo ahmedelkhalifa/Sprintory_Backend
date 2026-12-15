@@ -32,7 +32,8 @@ public record UpdateTaskRequest(
         Boolean confirmBlocked,
         LocalDate startDate,
         LocalDate dueDate,
-        Boolean clearDates
+        Boolean clearDates,
+        Boolean confirmScheduleConflict
 ) {
     /** Absent flags mean false. Jackson 3 rejects a missing field for a primitive boolean with 400. */
     public UpdateTaskRequest {
@@ -42,6 +43,7 @@ public record UpdateTaskRequest(
         confirmOpenSubtasks = Boolean.TRUE.equals(confirmOpenSubtasks);
         confirmBlocked = Boolean.TRUE.equals(confirmBlocked);
         clearDates = Boolean.TRUE.equals(clearDates);
+        confirmScheduleConflict = Boolean.TRUE.equals(confirmScheduleConflict);
     }
 
     public UpdateTaskRequest(String title, TaskType type, TaskPriority priority, Long statusId,
@@ -50,7 +52,7 @@ public record UpdateTaskRequest(
                              Boolean confirmOpenSubtasks, Boolean confirmBlocked) {
         this(title, type, priority, statusId, assigneeId, estimate, labels, description,
                 clearAssignee, clearEstimate, clearDescription, confirmOpenSubtasks, confirmBlocked,
-                null, null, false);
+                null, null, false, false);
     }
 
     public boolean changesDates() {

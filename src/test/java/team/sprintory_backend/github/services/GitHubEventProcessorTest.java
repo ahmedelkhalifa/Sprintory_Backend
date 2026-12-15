@@ -3,6 +3,7 @@ package team.sprintory_backend.github.services;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 import team.sprintory_backend.github.models.DeliveryStatus;
 import team.sprintory_backend.github.models.GitHubLink;
@@ -31,6 +32,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -107,6 +109,20 @@ class GitHubEventProcessorTest {
         assertEquals(PullRequestState.MERGED, link.getState());
         assertEquals(7, link.getPrNumber());
         verify(taskApi).moveToDoneByGitHub(task, 7);
+    }
+
+    @Test
+    void aMergeMovesSubtasksBeforeTasksSoTheyNoLongerHoldTheTaskBack() {
+        Task subtask = Task.builder().id(51L).project(project).number(13).key("SPR-13").title("Button")
+                .parent(task).build();
+        when(tasks.findAllById(Set.of(50L))).thenReturn(List.of(task, subtask));
+        delivery("pull_request", mergedPullRequest());
+
+        processor.process(1L);
+
+        InOrder order = inOrder(taskApi);
+        order.verify(taskApi).moveToDoneByGitHub(subtask, 7);
+        order.verify(taskApi).moveToDoneByGitHub(task, 7);
     }
 
     @Test

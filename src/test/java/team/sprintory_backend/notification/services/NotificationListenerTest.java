@@ -37,7 +37,9 @@ import team.sprintory_backend.notification.events.SprintStarted;
 import team.sprintory_backend.notification.events.TaskAssigned;
 import team.sprintory_backend.notification.events.TaskCommented;
 import team.sprintory_backend.notification.events.TaskCreated;
+import team.sprintory_backend.notification.events.TaskAutoMoveSkipped;
 import team.sprintory_backend.notification.events.TaskStatusChanged;
+import team.sprintory_backend.project.models.ProjectBoardColumn;
 import team.sprintory_backend.notification.events.WorkspaceInvited;
 import team.sprintory_backend.notification.models.NotificationCategory;
 import team.sprintory_backend.notification.models.NotificationChannel;
@@ -209,6 +211,20 @@ class NotificationListenerTest {
         verifyNotified(17L, NotificationType.TASK_STATUS_CHANGED, message);
         verifyNotified(18L, NotificationType.TASK_STATUS_CHANGED, message);
         verifyNotNotified(31L);
+    }
+
+    @Test
+    void aSkippedGitHubMoveTellsEveryWatcherWhyTheAssigneeIncluded() {
+        task.setAssignee(ada);
+        task.setStatus(new ProjectBoardColumn(null, "In Review", 2));
+        when(watchers.watcherIdsOf(TASK_ID)).thenReturn(List.of(17L, 18L));
+
+        listener.on(new TaskAutoMoveSkipped(task, 12, List.of("MOB-40", "MOB-41"), 1L));
+
+        String message = "PR #12 was merged, but MOB-42 \"Fix login\" stayed in In Review: "
+                + "blocked by MOB-40, MOB-41 and 1 subtask is not Done";
+        verifyNotified(17L, NotificationType.GITHUB_MOVE_SKIPPED, message);
+        verifyNotified(18L, NotificationType.GITHUB_MOVE_SKIPPED, message);
     }
 
     @Test

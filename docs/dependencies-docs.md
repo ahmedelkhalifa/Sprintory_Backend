@@ -102,11 +102,11 @@ An actual forward transition `TODO -> IN_PROGRESS`, `TODO -> DONE`, or `IN_PROGR
 { "statusId": 14, "afterTaskId": null, "confirmBlocked": true }
 ```
 
-If a separate `OPEN_SUBTASKS_CONFIRMATION_REQUIRED` comes back, preserve `confirmBlocked` and also add `confirmOpenSubtasks: true` after confirming that warning. Neither confirmation bypasses any other validation. Cancellation leaves the task unchanged; refresh optimistic UI. After success reload affected task/board/backlog data, because a completed blocker can change several other cards.
+If a separate `OPEN_SUBTASKS_CONFIRMATION_REQUIRED` comes back, preserve `confirmBlocked` and also add `confirmOpenSubtasks: true` after confirming that warning. The same goes for `SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED` (since 15 Dec 2026): a `PATCH` with new dates that would start a blocked task before its blocker ends, or move a blocker's due date past a blocked task's start, asks first and is retried with `confirmScheduleConflict: true` ([schedule-docs.md §5](./schedule-docs.md#5-confirming-a-schedule-conflict)). It is checked before the column confirmations; keep every flag already confirmed. No confirmation bypasses any other validation. Cancellation leaves the task unchanged; refresh optimistic UI. After success reload affected task/board/backlog data, because a completed blocker can change several other cards.
 
 ## 6. Errors
 
-Standard error envelope: `timestamp`, `status`, `code`, `message`, `path`, optional `fieldErrors`. Two additive optional fields are `cyclePath` and `openBlockers` (omitted otherwise). Branch on `code`, not message.
+Standard error envelope: `timestamp`, `status`, `code`, `message`, `path`, optional `fieldErrors`. Additive optional fields are `cyclePath`, `openBlockers` and `conflicts` (omitted otherwise). Branch on `code`, not message.
 
 | HTTP | Code | Meaning |
 | --- | --- | --- |
@@ -118,6 +118,7 @@ Standard error envelope: `timestamp`, `status`, `code`, `message`, `path`, optio
 | 409 | DEPENDENCY_ALREADY_EXISTS | This dependency already exists. |
 | 409 | DEPENDENCY_CYCLE | full closed cycle path |
 | 409 | BLOCKED_TASK_CONFIRMATION_REQUIRED | This task is blocked. Move it anyway? |
+| 409 | SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED | new task dates create a schedule conflict; body has `conflicts` ([schedule-docs.md §5](./schedule-docs.md#5-confirming-a-schedule-conflict)) |
 | 409 | WORKSPACE_ARCHIVED | archived workspace |
 | 409 | CONFLICT | completed/archived project |
 

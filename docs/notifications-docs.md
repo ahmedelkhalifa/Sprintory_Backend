@@ -280,6 +280,7 @@ Every `type` value, its preference `category`, who receives it and what it links
 | --- | --- | --- | --- | --- | --- | --- |
 | `TASK_ASSIGNED` | `ASSIGNMENT` | A task is created with an assignee, or its assignee changes to another person (`POST` / `PATCH /projects/{id}/tasks`). Clearing the assignee or "changing" it to the same person sends nothing. | the new assignee | yes | `TASK` | *Damir Gabaidullin assigned you MOB-42 "Fix login"* |
 | `TASK_STATUS_CHANGED` | `STATUS_CHANGE` | A task moves to another board column. This happens through task update, a board move, or deleting a column (which moves its tasks: **one notification per moved task**). Reordering inside the same column sends nothing. | the task's watchers | yes | `TASK` | *Damir Gabaidullin moved MOB-42 "Fix login" from To Do to In Progress* |
+| `GITHUB_MOVE_SKIPPED` | `STATUS_CHANGE` | A merged GitHub PR did not move a task to Done because the task is blocked or has open subtasks ([integrations-docs §4.5](./integrations-docs.md#45-auto-move-on-merge)). No actor. | the task's watchers, the assignee included | yes | `TASK` | *PR #12 was merged, but MOB-42 "Fix login" stayed in In Review: blocked by MOB-40 and 2 subtasks are not Done* |
 | `TASK_COMMENTED` | `COMMENT` | Someone comments on a task. **Produced once comments ship (PMP-133).** | the task's watchers, minus the people mentioned in the comment | yes, with `excerpt` | `TASK` | *Damir Gabaidullin commented on MOB-42 "Fix login"* |
 | `MENTIONED` | `MENTION` | Someone @mentions you, or a team you are in, in a comment, a task or subtask description (PMP-136), a project chat message (PMP-137), or a retrospective card (PMP-44). Editing notifies **only newly added** mentions. | the mentioned users. For `@team`, the team's members who are in this project. This includes people who unwatched the task. | yes, with `excerpt` | `TASK`; `PROJECT` for a chat mention; `SPRINT` for a retro card | *Damir Gabaidullin mentioned you in MOB-42 "Fix login"*; in the chat: *Damir Gabaidullin mentioned you in the "Mobile App" chat*; on a card: *Damir Gabaidullin mentioned you in the retrospective of "MOB Sprint 3"* |
 | `PROJECT_MEMBER_ADDED` | `PROJECT_MEMBERSHIP` | You are added to a project, directly or through a team (`POST /projects/{id}/members`, `/teams`). The creator of a new project gets nothing (they are the actor). | the added person | no | `PROJECT` | *Damir Gabaidullin added you to the project "Mobile App"* |
@@ -318,7 +319,7 @@ The matrix the preferences page shows, in this order, with the defaults. **A use
 | `ASSIGNMENT` | `TASK_ASSIGNED` | on | **on** | no |
 | `MENTION` | `MENTIONED` | on | **on** | no |
 | `COMMENT` | `TASK_COMMENTED` | on | off | no |
-| `STATUS_CHANGE` | `TASK_STATUS_CHANGED` | on | off | no |
+| `STATUS_CHANGE` | `TASK_STATUS_CHANGED`, `TASK_UNBLOCKED`, `GITHUB_MOVE_SKIPPED` | on | off | no |
 | `PROJECT_MEMBERSHIP` | `PROJECT_MEMBER_ADDED`, `PROJECT_ROLES_CHANGED`, `ALLOCATION_ADDED`, `ALLOCATION_CHANGED`, `ALLOCATION_REMOVED` | on | off | no |
 | `SPRINT` | `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_CANCELLED`, `SPRINT_OVERDUE`, `RETRO_REMINDER`, `RETRO_OPENED`, `RETRO_CLOSED` | on | off | no |
 | `INVITATION` | `WORKSPACE_INVITATION` | on | on | **yes** |
@@ -335,7 +336,7 @@ The matrix the preferences page shows, in this order, with the defaults. **A use
 
 ## 7. Watching
 
-Watchers receive `TASK_COMMENTED` and `TASK_STATUS_CHANGED` for a task.
+Watchers receive `TASK_COMMENTED`, `TASK_STATUS_CHANGED` and `GITHUB_MOVE_SKIPPED` for a task.
 
 **You start watching a task automatically when you:**
 1. create it;
@@ -393,6 +394,8 @@ Emails contain the task key, title, the excerpt if any, a link to the item, and 
    | --- | --- |
    | `TASK_ASSIGNED` | `[Sprintory] MOB-42 Fix login: you were assigned` |
    | `TASK_STATUS_CHANGED` | `[Sprintory] MOB-42 Fix login: status changed` |
+   | `TASK_UNBLOCKED` | `[Sprintory] MOB-42 Fix login: no longer blocked` |
+   | `GITHUB_MOVE_SKIPPED` | `[Sprintory] MOB-42 Fix login: not moved to Done` |
    | `TASK_COMMENTED` | `[Sprintory] MOB-42 Fix login: new comment` |
    | `MENTIONED` | `[Sprintory] MOB-42 Fix login: you were mentioned`; in the chat: `[Sprintory] You were mentioned in the Mobile App chat`; on a retro card: `[Sprintory] You were mentioned in a retrospective in Mobile App` |
    | `PROJECT_MEMBER_ADDED` | `[Sprintory] You were added to Mobile App` |
@@ -519,6 +522,7 @@ As of 4 Nov 2026, on branch `features/notifications`:
 | 9 Nov 2026 | `SPRINT_OVERDUE` (PMP-41, V16): a daily reminder to the **Scrum Masters only** while the active sprint is past its end date, in the `SPRINT` category so the same switch controls it. |
 | 6 Nov 2026 | A chat mention is its own event, `ProjectChatMentioned`, not `Mentioned` with an optional task: a chat has no task, and `Mentioned` keeps its task. It reuses the `MENTIONED` type and the `MENTION` preference (no migration), and the notification is about the project. |
 | 4 Dec 2026 | Allocations (PMP-52, [allocations-docs.md §6](./allocations-docs.md#6-audit-log-and-notifications)): three types `ALLOCATION_ADDED` / `CHANGED` / `REMOVED` in the existing `PROJECT_MEMBERSHIP` category (V25 adds the types), to the allocated person only. Task allocations point to the task, project allocations to the project. The note is never sent. |
+| 15 Dec 2026 | `GITHUB_MOVE_SKIPPED` (R28, V32) in the existing `STATUS_CHANGE` category: a merged PR left a blocked task, or one with open subtasks, where it was. It goes to the watchers; it has no actor, so the assignee is told too. |
 | 25 Nov 2026 | Retrospectives (PMP-44, [retrospectives-docs.md §6](./retrospectives-docs.md#6-notifications)): three types in the existing `SPRINT` category. Notifications gain a `sprint` snapshot (`sprint_id`, `sprint_name`, no foreign key) and a `SPRINT` open target, which sprint completed/cancelled now use too. A card mention is its own event, `RetroMentioned`, like the chat. The reminder's recipients come from the permission matrix (roles with `RETRO_MANAGE`), and the person who ended the sprint is left out like every actor; so retro managers get two notifications when a sprint ends: the sprint one and the reminder. |
 
 ---

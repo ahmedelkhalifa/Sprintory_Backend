@@ -8,6 +8,8 @@ public enum NotificationType {
     TASK_ASSIGNED(NotificationCategory.ASSIGNMENT),
     TASK_STATUS_CHANGED(NotificationCategory.STATUS_CHANGE),
     TASK_UNBLOCKED(NotificationCategory.STATUS_CHANGE),
+    /** A merged pull request left a blocked task, or one with open subtasks, where it was (R28). */
+    GITHUB_MOVE_SKIPPED(NotificationCategory.STATUS_CHANGE),
     TASK_COMMENTED(NotificationCategory.COMMENT),
     MENTIONED(NotificationCategory.MENTION),
     PROJECT_MEMBER_ADDED(NotificationCategory.PROJECT_MEMBERSHIP),
