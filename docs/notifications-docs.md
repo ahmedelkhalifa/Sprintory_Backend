@@ -612,3 +612,8 @@ Code lives in `notification/{events,models,repositories,services,controllers,dto
 `TASK_UNBLOCKED` uses `STATUS_CHANGE` preferences and ordinary task navigation. Message `KEY is no longer blocked.` goes only to the current member assignee, including when the assignee is the actor (an explicit exception to the usual actor-exclusion rule). See [dependencies-docs.md §7](./dependencies-docs.md#7-history-and-notifications).
 
 PMP-186 adds `PROJECT_LIFECYCLE_CHANGED`, `PROJECT_HANDOVER_READY` and `PROJECT_HANDOVER_FAILED`; see [lifecycle API](project-lifecycle-docs.md).
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.
