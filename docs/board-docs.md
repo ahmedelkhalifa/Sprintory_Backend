@@ -271,3 +271,8 @@ Baseline PMP-125 (merged into backend `main` by 3 Nov 2026). Test counts below r
 ## Dependency warning (PMP-45)
 
 Board cards receive `blocked` / `openBlockers` through existing task-list DTOs. The position endpoint may return `BLOCKED_TASK_CONFIRMATION_REQUIRED`; confirm with `confirmBlocked: true` without losing other confirmations. See [dependencies-docs.md §5](./dependencies-docs.md#5-soft-blocking-and-movement).
+
+
+## Live updates (SPR-179)
+
+See [Real-time board and backlog](./realtime-work-docs.md) for the project-scoped SSE invalidation stream.
