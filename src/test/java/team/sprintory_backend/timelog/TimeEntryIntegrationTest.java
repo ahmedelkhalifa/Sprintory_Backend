@@ -211,7 +211,8 @@ class TimeEntryIntegrationTest extends AbstractIntegrationTest {
     @Test void formerMembersAndReassignmentKeepAttribution() {
         var task = create(dev, projectId, "Assigned", dev.getId());
         var entry = time.create(dev, task.id(), request(30));
-        jdbc.update("update tasks set assignee_id=? where id=?", pm.getId(), task.id());
+        jdbc.update("delete from task_assignees where task_id=?", task.id());
+        jdbc.update("insert into task_assignees(task_id,user_id) values (?,?)", task.id(), pm.getId());
         assertEquals(entry.id(), time.mine(dev, task.id(), true).get(0).id());
         tx.executeWithoutResult(status -> projectMembers.deleteByProjectIdAndUserId(projectId, dev.getId()));
         assertEquals(30, time.summary(pm, task.id()).totalMinutes());
