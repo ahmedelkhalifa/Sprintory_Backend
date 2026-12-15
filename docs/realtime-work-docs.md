@@ -37,4 +37,4 @@ PostgreSQL `LISTEN/NOTIFY` is used as a commit-aware invalidation signal. Trigge
 
 Run `bash ./mvnw clean verify` and frontend `npm test`, `npm run build`. Browser acceptance: open two authenticated tabs on one project; create/edit/move/delete/restore tasks and subtasks, change sprint and board columns; verify both refresh without losing filters; drag while the other tab edits; disconnect/reconnect the network; verify no cross-project events and no events after membership removal. Test a GitHub PR update and rolled-back mutation. Verify proxy buffering is disabled on the actual deployment.
 
-**Migration:** V33 (V32 reserved for Slack). Confirm migration order with the team before deployment.
+**Migration:** V32. Confirm migration order with the team before deployment.
