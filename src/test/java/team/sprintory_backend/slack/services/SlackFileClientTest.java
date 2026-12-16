@@ -1,4 +1,5 @@
-package team.sprintory_backend.slack;
+package team.sprintory_backend.slack.services;
+
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static team.sprintory_backend.slack.SlackFileClient.Outcome.*;
+import static team.sprintory_backend.slack.services.SlackFileClient.Outcome.*;
 
 class SlackFileClientTest {
     private static final String TOKEN = "xoxb-test-token";

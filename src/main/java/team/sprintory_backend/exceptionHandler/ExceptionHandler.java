@@ -88,8 +88,8 @@ public class ExceptionHandler {
         return body(HttpStatus.UNAUTHORIZED.value(), ErrorCode.INVALID_WEBHOOK_SIGNATURE, e.getMessage(), request);
     }
 
-    @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.slack.SlackException.class)
-    public ResponseEntity<ErrorResponse> handleSlack(team.sprintory_backend.slack.SlackException e, HttpServletRequest request) {
+    @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.slack.exceptions.SlackException.class)
+    public ResponseEntity<ErrorResponse> handleSlack(team.sprintory_backend.slack.exceptions.SlackException e, HttpServletRequest request) {
         return body(e.status(), e.code(), e.getMessage(), request);
     }
 

@@ -575,7 +575,7 @@ Migration `V31__integrations.sql`:
 | Table / change | Columns and rules |
 | --- | --- |
 | `projects.github_auto_move` | `boolean not null default true` |
-| `projects.github_branch_commits` | `boolean not null default false`; added in `V35__feedback_fixes_and_project_files.sql` with the audit action |
+| `projects.github_branch_commits` | `boolean not null default false`; added in `V34__feedback_fixes_and_project_files.sql` with the audit action |
 | `github_repository_connections` | `project_id` (cascade), `github_repository_id`, `installation_id`, `full_name`, `connected_by_id` (set null), `connected_at`, `disconnected_at`, audit columns. One active connection per (project, repository): partial unique index where `disconnected_at is null` |
 | `github_links` | `task_id` (cascade), `connection_id` (cascade), `type`, `external_id` (branch name, commit SHA or PR id), `title`, `author`, `url`, `pr_number`, `state`, `occurred_at`, `updated_at`. Unique (`task_id`, `type`, `external_id`) |
 | `github_webhook_deliveries` | `delivery_id` (unique), `event`, `payload`, `status` (`PENDING` / `PROCESSED` / `IGNORED` / `FAILED`), `attempts`, `last_error`, `received_at`, `processed_at` |

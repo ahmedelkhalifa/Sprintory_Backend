@@ -1,4 +1,6 @@
-package team.sprintory_backend.slack;
+package team.sprintory_backend.slack.services;
+
+import team.sprintory_backend.slack.dto.SlackSwitchRequest;
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -36,11 +38,11 @@ class SlackOAuthFileCredentialsTest {
         assertNull(client.parseInstallation(installation("files:write","bot","xoxb-example", ",\"refresh_token\":\"secret\"")).botToken);
     }
     @Test void optionalFileSwitchDistinguishesAbsentNullAndFalse() {
-        var absent=mapper.readValue("{}",SlackController.SwitchRequest.class);
+        var absent=mapper.readValue("{}",SlackSwitchRequest.class);
         assertNull(absent.getFileSync());
-        assertEquals(Boolean.FALSE,mapper.readValue("{\"fileSync\":false}",SlackController.SwitchRequest.class).getFileSync());
-        assertEquals(Boolean.TRUE,mapper.readValue("{\"fileSync\":true}",SlackController.SwitchRequest.class).getFileSync());
+        assertEquals(Boolean.FALSE,mapper.readValue("{\"fileSync\":false}",SlackSwitchRequest.class).getFileSync());
+        assertEquals(Boolean.TRUE,mapper.readValue("{\"fileSync\":true}",SlackSwitchRequest.class).getFileSync());
         assertThrows(tools.jackson.core.JacksonException.class,
-                ()->mapper.readValue("{\"fileSync\":null}",SlackController.SwitchRequest.class));
+                ()->mapper.readValue("{\"fileSync\":null}",SlackSwitchRequest.class));
     }
 }

@@ -161,7 +161,7 @@ Every error uses the shared shape from [API conventions §4](./api-conventions.m
 | `projects` | `logo_key` | `varchar(36)`, unique, null = no logo |
 | `workspaces` | `logo_key` | `varchar(36)`, unique, null = no logo |
 
-- The key is a random UUID: the picture's only name in storage, the same storage as attachments (local or S3). From `V35__feedback_fixes_and_project_files.sql`.
+- The key is a random UUID: the picture's only name in storage, the same storage as attachments (local or S3). From `V34__feedback_fixes_and_project_files.sql`.
 - **The nightly clean-up treats these keys as referenced.** Replacing or removing a picture only changes the column; the clean-up later deletes the file nothing points to (after its one-day grace period). Deleting a user, project or workspace removes the row, and so the picture.
 - The `ETag` is derived from the key, so a new picture always has a new `ETag`.
 - **The key fields are `updatable = false`** on `User`, `Project` and `Workspace` and change only through `UserRepository.setAvatarKey`, `ProjectRepository.setLogoKey` and `WorkspaceRepository.setLogoKey`. Hibernate writes every column on a save, so otherwise a project-settings save or a workspace rename running at the same moment would write the old key back.

@@ -1,6 +1,8 @@
-package team.sprintory_backend.slack;
+package team.sprintory_backend.slack.services;
+
 
 import org.junit.jupiter.api.Test;
+import team.sprintory_backend.slack.models.SlackRetryPolicy;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,6 @@ class SlackMessagesTest {
         assertEquals("message_rejected",SlackClient.classify(400,"unexpected secret","").error());
         assertEquals(120,SlackClient.classify(429,"rate_limited","120").retryAfter());
         assertEquals(1,SlackClient.classify(429,"rate_limited","invalid").retryAfter());
-        assertEquals(List.of(60L,300L,900L,3600L,21600L),java.util.stream.IntStream.rangeClosed(1,5).mapToObj(SlackDelivery::retryDelay).toList());
+        assertEquals(List.of(60L,300L,900L,3600L,21600L),java.util.stream.IntStream.rangeClosed(1,5).mapToObj(SlackRetryPolicy::retryDelay).toList());
     }
 }

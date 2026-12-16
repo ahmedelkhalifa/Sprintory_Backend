@@ -127,6 +127,8 @@ The `/api/v1/project-files/{fileId}` paths find the project through the file and
 - **Response `201`:** the new files as `ProjectFileResponse[]`, in the order they were sent (`attachedTaskCount: 0`).
 - **Errors:** as a task upload: `400 BAD_REQUEST` / `TOO_MANY_FILES`, `401`, `403` (a Viewer), `404` "Project not found.", `409 CONFLICT` "Project is read-only." / `409 WORKSPACE_ARCHIVED`, `413 FILE_TOO_LARGE`, `415 FILE_TYPE_NOT_ALLOWED`.
 
+**Slack (R28):** A new committed project-file upload also queues one asynchronous Slack file share per eligible opted-in channel, if configured. The outbox insert is in the upload transaction; Slack transport is not called by this endpoint. Deleting a project file cancels outstanding shares, but does not delete copies already shared in Slack. See [slack-docs.md §12](./slack-docs.md#12-project-file-synchronization).
+
 ### 3.3 Rename or describe a file
 
 `PATCH /api/v1/project-files/{fileId}`
@@ -296,7 +298,7 @@ A sprint's menu can offer **Attach a project file**: the same picker as 6.2, cal
 | `project_files` | id, `project_id` (cascade), `uploader_id` (set null), `file_name`, `description`, `file_type`, `size_bytes`, `original_size_bytes`, `storage_key` (unique), `deleted_at`, `deleted_by_id`, audit columns | like `task_attachments`, but on the project; soft delete |
 | `task_project_files` | `task_id` (cascade), `project_file_id` (cascade), `linked_by_id` (set null), `linked_at` | primary key (`task_id`, `project_file_id`); a row is a file attached to a task |
 
-Both tables, the two history types and the audit action and target come from `V35__feedback_fixes_and_project_files.sql`.
+Both tables, the two history types and the audit action and target come from `V34__feedback_fixes_and_project_files.sql`.
 
 **Code.** The rules live in `attachment/services/AttachmentService` next to task attachments, so both share one set of upload checks (`storeAll`, `FileUploads`) and one set of download headers; `ProjectFileController` only forwards. Entities `ProjectFile` (`@SQLRestriction`, soft delete) and `TaskProjectFile` (composite key, like `TaskWatcher`); repositories `ProjectFileRepository` and `TaskProjectFileRepository`.
 

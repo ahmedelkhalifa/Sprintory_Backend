@@ -20,6 +20,18 @@ import java.util.Optional;
 @Repository
 public interface ProjectFileRepository extends JpaRepository<ProjectFile, Long> {
 
+    /** Minimal internal metadata for Slack delivery. The entity restriction excludes deleted files. */
+    interface SlackSourceMetadata {
+        String getFileName();
+        Long getSizeBytes();
+        String getStorageKey();
+    }
+
+    @Transactional(readOnly = true)
+    @Query("select f.fileName as fileName, f.sizeBytes as sizeBytes, f.storageKey as storageKey "
+            + "from ProjectFile f where f.project.id = :projectId and f.id = :fileId")
+    Optional<SlackSourceMetadata> findSlackSource(@Param("projectId") Long projectId, @Param("fileId") Long fileId);
+
     /** The Files tab (docs/project-files-docs.md §3.1); the order comes in the pageable. */
     @EntityGraph(attributePaths = "uploader")
     Page<ProjectFile> findByProjectId(Long projectId, Pageable pageable);

@@ -1,6 +1,14 @@
-package team.sprintory_backend.slack;
+package team.sprintory_backend.slack.services;
+
+import team.sprintory_backend.slack.dto.SlackChannel;
+import team.sprintory_backend.slack.dto.SlackSwitches;
+import team.sprintory_backend.slack.exceptions.SlackException;
+import team.sprintory_backend.slack.repositories.SlackStore;
 
 import org.junit.jupiter.api.*;
+import org.springframework.mock.web.MockMultipartFile;
+import team.sprintory_backend.attachment.services.AttachmentService;
+import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,6 +49,8 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
     @Autowired SlackStore store;
     @Autowired SlackFileQueue fileQueue;
     @Autowired SlackFileDelivery fileDelivery;
+    @Autowired AttachmentService attachments;
+    @Autowired SlackProjectFileSource storedSource;
     @MockitoBean SlackFileClient fileClient;
     @Autowired JdbcTemplate db;
     @Autowired PlatformTransactionManager manager;
@@ -60,7 +70,7 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
     }
     private User user(String name){return users.save(User.builder().firstName(name).lastName("Example").email(UUID.randomUUID()+"@example.invalid").enabled(true).build());}
     private SlackClient.Installation installation(String channel){return new SlackClient.Installation(team,"Test workspace",channel,"#"+channel,"https://hooks.slack.com/services/"+team+"/B1/exampleSecret","https://example.slack.com/services/B1");}
-    private SlackStore.Channel connect(String channel){String state=slack.authorize(pm,project).state();when(client.exchange(channel)).thenReturn(installation(channel));return slack.callback(pm,project,state,channel);}
+    private SlackChannel connect(String channel){String state=slack.authorize(pm,project).state();when(client.exchange(channel)).thenReturn(installation(channel));return slack.callback(pm,project,state,channel);}
     private void create(){tasks.create(pm,project,new CreateTaskRequest("Task <!channel>",TaskType.TASK,TaskPriority.MEDIUM,dev.getId(),null,List.of(),null));}
     private long count(String status){return db.queryForObject("select count(*) from slack_outbox o join slack_connection c on c.id=o.connection_id where c.project_id=? and o.status=?",Long.class,project,status);}
     private long nextJob(){return db.queryForObject("select min(o.id) from slack_outbox o join slack_connection c on c.id=o.connection_id where c.project_id=? and o.status='PENDING'",Long.class,project);}
@@ -73,7 +83,7 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
         var first=slack.callback(pm,project,state,"C1");assertTrue(first.sprintEvents());assertFalse(first.includeSubtasks());
         assertThrows(SlackException.class,()->slack.callback(pm,project,state,"C1"));
         assertThrows(AccessDeniedException.class,()->slack.disconnect(dev,project,first.id()));
-        var switches=new SlackStore.Switches(false,true,true,true,true);slack.switches(pm,project,first.id(),switches);
+        var switches=new SlackSwitches(false,true,true,true,true);slack.switches(pm,project,first.id(),switches);
         for(int i=2;i<=5;i++)connect("C"+i);
         assertEquals(first.id(),connect("C1").id());assertEquals(switches,slack.settings(dev,project).channels().get(0).switches());
         assertEquals(409,assertThrows(SlackException.class,()->connect("C6")).status());
@@ -84,18 +94,18 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
     }
     @Test void transactionalQueueHonorsSwitchesRollbackDisconnectAndLifecycle(){
         var a=connect("C1");var b=connect("C2");
-        slack.switches(pm,project,a.id(),new SlackStore.Switches(true,true,true,true,false));
+        slack.switches(pm,project,a.id(),new SlackSwitches(true,true,true,true,false));
         create();assertEquals(1,count("PENDING"));
         new TransactionTemplate(manager).executeWithoutResult(s->{create();s.setRollbackOnly();});assertEquals(1,count("PENDING"));
         slack.disconnect(pm,project,a.id());assertEquals(0,count("PENDING"));assertEquals(1,count("CANCELLED"));
         assertNull(db.queryForObject("select webhook_url_encrypted from slack_connection where id=?",String.class,a.id()));
-        slack.switches(pm,project,b.id(),new SlackStore.Switches(true,true,true,true,false));create();
+        slack.switches(pm,project,b.id(),new SlackSwitches(true,true,true,true,false));create();
         lifecycle.archive(pm,project,new ArchiveProjectRequest("private archive reason"));assertEquals(1,count("PENDING"));
         String payload=db.queryForObject("select message from slack_outbox where id=?",String.class,nextJob());assertTrue(payload.contains("was archived"));assertFalse(payload.contains("private archive reason"));
         assertThrows(team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException.class,()->slack.disconnect(pm,project,b.id()));
     }
     @Test void retryAndBrokenConnectionAreIsolatedFromTaskActionAndNotifyOnce(){
-        var c=connect("C1");slack.switches(pm,project,c.id(),new SlackStore.Switches(true,true,true,true,false));create();long id=nextJob();
+        var c=connect("C1");slack.switches(pm,project,c.id(),new SlackSwitches(true,true,true,true,false));create();long id=nextJob();
         when(client.send(anyString(),anyString())).thenReturn(new SlackClient.Result(SlackClient.Outcome.RETRY,"transport_error",0));
         assertTrue(delivery.deliver(id));assertEquals(1,count("PENDING"));assertEquals(1,db.queryForObject("select attempts from slack_outbox where id=?",Integer.class,id));
         db.update("update slack_outbox set next_attempt_at=now()-interval '1 second' where id=?",id);releaseRate();
@@ -131,7 +141,7 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
     @Test void fileCredentialsAreEncryptedOptInAndPreserveLegacyPatchSemantics(){
         var legacy=connect("C1");
         assertFalse(legacy.fileSync());assertEquals("REAUTH_REQUIRED",legacy.fileSyncStatus());
-        var on=new SlackStore.Switches(true,true,true,false,false,true);
+        var on=new SlackSwitches(true,true,true,false,false,true);
         assertEquals(ErrorCode.SLACK_FILE_SYNC_UNAVAILABLE,
                 assertThrows(SlackException.class,()->slack.switches(pm,project,legacy.id(),on)).code());
         var original=installation("C1");
@@ -148,19 +158,19 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
         assertFalse(slack.settings(dev,project).toString().contains(token));
         assertThrows(AccessDeniedException.class,()->slack.switches(dev,project,ready.id(),on));
         assertTrue(slack.switches(pm,project,ready.id(),on).fileSync());
-        var legacyPatch=new SlackStore.Switches(false,true,true,false,false);
+        var legacyPatch=new SlackSwitches(false,true,true,false,false);
         assertTrue(slack.switches(pm,project,ready.id(),legacyPatch,null).fileSync());
         assertFalse(slack.switches(pm,project,ready.id(),legacyPatch,false).fileSync());
         slack.disconnect(pm,project,ready.id());
         assertNull(db.queryForObject("select bot_token_encrypted from slack_connection where id=?",String.class,ready.id()));
     }
 
-    private SlackStore.Channel fileChannel(String channel,boolean enabled){
+    private SlackChannel fileChannel(String channel,boolean enabled){
         var original=installation(channel);
         when(client.exchange(channel)).thenReturn(new SlackClient.Installation(original.teamId,original.teamName,
                 original.channelId,original.channelName,original.webhook,original.configuration,"xoxb-fixture-secret"));
         var c=slack.callback(pm,project,slack.authorize(pm,project).state(),channel);
-        if(enabled)slack.switches(pm,project,c.id(),new SlackStore.Switches(true,true,true,false,false,true));
+        if(enabled)slack.switches(pm,project,c.id(),new SlackSwitches(true,true,true,false,false,true));
         return c;
     }
     private void enqueueFile(long source){new TransactionTemplate(manager).executeWithoutResult(s->fileQueue.enqueue(project,source));}
@@ -192,7 +202,7 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
         assertEquals(0L,db.queryForObject("select count(*) from slack_file_outbox where connection_id=?",Long.class,disabled.id()));
         new TransactionTemplate(manager).executeWithoutResult(s->fileQueue.sourceDeleted(project,101));
         assertEquals("CANCELLED",fileStatus(fileJob(enabled.id(),101)));
-        slack.switches(pm,project,enabled.id(),new SlackStore.Switches(true,true,true,false,false,false));
+        slack.switches(pm,project,enabled.id(),new SlackSwitches(true,true,true,false,false,false));
         assertEquals("CANCELLED",fileStatus(fileJob(enabled.id(),102)));
         verifyNoInteractions(fileClient);
     }
@@ -279,5 +289,83 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
         }finally{proceed.countDown();executor.shutdownNow();}
         verify(fileClient,times(1)).allocate(anyString(),anyString(),anyLong());
         verify(fileClient,times(1)).complete(anyString(),anyString(),anyString());
+    }
+
+    private static final byte[] PROJECT_PDF = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n".getBytes(StandardCharsets.US_ASCII);
+
+    private MockMultipartFile projectPdf() {
+        return new MockMultipartFile("files", "example.pdf", "application/pdf", PROJECT_PDF);
+    }
+
+    @Test
+    void realProjectUploadIsQueuedAndSharedOnlyToEnabledChannel() throws Exception {
+        var enabled = fileChannel("C1", true);
+        var disabled = fileChannel("C2", false);
+        var uploaded = attachments.uploadProjectFiles(pm, project, List.of(projectPdf())).get(0);
+        long job = fileJob(enabled.id(), uploaded.id());
+        assertEquals("PENDING", fileStatus(job));
+        assertEquals(0L, db.queryForObject("select count(*) from slack_file_outbox where connection_id=?", Long.class, disabled.id()));
+        assertFalse(storedSource.exists(project + Long.MAX_VALUE / 2, uploaded.id()));
+        assertNull(storedSource.open(project + Long.MAX_VALUE / 2, uploaded.id()));
+        assertTrue(storedSource.exists(project, uploaded.id()));
+        var allocation = new SlackFileClient.Allocation("F123", java.net.URI.create("https://files.slack.com/upload/v1/fixture"));
+        var ok = new SlackFileClient.Result(SlackFileClient.Outcome.OK, null, 0);
+        when(fileClient.allocate("xoxb-fixture-secret", "example.pdf", PROJECT_PDF.length))
+                .thenReturn(new SlackFileClient.Allocated(ok, allocation));
+        when(fileClient.upload(eq(allocation), any(java.nio.file.Path.class), eq((long) PROJECT_PDF.length)))
+                .thenAnswer(i -> {
+                    assertArrayEquals(PROJECT_PDF, java.nio.file.Files.readAllBytes(i.getArgument(1)));
+                    return ok;
+                });
+        when(fileClient.complete("xoxb-fixture-secret", "F123", "C1")).thenReturn(ok);
+        assertTrue(fileDelivery.deliver(job, storedSource));
+        assertEquals("SENT", fileStatus(job));
+        verify(fileClient, times(1)).complete("xoxb-fixture-secret", "F123", "C1");
+        verify(fileClient, never()).complete(anyString(), anyString(), eq("C2"));
+        attachments.deleteProjectFile(pm, uploaded.id());
+        assertFalse(storedSource.exists(project, uploaded.id()));
+        assertEquals("SENT", fileStatus(job)); // Already shared Slack copies remain.
+    }
+
+    @Test
+    void actualProjectFileRollbackAndDeleteAreTransactionalWithQueue() throws java.io.IOException {
+        var channel = fileChannel("C1", true);
+        var tx = new TransactionTemplate(manager);
+        Long rolledBack = tx.execute(s -> {
+            var uploaded = attachments.uploadProjectFiles(pm, project, List.of(projectPdf())).get(0);
+            assertEquals("PENDING", fileStatus(fileJob(channel.id(), uploaded.id())));
+            s.setRollbackOnly();
+            return uploaded.id();
+        });
+        assertFalse(storedSource.exists(project, rolledBack));
+        assertEquals(0L, db.queryForObject("select count(*) from slack_file_outbox where connection_id=?", Long.class, channel.id()));
+        var file = attachments.uploadProjectFiles(pm, project, List.of(projectPdf())).get(0);
+        long job = fileJob(channel.id(), file.id());
+        tx.executeWithoutResult(s -> {
+            attachments.deleteProjectFile(pm, file.id());
+            assertEquals("CANCELLED", fileStatus(job));
+            s.setRollbackOnly();
+        });
+        assertEquals("PENDING", fileStatus(job));
+        assertTrue(storedSource.exists(project, file.id()));
+        attachments.deleteProjectFile(pm, file.id());
+        assertEquals("CANCELLED", fileStatus(job));
+        assertFalse(storedSource.exists(project, file.id()));
+        verifyNoInteractions(fileClient);
+    }
+
+    @Test
+    void fileDeliveryUsesTheProjectUploadLimit() throws Exception {
+        var c = fileChannel("C1", true);
+        enqueueFile(101);
+        var source = mock(SlackProjectFileSource.class);
+        assertEquals(20L * 1024 * 1024, SlackFileDelivery.MAX_SPOOL_BYTES);
+        when(source.open(project, 101)).thenReturn(new SlackProjectFileSource.Source("large.pdf",
+                AttachmentService.MAX_FILE_BYTES + 1, new java.io.ByteArrayInputStream(new byte[0])));
+        long job = fileJob(c.id(), 101);
+        assertTrue(fileDelivery.deliver(job, source));
+        assertEquals("FAILED", fileStatus(job));
+        assertEquals("source_size_limit", db.queryForObject("select last_error from slack_file_outbox where id=?", String.class, job));
+        verifyNoInteractions(fileClient);
     }
 }
