@@ -30,5 +30,12 @@ public enum TaskHistoryType {
     DEPENDENCY_REMOVED,
     TIME_ENTRY_ADDED,
     TIME_ENTRY_CHANGED,
-    TIME_ENTRY_DELETED
+    TIME_ENTRY_DELETED,
+    /** A project file was attached; {@code newValue} is its file name, {@code refId} the project file id. */
+    PROJECT_FILE_ATTACHED,
+    /**
+     * A project file was detached, or deleted while attached; {@code oldValue} is its file name,
+     * {@code refId} the project file id.
+     */
+    PROJECT_FILE_DETACHED
 }

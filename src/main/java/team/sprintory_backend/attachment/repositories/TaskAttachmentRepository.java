@@ -38,8 +38,17 @@ public interface TaskAttachmentRepository extends JpaRepository<TaskAttachment, 
     @Query(value = "delete from task_attachments where deleted_at < :cutoff", nativeQuery = true)
     int deleteDeletedBefore(@Param("cutoff") Instant cutoff);
 
-    /** The key of every row, live or deleted: a stored file is kept while its row exists. */
-    @Query(value = "select storage_key from task_attachments union select storage_key from project_handover_jobs "
-            + "where status='READY' and expires_at > now() and storage_key is not null", nativeQuery = true)
+    /**
+     * Every key a row points at, live or deleted: a stored file is kept while its row exists.
+     * Every table that keeps a key in the attachment storage must be part of this union, or the
+     * clean-up deletes its files after a day.
+     */
+    @Query(value = "select storage_key from task_attachments"
+            + " union select storage_key from project_files"
+            + " union select avatar_key from users where avatar_key is not null"
+            + " union select logo_key from projects where logo_key is not null"
+            + " union select logo_key from workspaces where logo_key is not null"
+            + " union select storage_key from project_handover_jobs"
+            + " where status='READY' and expires_at > now() and storage_key is not null", nativeQuery = true)
     List<String> findAllStorageKeys();
 }

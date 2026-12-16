@@ -120,6 +120,9 @@ public class OpenApiConfig {
                 group("Comments", "Comments on a task.", "comments-docs.md"),
                 group("Mentions", "The people and teams that can be mentioned.", "mentions-docs.md"),
                 group("Attachments", "Files attached to a task.", "attachments-docs.md"),
+                group("Project files", "Files of the whole project, attached to tasks and sprints without re-uploading.",
+                        "project-files-docs.md"),
+                group("Avatars and logos", "User avatars, project logos and workspace logos.", "images-docs.md"),
                 group("Chat", "Chat history and the token that opens the chat WebSocket.", "project-chat-docs.md"),
                 group("Sprints", "Plan, start, close and cancel sprints; burndown and velocity ([burndown-docs.md](%sburndown-docs.md))."
                         .formatted(DOCS), "sprints-docs.md"),

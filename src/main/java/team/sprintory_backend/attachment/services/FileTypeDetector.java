@@ -90,6 +90,20 @@ public class FileTypeDetector {
         }
     }
 
+    /**
+     * The type of an avatar or logo, from the content only (its name is ignored): PNG, JPEG or
+     * WebP, else empty (docs/images-docs.md §3).
+     */
+    public Optional<AttachmentType> pictureType(Path file) {
+        try {
+            return bySignature(readHeader(file))
+                    .filter(type -> type == AttachmentType.PNG || type == AttachmentType.JPEG
+                            || type == AttachmentType.WEBP);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read the uploaded file.", e);
+        }
+    }
+
     // --- signatures ---
 
     private static Optional<AttachmentType> bySignature(byte[] header) {

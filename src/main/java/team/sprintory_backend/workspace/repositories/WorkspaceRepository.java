@@ -3,6 +3,7 @@ package team.sprintory_backend.workspace.repositories;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,4 +22,9 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select w from Workspace w where w.id = :workspaceId")
     Optional<Workspace> lockById(@Param("workspaceId") Long workspaceId);
+
+    /** Sets or clears the logo (docs/images-docs.md); the old file goes with the nightly clean-up. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Workspace w set w.logoKey = :key where w.id = :workspaceId")
+    int setLogoKey(@Param("workspaceId") Long workspaceId, @Param("key") String key);
 }

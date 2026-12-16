@@ -7,6 +7,7 @@ import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditChange;
 import team.sprintory_backend.audit.models.AuditTarget;
 import team.sprintory_backend.audit.services.AuditLogService;
+import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ErrorCode;
 import team.sprintory_backend.github.dto.AutoMoveRequest;
 import team.sprintory_backend.github.dto.ConnectRepositoryRequest;
@@ -44,7 +45,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Connecting repositories and the auto-move switch (docs/integrations-docs.md §3.2–3.5). */
+/** Connecting repositories and the GitHub switches (docs/integrations-docs.md §3.2–3.5). */
 class GitHubIntegrationServiceTest {
 
     private static final Long PROJECT_ID = 3L;
@@ -143,14 +144,23 @@ class GitHubIntegrationServiceTest {
     }
 
     @Test
-    void theAutoMoveSwitchWritesAnAuditEntryOnlyWhenTheValueChanges() {
-        service.setAutoMove(user, PROJECT_ID, new AutoMoveRequest(true));
+    void eachSwitchWritesAnAuditEntryOnlyWhenItsValueChanges() {
+        assertThrows(BadRequestException.class,
+                () -> service.setAutoMove(user, PROJECT_ID, new AutoMoveRequest(null, null)));
+        service.setAutoMove(user, PROJECT_ID, new AutoMoveRequest(true, false));
         verifyNoInteractions(auditLog);
 
-        service.setAutoMove(user, PROJECT_ID, new AutoMoveRequest(false));
+        service.setAutoMove(user, PROJECT_ID, new AutoMoveRequest(false, null));
         assertFalse(project.isGithubAutoMove());
+        assertFalse(project.isGithubBranchCommits());
         verify(auditLog).record(eq(workspace), eq(user), eq(AuditAction.GITHUB_AUTO_MOVE_CHANGED),
                 any(AuditTarget.class), eq(project), eq(AuditChange.of("autoMove", "true", "false")));
+
+        service.setAutoMove(user, PROJECT_ID, new AutoMoveRequest(null, true));
+        assertFalse(project.isGithubAutoMove());
+        assertTrue(project.isGithubBranchCommits());
+        verify(auditLog).record(eq(workspace), eq(user), eq(AuditAction.GITHUB_BRANCH_COMMITS_CHANGED),
+                any(AuditTarget.class), eq(project), eq(AuditChange.of("branchCommits", "false", "true")));
     }
 
     @Test

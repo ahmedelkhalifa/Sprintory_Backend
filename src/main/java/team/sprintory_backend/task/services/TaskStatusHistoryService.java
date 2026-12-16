@@ -1,6 +1,7 @@
 package team.sprintory_backend.task.services;
 
 import lombok.RequiredArgsConstructor;
+import team.sprintory_backend.attachment.models.ProjectFile;
 import team.sprintory_backend.attachment.models.TaskAttachment;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -136,6 +137,18 @@ public class TaskStatusHistoryService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAttachmentRemoved(Task task, TaskAttachment attachment, User actor) {
         save(task, TaskHistoryType.ATTACHMENT_REMOVED, null, attachment.getFileName(), null, attachment.getId(), actor);
+    }
+
+    /** A project file was attached to the task; the entry holds its file name, never a link. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordProjectFileAttached(Task task, ProjectFile file, User actor) {
+        save(task, TaskHistoryType.PROJECT_FILE_ATTACHED, null, null, file.getFileName(), file.getId(), actor);
+    }
+
+    /** A project file was detached from the task, or deleted while attached to it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordProjectFileDetached(Task task, ProjectFile file, User actor) {
+        save(task, TaskHistoryType.PROJECT_FILE_DETACHED, null, file.getFileName(), null, file.getId(), actor);
     }
 
     /** A dependency was created: append one directional entry to each live task. */

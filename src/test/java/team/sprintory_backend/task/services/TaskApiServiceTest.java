@@ -1,6 +1,8 @@
 package team.sprintory_backend.task.services;
 
 import team.sprintory_backend.sprint.services.SprintScopeHistoryWriter;
+import team.sprintory_backend.dependency.dto.DependencyTaskSummary;
+import team.sprintory_backend.schedule.services.ScheduleService;
 import team.sprintory_backend.dependency.services.UnblockedTracker;
 import team.sprintory_backend.dependency.services.BlockedStateService;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,7 @@ import team.sprintory_backend.mention.exceptions.InvalidMentionException;
 import team.sprintory_backend.mention.services.MentionService;
 import team.sprintory_backend.notification.events.Mentioned;
 import team.sprintory_backend.notification.events.TaskAssigned;
+import team.sprintory_backend.notification.events.TaskAutoMoveSkipped;
 import team.sprintory_backend.notification.events.TaskCreated;
 import team.sprintory_backend.project.models.Project;
 import team.sprintory_backend.project.models.ProjectBoard;
@@ -113,7 +116,7 @@ class TaskApiServiceTest {
                 new ProjectBoardStrategies(List.of(new ScrumBoardStrategy(), new KanbanBoardStrategy())),
                 history, auditLog, events,
                 new TaskContent(new RichTextParser(JsonMapper.builder().build()), mentions, events), mock(SprintScopeHistoryWriter.class), blockedState, mock(UnblockedTracker.class),
-                mock(GitHubLinkRepository.class));
+                mock(GitHubLinkRepository.class), mock(ScheduleService.class));
         user = User.builder().id(42L).firstName("Ada").lastName("Lovelace")
                 .email("ada@example.com").build();
 
@@ -883,23 +886,43 @@ class TaskApiServiceTest {
     }
 
     @Test
-    void autoMoveSkipsSubtasksDoneTasksAndTasksWithOpenSubtasksOrOpenBlockers() {
+    void aMergedPullRequestMovesASubtaskToDoneAndLeavesItsPosition() {
         ProjectBoardColumn done = withDoneColumn();
         Task subtask = githubTask(user);
+        subtask.setId(6L);
         subtask.setParent(githubTask(user));
-        Task alreadyDone = githubTask(user);
-        alreadyDone.setStatus(done);
-        Task withOpenSubtasks = githubTask(user);
-        withOpenSubtasks.setId(6L);
-        when(taskRepository.countByParentIdAndStatusCategoryNot(6L, BoardColumnCategory.DONE)).thenReturn(1L);
-        Task blocked = githubTask(user);
-        blocked.setId(7L);
-        when(blockedState.openBlockers(List.of(7L))).thenReturn(Map.of(7L, List.of()));
+        subtask.setBoardPosition(0L);
 
-        for (Task task : List.of(subtask, alreadyDone, withOpenSubtasks, blocked)) {
-            assertFalse(service.moveToDoneByGitHub(task, 12), task.getId() + "");
-        }
+        assertTrue(service.moveToDoneByGitHub(subtask, 12));
+
+        verify(history).record(subtask, firstColumn, done, user, "GitHub (PR #12) - Ada Lovelace");
+        assertEquals(done, subtask.getStatus());
+        assertEquals(0L, subtask.getBoardPosition());
+    }
+
+    @Test
+    void aTaskAlreadyDoneIsLeftAloneSilently() {
+        Task task = githubTask(user);
+        task.setStatus(withDoneColumn());
+
+        assertFalse(service.moveToDoneByGitHub(task, 12));
+
         verify(history, never()).record(any(), any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aBlockedTaskWithOpenSubtasksIsNotMovedAndItsWatchersAreToldWhy() {
+        withDoneColumn();
+        Task task = githubTask(user);
+        when(taskRepository.countByParentIdAndStatusCategoryNot(5L, BoardColumnCategory.DONE)).thenReturn(2L);
+        when(blockedState.openBlockers(List.of(5L))).thenReturn(Map.of(5L, List.of(
+                new DependencyTaskSummary(8L, "MOB-8", "API", "In Progress", BoardColumnCategory.IN_PROGRESS))));
+
+        assertFalse(service.moveToDoneByGitHub(task, 12));
+
+        verify(history, never()).record(any(), any(), any(), any(), any());
+        verify(events).publishEvent(new TaskAutoMoveSkipped(task, 12, List.of("MOB-8"), 2L));
     }
 
     private ProjectBoardColumn withDoneColumn() {

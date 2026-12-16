@@ -1,7 +1,8 @@
 package team.sprintory_backend.github.dto;
 
-import jakarta.validation.constraints.NotNull;
-
-/** §3.5. A wrapper type, so a missing value gives a validation error instead of "Malformed request body". */
-public record AutoMoveRequest(@NotNull Boolean autoMove) {
+/**
+ * §3.5: the GitHub switches of a project. Either may be left out (null = unchanged), but not both.
+ * Wrapper types, so a missing value is not "Malformed request body".
+ */
+public record AutoMoveRequest(Boolean autoMove, Boolean branchCommits) {
 }

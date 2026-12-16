@@ -39,7 +39,8 @@ import java.util.concurrent.Semaphore;
  * <p>The original is never changed: {@link #toWebp} writes a new file next to it and returns it
  * only when it is smaller. In every other case (a GIF, an image over the pixel limit, one that
  * cannot be decoded, a WebP that is not smaller) it returns empty and the caller stores the
- * original. Decoding a large image needs a lot of memory (4 bytes per pixel), so the pixel count
+ * original. Avatars and logos use {@link #toPicture} instead, which always converts or fails.
+ * Decoding a large image needs a lot of memory (4 bytes per pixel), so the pixel count
  * is read from the header before decoding, and only a few conversions run at once.
  *
  * <p>The WebP reader and writer are created from their service providers directly rather than
@@ -74,6 +75,19 @@ public class ImageOptimizer {
      * the original should be stored as it is. Never throws for a bad image.
      */
     public Optional<Path> toWebp(Path source, AttachmentType type) {
+        return convert(source, type, maxDimension, true);
+    }
+
+    /**
+     * A WebP copy of an avatar or logo (docs/images-docs.md §3), at most {@code longSide} pixels
+     * on the long side, kept even when it is not smaller. Empty when the image cannot be
+     * converted, which the caller refuses.
+     */
+    public Optional<Path> toPicture(Path source, AttachmentType type, int longSide) {
+        return convert(source, type, longSide, false);
+    }
+
+    private Optional<Path> convert(Path source, AttachmentType type, int longSide, boolean onlyIfSmaller) {
         if (!CONVERTED.contains(type)) {
             return Optional.empty();
         }
@@ -90,7 +104,7 @@ public class ImageOptimizer {
                 return Optional.empty();
             }
             // Shrink first: the long side is the same either way, and turning a smaller image is cheaper.
-            image = downscale(image);
+            image = downscale(image, longSide);
             if (type == AttachmentType.JPEG) {
                 image = applyOrientation(image, orientation(source));
             }
@@ -98,7 +112,7 @@ public class ImageOptimizer {
 
             target = Files.createTempFile(source.getParent(), "webp-", ".tmp");
             writeWebp(image, target);
-            if (Files.size(target) >= Files.size(source)) {
+            if (onlyIfSmaller && Files.size(target) >= Files.size(source)) {
                 Files.deleteIfExists(target);
                 return Optional.empty();
             }
@@ -193,13 +207,13 @@ public class ImageOptimizer {
 
     // --- resizing ---
 
-    /** At most {@code maxDimension} on the long side, halving first so big reductions stay smooth. */
-    private BufferedImage downscale(BufferedImage image) {
+    /** At most {@code maxLongSide} on the long side, halving first so big reductions stay smooth. */
+    private static BufferedImage downscale(BufferedImage image, int maxLongSide) {
         int longSide = Math.max(image.getWidth(), image.getHeight());
-        if (longSide <= maxDimension) {
+        if (longSide <= maxLongSide) {
             return image;
         }
-        double scale = (double) maxDimension / longSide;
+        double scale = (double) maxLongSide / longSide;
         int targetW = Math.max(1, (int) Math.round(image.getWidth() * scale));
         int targetH = Math.max(1, (int) Math.round(image.getHeight() * scale));
 

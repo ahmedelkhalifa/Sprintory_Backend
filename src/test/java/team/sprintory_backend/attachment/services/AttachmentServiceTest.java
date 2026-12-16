@@ -10,6 +10,17 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import team.sprintory_backend.attachment.dto.AttachProjectFileRequest;
+import team.sprintory_backend.attachment.dto.AttachProjectFileResponse;
+import team.sprintory_backend.attachment.dto.ProjectFileResponse;
+import team.sprintory_backend.attachment.dto.UpdateProjectFileRequest;
+import team.sprintory_backend.attachment.models.ProjectFile;
+import team.sprintory_backend.attachment.models.TaskProjectFile;
+import team.sprintory_backend.audit.models.AuditAction;
+import team.sprintory_backend.audit.models.AuditTarget;
+import team.sprintory_backend.sprint.exceptions.SprintConflictException;
+import team.sprintory_backend.sprint.models.Sprint;
+import team.sprintory_backend.sprint.models.SprintStatus;
 import team.sprintory_backend.attachment.dto.AttachmentFile;
 import team.sprintory_backend.attachment.dto.AttachmentResponse;
 import team.sprintory_backend.attachment.exceptions.FileTooLargeException;
@@ -17,7 +28,11 @@ import team.sprintory_backend.attachment.exceptions.FileTypeNotAllowedException;
 import team.sprintory_backend.attachment.exceptions.TooManyFilesException;
 import team.sprintory_backend.attachment.models.AttachmentType;
 import team.sprintory_backend.attachment.models.TaskAttachment;
+import team.sprintory_backend.attachment.repositories.ProjectFileRepository;
 import team.sprintory_backend.attachment.repositories.TaskAttachmentRepository;
+import team.sprintory_backend.attachment.repositories.TaskProjectFileRepository;
+import team.sprintory_backend.audit.services.AuditLogService;
+import team.sprintory_backend.sprint.repositories.SprintRepository;
 import team.sprintory_backend.attachment.storage.LocalAttachmentStorage;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
@@ -41,6 +56,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -49,6 +65,8 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static team.sprintory_backend.project.models.ProjectPermission.EDIT_TASKS;
 import static team.sprintory_backend.project.models.ProjectPermission.MODERATE_COMMENTS;
@@ -74,6 +92,10 @@ class AttachmentServiceTest {
     private TaskAttachmentRepository attachmentRepository;
     private TaskStatusHistoryService history;
     private LocalAttachmentStorage storage;
+    private ProjectFileRepository projectFiles;
+    private TaskProjectFileRepository links;
+    private AuditLogService audit;
+    private SprintRepository sprints;
     private AttachmentService service;
 
     private final User ada = User.builder().id(42L).firstName("Ada").lastName("Lovelace").build();
@@ -91,8 +113,14 @@ class AttachmentServiceTest {
         attachmentRepository = mock(TaskAttachmentRepository.class);
         history = mock(TaskStatusHistoryService.class);
         storage = spy(new LocalAttachmentStorage(dir.toString()));
-        service = new AttachmentService(access, taskRepository, attachmentRepository, new FileTypeDetector(),
-                new ImageOptimizer(2560, 0.80f, 40_000_000L, 2), storage, history);
+        FileUploads uploads = new FileUploads(new FileTypeDetector(),
+                new ImageOptimizer(2560, 0.80f, 40_000_000L, 2), storage);
+        projectFiles = mock(ProjectFileRepository.class);
+        links = mock(TaskProjectFileRepository.class);
+        audit = mock(AuditLogService.class);
+        sprints = mock(SprintRepository.class);
+        service = new AttachmentService(access, taskRepository, attachmentRepository, uploads, storage, history,
+                projectFiles, links, audit, sprints);
 
         workspace = Workspace.builder().id(8L).name("Acme").slug("acme").build();
         project = Project.builder().id(PROJECT_ID).workspace(workspace).name("Mobile App").key("MOB").build();
@@ -501,6 +529,142 @@ class AttachmentServiceTest {
         verifyNoInteractions(history);
     }
 
+    // --- project files (docs/project-files-docs.md) ---
+
+    @Test
+    void aMemberUploadsAProjectFileAndItIsSavedOnTheProject() throws IOException {
+        givenActive(ada, EDIT_TASKS);
+        when(projectFiles.save(any(ProjectFile.class))).thenAnswer(call -> {
+            ProjectFile saved = call.getArgument(0);
+            saved.setId(++nextId);
+            return saved;
+        });
+
+        ProjectFileResponse response = service.uploadProjectFiles(ada, PROJECT_ID, List.of(file("Brand.pdf", PDF))).get(0);
+
+        ArgumentCaptor<ProjectFile> saved = ArgumentCaptor.forClass(ProjectFile.class);
+        verify(projectFiles).save(saved.capture());
+        assertSame(project, saved.getValue().getProject());
+        assertSame(ada, saved.getValue().getUploader());
+        assertEquals("Brand.pdf", saved.getValue().getFileName());
+        assertArrayEquals(PDF, storage.load(saved.getValue().getStorageKey()).getContentAsByteArray());
+        assertEquals("/api/v1/project-files/" + saved.getValue().getId(), response.downloadUrl());
+        assertEquals(0, response.attachedTaskCount());
+        assertTrue(response.canEdit());
+        verifyNoInteractions(history, audit);
+    }
+
+    @Test
+    void aRenameAlwaysKeepsAnExtensionOfTheFilesType() {
+        givenVisible(ada, VIEW_WORK, EDIT_TASKS);
+        ProjectFile file = givenProjectFile(1L, ada);
+
+        service.updateProjectFile(ada, 1L, new UpdateProjectFileRequest("Brand guidelines 2027", "  Final  ", null));
+        assertEquals("Brand guidelines 2027.pdf", file.getFileName());
+        assertEquals("Final", file.getDescription());
+
+        service.updateProjectFile(ada, 1L, new UpdateProjectFileRequest("brand.PDF", null, true));
+        assertEquals("brand.PDF", file.getFileName());
+        assertNull(file.getDescription());
+    }
+
+    @Test
+    void onlyTheUploaderOrTheProjectManagerChangesAProjectFile() {
+        givenVisible(grace, VIEW_WORK, EDIT_TASKS);
+        ProjectFile file = givenProjectFile(1L, ada);
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.updateProjectFile(grace, 1L, new UpdateProjectFileRequest("x", null, null)));
+        assertThrows(AccessDeniedException.class, () -> service.deleteProjectFile(grace, 1L));
+        assertEquals("Brand.pdf", file.getFileName());
+        assertNull(file.getDeletedAt());
+        verifyNoInteractions(audit, history);
+
+        givenVisible(grace, VIEW_WORK, EDIT_TASKS, MODERATE_COMMENTS);
+        service.deleteProjectFile(grace, 1L);
+        assertNotNull(file.getDeletedAt());
+    }
+
+    @Test
+    void deletingAProjectFileRemovesItFromEveryTaskWithHistoryAndAnAuditEntry() {
+        givenVisible(ada, VIEW_WORK, EDIT_TASKS);
+        ProjectFile file = givenProjectFile(1L, ada);
+        Task other = Task.builder().id(6L).project(project).key("MOB-6").title("Logo").build();
+        when(links.findLiveTasksOf(1L)).thenReturn(List.of(task, other));
+
+        service.deleteProjectFile(ada, 1L);
+
+        verify(history).recordProjectFileDetached(task, file, ada);
+        verify(history).recordProjectFileDetached(other, file, ada);
+        verify(links).deleteByFileId(1L);
+        assertNotNull(file.getDeletedAt());
+        assertEquals(42L, file.getDeletedById());
+        verify(audit).record(workspace, ada, AuditAction.PROJECT_FILE_DELETED, AuditTarget.projectFile(file), project);
+    }
+
+    @Test
+    void attachingToAnEndedSprintIsRefused() {
+        givenVisible(ada, VIEW_WORK, EDIT_TASKS);
+        givenProjectFile(1L, ada);
+        givenSprint(12L, SprintStatus.COMPLETED);
+
+        assertThrows(SprintConflictException.class,
+                () -> service.attachProjectFile(ada, 1L, new AttachProjectFileRequest(12L, null)));
+        verify(links, never()).save(any(TaskProjectFile.class));
+        verifyNoInteractions(history);
+    }
+
+    @Test
+    void aTaskOutsideTheProjectAttachesNothing() {
+        givenVisible(ada, VIEW_WORK, EDIT_TASKS);
+        givenProjectFile(1L, ada);
+        when(taskRepository.findByProjectIdAndIdIn(eq(PROJECT_ID), any())).thenReturn(List.of(task));
+
+        assertThrows(BadRequestException.class,
+                () -> service.attachProjectFile(ada, 1L, new AttachProjectFileRequest(null, List.of(TASK_ID, 99L))));
+        verify(links, never()).save(any(TaskProjectFile.class));
+        verifyNoInteractions(history);
+    }
+
+    @Test
+    void aSprintsTasksThatAlreadyHaveTheFileAreSkippedAndCounted() {
+        givenVisible(ada, VIEW_WORK, EDIT_TASKS);
+        ProjectFile file = givenProjectFile(1L, ada);
+        givenSprint(12L, SprintStatus.ACTIVE);
+        Task other = Task.builder().id(6L).project(project).key("MOB-6").title("Logo").build();
+        when(taskRepository.findBySprintIdAndParentIsNullOrderBySprintPositionAscIdAsc(12L)).thenReturn(List.of(task, other));
+        when(links.findLinkedTaskIds(eq(1L), any())).thenReturn(List.of(TASK_ID));
+
+        AttachProjectFileResponse result = service.attachProjectFile(ada, 1L, new AttachProjectFileRequest(12L, null));
+
+        assertEquals(new AttachProjectFileResponse(1, 1), result);
+        verify(links).save(argThat((TaskProjectFile link) -> link.getTask() == other && link.getLinkedBy() == ada));
+        verify(history).recordProjectFileAttached(other, file, ada);
+        verify(history, never()).recordProjectFileAttached(eq(task), any(), any());
+    }
+
+    @Test
+    void aTasksListShowsItsProjectFilesNewestFirstWithTheirSource() {
+        givenVisible(ada, VIEW_WORK, EDIT_TASKS);
+        TaskAttachment own = attachment(1L, ada, AttachmentType.PDF);
+        own.setCreatedAt(LocalDateTime.now().minusDays(1));
+        ProjectFile shared = projectFile(2L, grace);
+        shared.setDescription("Colours and fonts");
+        when(attachmentRepository.findByTaskIdOrderByCreatedAtDescIdDesc(TASK_ID)).thenReturn(List.of(own));
+        when(links.findByTaskIdWithFile(TASK_ID)).thenReturn(List.of(new TaskProjectFile(task, shared, ada, Instant.now())));
+
+        List<AttachmentResponse> list = service.list(ada, PROJECT_ID, TASK_ID);
+
+        assertEquals(List.of(AttachmentResponse.Source.PROJECT, AttachmentResponse.Source.TASK),
+                list.stream().map(AttachmentResponse::source).toList());
+        AttachmentResponse item = list.get(0);
+        assertEquals(2L, item.id());
+        assertEquals("/api/v1/project-files/2", item.downloadUrl());
+        assertEquals("Colours and fonts", item.description());
+        assertEquals(new AttachmentResponse.Uploader(42L, "Ada Lovelace"), item.uploader(), "who attached it");
+        assertTrue(item.canDelete(), "may detach with EDIT_TASKS");
+    }
+
     // --- helpers ---
 
     /** An attachment of the task whose file really is in the store. */
@@ -513,6 +677,29 @@ class AttachmentServiceTest {
                 .storageKey(storage.store(temp)).build();
         when(attachmentRepository.findLiveWithTaskById(id)).thenReturn(Optional.of(attachment));
         return attachment;
+    }
+
+    /** A live PDF project file of the project, found, locked and visible through the repository. */
+    private ProjectFile givenProjectFile(Long id, User uploader) {
+        ProjectFile file = projectFile(id, uploader);
+        when(projectFiles.findProjectIdById(id)).thenReturn(Optional.of(PROJECT_ID));
+        when(projectFiles.lockById(id)).thenReturn(Optional.of(file));
+        when(projectFiles.findById(id)).thenReturn(Optional.of(file));
+        return file;
+    }
+
+    private ProjectFile projectFile(Long id, User uploader) {
+        return ProjectFile.builder().id(id).project(project).uploader(uploader).fileName("Brand.pdf")
+                .fileType(AttachmentType.PDF).sizeBytes(10L).originalSizeBytes(10L)
+                .storageKey("4fa2b6c1-0d4e-4f7a-9b8c-1d2e3f4a5b6" + id).build();
+    }
+
+    private void givenSprint(Long id, SprintStatus status) {
+        Sprint sprint = new Sprint();
+        sprint.setId(id);
+        sprint.setProject(project);
+        sprint.setStatus(status);
+        when(sprints.findById(id)).thenReturn(Optional.of(sprint));
     }
 
     private void givenActive(User user, ProjectPermission... permissions) {

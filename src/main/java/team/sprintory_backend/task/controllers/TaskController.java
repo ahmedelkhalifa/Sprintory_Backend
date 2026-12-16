@@ -78,7 +78,11 @@ public class TaskController {
         return taskApiService.get(principal.getUser(), projectId, taskId);
     }
 
-    @Operation(summary = "Change a task (not Viewers)")
+    @Operation(summary = "Change a task (not Viewers)", description = """
+            New dates that give the task a schedule conflict it does not have yet answer \
+            409 SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED with the conflicts and save nothing; \
+            retry with confirmScheduleConflict: true, keeping confirmBlocked / confirmOpenSubtasks \
+            if already confirmed. See docs/schedule-docs.md §5.""")
     @PatchMapping("/{taskId}")
     public TaskResponse update(@AuthenticationPrincipal AppUserDetails principal,
                                @PathVariable Long projectId, @PathVariable Long taskId,

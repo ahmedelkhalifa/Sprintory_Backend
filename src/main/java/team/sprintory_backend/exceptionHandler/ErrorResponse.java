@@ -2,6 +2,7 @@ package team.sprintory_backend.exceptionHandler;
 
 import java.util.List;
 import team.sprintory_backend.dependency.dto.DependencyTaskSummary;
+import team.sprintory_backend.schedule.dto.ScheduleConflictDetail;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -31,8 +32,10 @@ public class ErrorResponse {
     private List<String> cyclePath;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<DependencyTaskSummary> openBlockers;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<ScheduleConflictDetail> conflicts;
 
     public ErrorResponse(Instant timestamp, int status, ErrorCode code, String message, String path, Map<String,String> fieldErrors) {
-        this(timestamp,status,code,message,path,fieldErrors,null,null);
+        this(timestamp,status,code,message,path,fieldErrors,null,null,null);
     }
 }

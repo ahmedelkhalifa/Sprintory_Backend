@@ -35,6 +35,11 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query("update Project p set p.lastTaskNumber = p.lastTaskNumber + 1 where p.id = :projectId")
     int incrementTaskNumber(@Param("projectId") Long projectId);
 
+    /** Sets or clears the logo (docs/images-docs.md); the old file goes with the nightly clean-up. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Project p set p.logoKey = :key where p.id = :projectId")
+    int setLogoKey(@Param("projectId") Long projectId, @Param("key") String key);
+
     /** A scalar query, so it reads the database and not a project already loaded in memory. */
     @Query("select p.lastTaskNumber from Project p where p.id = :projectId")
     int findLastTaskNumber(@Param("projectId") Long projectId);

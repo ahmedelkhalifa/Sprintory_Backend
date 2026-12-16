@@ -1,4 +1,3 @@
--- Provisional version: coordinate with project-wide files before merging or deploying.
 alter table slack_connection
     add column bot_token_encrypted text,
     add column file_sync boolean not null default false,

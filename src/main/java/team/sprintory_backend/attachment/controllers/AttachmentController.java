@@ -108,8 +108,9 @@ public class AttachmentController {
         return ResponseEntity.noContent().build();
     }
 
-    private static ResponseEntity<Resource> fileResponse(AttachmentFile file, ContentDisposition.Builder disposition,
-                                                         CacheControl cacheControl) {
+    /** The download headers of every stored file: task attachments and project files alike. */
+    static ResponseEntity<Resource> fileResponse(AttachmentFile file, ContentDisposition.Builder disposition,
+                                                 CacheControl cacheControl) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .contentLength(file.sizeBytes())

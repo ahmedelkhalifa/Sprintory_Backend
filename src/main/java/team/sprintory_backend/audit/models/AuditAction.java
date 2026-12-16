@@ -44,7 +44,10 @@ public enum AuditAction {
     SLACK_CHANNEL_CONNECTED(AuditArea.PROJECT),
     SLACK_CHANNEL_DISCONNECTED(AuditArea.PROJECT),
     SLACK_SWITCHES_CHANGED(AuditArea.PROJECT),
+    GITHUB_BRANCH_COMMITS_CHANGED(AuditArea.PROJECT),
     PROJECT_LIFECYCLE_CHANGED(AuditArea.PROJECT),
+    /** A project file was deleted; the target is the file, by name. */
+    PROJECT_FILE_DELETED(AuditArea.PROJECT),
 
     TASK_DELETED(AuditArea.TASK),
     /** Written by the task restore endpoint (PMP-131). */

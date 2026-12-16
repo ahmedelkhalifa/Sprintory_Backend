@@ -471,7 +471,7 @@ The full suite is `bash ./mvnw clean verify` (Docker required for PostgreSQL Tes
 
 ## Timeline dates (PMP-48 / PMP-153)
 
-Task creation and editing accept `startDate` and `dueDate` together. To remove both, use `clearDates: true` on PATCH; omitting dates leaves them unchanged. Dates are read-only in completed or archived projects and are never changed by sprint carry-over. Each changed date gets its own history entry. All date and schedule details, filtering, conflicts and frontend contract are in [schedule-docs.md](./schedule-docs.md).
+Task creation and editing accept `startDate` and `dueDate` together. To remove both, use `clearDates: true` on PATCH; omitting dates leaves them unchanged. Dates are read-only in completed or archived projects and are never changed by sprint carry-over. Each changed date gets its own history entry. New dates on PATCH that would give the task a schedule conflict it does not have yet answer `409 SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED` and save nothing until the request is resent with `confirmScheduleConflict: true` ([schedule-docs.md §5](./schedule-docs.md#5-confirming-a-schedule-conflict)). All date and schedule details, filtering, conflicts and frontend contract are in [schedule-docs.md](./schedule-docs.md).
 
 ## Milestones (PMP-46)
 
