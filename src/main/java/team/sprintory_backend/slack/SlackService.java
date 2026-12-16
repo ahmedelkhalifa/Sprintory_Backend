@@ -48,16 +48,28 @@ public class SlackService {
         SlackClient.Installation installation=client.exchange(code);
         return tx.execute(s->{
             Project project=active(actor,projectId);
-            String encrypted=crypto.encrypt(installation.webhook,projectId+":"+installation.teamId+":"+installation.channelId);
-            SlackStore.Channel channel=store.connect(projectId,actor.getId(),SlackMessages.label(AuditTarget.displayName(actor)),installation,encrypted);
+            String identity=projectId+":"+installation.teamId+":"+installation.channelId;
+            String encrypted=crypto.encrypt(installation.webhook,identity);
+            String encryptedBot=installation.botToken==null?null:crypto.encrypt(installation.botToken,identity+":file-token");
+            SlackStore.Channel channel=store.connect(projectId,actor.getId(),SlackMessages.label(AuditTarget.displayName(actor)),installation,encrypted,encryptedBot);
             audit.record(project.getWorkspace(),actor,AuditAction.SLACK_CHANNEL_CONNECTED,AuditTarget.project(project),project,AuditChange.of("slackChannel",null,label(channel)));
             return channel;
         });
     }
     @Transactional
     public SlackStore.Channel switches(User actor,long projectId,long id,SlackStore.Switches switches){
+        return switches(actor,projectId,id,switches,switches.fileSync());
+    }
+    @Transactional
+    public SlackStore.Channel switches(User actor,long projectId,long id,SlackStore.Switches requested,Boolean fileSync){
         Project project=active(actor,projectId);SlackStore.Connection c=owned(projectId,id);
         SlackStore.Switches old=c.channel().switches();
+        boolean enable=fileSync==null?old.fileSync():fileSync;
+        if(enable&&!old.fileSync()){
+            if(!c.connected())throw SlackException.broken();
+            if(!client.configured()||!"READY".equals(c.channel().fileSyncStatus()))throw SlackException.fileUnavailable();
+        }
+        SlackStore.Switches switches=new SlackStore.Switches(requested.sprintEvents(),requested.taskDone(),requested.projectLifecycle(),requested.taskCreatedAssigned(),requested.includeSubtasks(),enable);
         if(!old.equals(switches)){
             store.switches(id,switches);
             audit.record(project.getWorkspace(),actor,AuditAction.SLACK_SWITCHES_CHANGED,AuditTarget.project(project),project,

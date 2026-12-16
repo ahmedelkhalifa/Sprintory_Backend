@@ -16,5 +16,6 @@ public final class SlackException extends RuntimeException {
     static SlackException broken() { return new SlackException(409, ErrorCode.SLACK_NEEDS_RECONNECTING, "Slack channel needs reconnecting."); }
     static SlackException rate() { return new SlackException(429, ErrorCode.SLACK_RATE_LIMIT, "Slack channel is busy or rate limited. Try again later."); }
     static SlackException limit() { return new SlackException(409, ErrorCode.SLACK_CHANNEL_LIMIT_REACHED, "A project can have at most 5 Slack channels."); }
+    static SlackException fileUnavailable() { return new SlackException(409, ErrorCode.SLACK_FILE_SYNC_UNAVAILABLE, "Reconnect this Slack channel before enabling file synchronization."); }
     static SlackException delivery() { return new SlackException(502, ErrorCode.SLACK_DELIVERY_FAILED, "Slack rejected the test message."); }
 }

@@ -9,6 +9,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import team.sprintory_backend.AbstractIntegrationTest;
+import team.sprintory_backend.exceptionHandler.ErrorCode;
 import team.sprintory_backend.project.dto.*;
 import team.sprintory_backend.project.models.*;
 import team.sprintory_backend.project.repositories.*;
@@ -122,6 +123,33 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
         assertEquals(429,assertThrows(SlackException.class,()->slack.test(pm,other,otherChannel.id())).status());
         assertEquals(429,assertThrows(SlackException.class,()->slack.test(pm,project,c.id())).status());
         assertTrue(db.queryForObject("select next_at>now()+interval '100 seconds' from slack_channel_rate where team_id=? and channel_id='C1'",Boolean.class,team));
+    }
+
+    @Test void fileCredentialsAreEncryptedOptInAndPreserveLegacyPatchSemantics(){
+        var legacy=connect("C1");
+        assertFalse(legacy.fileSync());assertEquals("REAUTH_REQUIRED",legacy.fileSyncStatus());
+        var on=new SlackStore.Switches(true,true,true,false,false,true);
+        assertEquals(ErrorCode.SLACK_FILE_SYNC_UNAVAILABLE,
+                assertThrows(SlackException.class,()->slack.switches(pm,project,legacy.id(),on)).code());
+        var original=installation("C1");
+        String token="xoxb-fixture-secret";
+        when(client.exchange("file")).thenReturn(new SlackClient.Installation(original.teamId,original.teamName,
+                original.channelId,original.channelName,original.webhook,original.configuration,token));
+        var ready=slack.callback(pm,project,slack.authorize(pm,project).state(),"file");
+        assertEquals(legacy.id(),ready.id());assertEquals("READY",ready.fileSyncStatus());assertFalse(ready.fileSync());
+        String ciphertext=db.queryForObject("select bot_token_encrypted from slack_connection where id=?",String.class,ready.id());
+        assertNotNull(ciphertext);assertFalse(ciphertext.contains(token));
+        var crypto=new SlackCrypto("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+        assertEquals(token,crypto.decrypt(ciphertext,project+":"+team+":C1:file-token"));
+        assertThrows(IllegalStateException.class,()->crypto.decrypt(ciphertext,project+":"+team+":C1"));
+        assertFalse(slack.settings(dev,project).toString().contains(token));
+        assertThrows(AccessDeniedException.class,()->slack.switches(dev,project,ready.id(),on));
+        assertTrue(slack.switches(pm,project,ready.id(),on).fileSync());
+        var legacyPatch=new SlackStore.Switches(false,true,true,false,false);
+        assertTrue(slack.switches(pm,project,ready.id(),legacyPatch,null).fileSync());
+        assertFalse(slack.switches(pm,project,ready.id(),legacyPatch,false).fileSync());
+        slack.disconnect(pm,project,ready.id());
+        assertNull(db.queryForObject("select bot_token_encrypted from slack_connection where id=?",String.class,ready.id()));
     }
 
 }

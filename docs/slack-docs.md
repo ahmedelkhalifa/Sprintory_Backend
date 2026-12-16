@@ -328,7 +328,7 @@ The callback page is frontend-owned. OAuth code exchange and webhook/bot-token v
 
 ## 8. Data model and delivery
 
-Migration `V34__slack_integration.sql` adds the Slack connection, OAuth state, outbox and shared channel-rate tables and extends the audit/notification constraints. No new Sprintory role permission is introduced. The project-file extension adds the schema changes in §12; reserve its actual Flyway version after checking the latest merged migration sequence. If V34 is still unapplied and the original Slack PR is unmerged, fold the extension into V34 only after verifying that no persistent environment has executed it. Otherwise use the next agreed unused version.
+Migration `V34__slack_integration.sql` adds the Slack connection, OAuth state, outbox and shared channel-rate tables and extends the audit/notification constraints. No new Sprintory role permission is introduced. The project-file extension adds the schema changes in §12; Stage 2 uses provisional `V35__slack_file_credentials.sql` for the local credential/switch tests only. Coordinate its final Flyway version with project-wide files before merge/deployment. If V34 is still unapplied and the original Slack PR is unmerged, fold the extension into V34 only after verifying that no persistent environment has executed it. Otherwise use the next agreed unused version.
 
 | Table | Purpose |
 | --- | --- |
@@ -395,8 +395,8 @@ Original backend base `ff968f7`; original migration now assigned V34. The result
 | Full Maven clean verify (including PostgreSQL-backed integration tests) | BUILD SUCCESS; 1,332 passed, 4 skipped, zero failures or errors |
 | Spring Boot JAR packaging | Passed |
 | Real Slack OAuth and delivery | Pending integrated testing |
-| Project-file synchronization backend and frontend | Upload transport implemented; OAuth storage, queue, project-file hook and frontend integration pending; automated transport tests supplied but not run |
-| Multi-assignee event compatibility, Swagger coverage, combined migration verification | Pending on final merged baseline |
+| Project-file synchronization backend and frontend | Upload transport tested locally by developer; OAuth credentials and channel switch foundation supplied; queue, project-file hook and frontend integration pending. Do not deploy the partial extension. |
+| Multi-assignee event compatibility, Swagger coverage, combined migration verification | Compatibility patch and Swagger annotations supplied; full verification pending on merged baseline |
 
 Run on the complete backend checkout:
 

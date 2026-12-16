@@ -14,12 +14,15 @@ import java.util.UUID;
 public class SlackStore {
     private final JdbcTemplate db;
     enum Kind { SPRINT, TASK_DONE, LIFECYCLE, TASK_CREATED_ASSIGNED }
-    public record Switches(boolean sprintEvents, boolean taskDone, boolean projectLifecycle, boolean taskCreatedAssigned, boolean includeSubtasks) {
+    public record Switches(boolean sprintEvents, boolean taskDone, boolean projectLifecycle, boolean taskCreatedAssigned, boolean includeSubtasks, boolean fileSync) {
+        public Switches(boolean sprintEvents,boolean taskDone,boolean projectLifecycle,boolean taskCreatedAssigned,boolean includeSubtasks){
+            this(sprintEvents,taskDone,projectLifecycle,taskCreatedAssigned,includeSubtasks,false);
+        }
         boolean allows(Kind kind,boolean subtask){return (!subtask||includeSubtasks)&&switch(kind){case SPRINT->sprintEvents;case TASK_DONE->taskDone;case LIFECYCLE->projectLifecycle;case TASK_CREATED_ASSIGNED->taskCreatedAssigned;};}
     }
     public record Channel(long id,String teamId,String teamName,String channelId,String channelName,Long connectedById,String connectedByName,Instant connectedAt,String configurationUrl,String status,
-                          boolean sprintEvents,boolean taskDone,boolean projectLifecycle,boolean taskCreatedAssigned,boolean includeSubtasks) {
-        Switches switches(){return new Switches(sprintEvents,taskDone,projectLifecycle,taskCreatedAssigned,includeSubtasks);}
+                          boolean sprintEvents,boolean taskDone,boolean projectLifecycle,boolean taskCreatedAssigned,boolean includeSubtasks,boolean fileSync,String fileSyncStatus) {
+        Switches switches(){return new Switches(sprintEvents,taskDone,projectLifecycle,taskCreatedAssigned,includeSubtasks,fileSync);}
     }
     // Not returned by controllers. toString deliberately redacted.
     record Connection(long projectId,long generation,Channel channel,String encrypted) {
@@ -28,7 +31,7 @@ public class SlackStore {
         boolean connected(){return channel.status().equals("CONNECTED");}
     }
     record Job(long id,long connectionId,long generation,Kind kind,boolean subtask,String message,int attempts,String status) {}
-    private static final RowMapper<Connection> CONNECTION=(r,i)->new Connection(r.getLong("project_id"),r.getLong("generation"),new Channel(r.getLong("id"),r.getString("team_id"),r.getString("team_name"),r.getString("channel_id"),r.getString("channel_name"),r.getObject("connected_by",Long.class),r.getString("connected_by_name"),r.getTimestamp("connected_at").toInstant(),r.getString("configuration_url"),r.getString("status"),r.getBoolean("sprint_events"),r.getBoolean("task_done"),r.getBoolean("project_lifecycle"),r.getBoolean("task_created_assigned"),r.getBoolean("include_subtasks")),r.getString("webhook_url_encrypted"));
+    private static final RowMapper<Connection> CONNECTION=(r,i)->new Connection(r.getLong("project_id"),r.getLong("generation"),new Channel(r.getLong("id"),r.getString("team_id"),r.getString("team_name"),r.getString("channel_id"),r.getString("channel_name"),r.getObject("connected_by",Long.class),r.getString("connected_by_name"),r.getTimestamp("connected_at").toInstant(),r.getString("configuration_url"),r.getString("status"),r.getBoolean("sprint_events"),r.getBoolean("task_done"),r.getBoolean("project_lifecycle"),r.getBoolean("task_created_assigned"),r.getBoolean("include_subtasks"),r.getBoolean("file_sync"),r.getString("file_sync_status")),r.getString("webhook_url_encrypted"));
     private static final RowMapper<Job> JOB=(r,i)->new Job(r.getLong("id"),r.getLong("connection_id"),r.getLong("generation"),Kind.valueOf(r.getString("event_kind")),r.getBoolean("subtask"),r.getString("message"),r.getInt("attempts"),r.getString("status"));
     List<Connection> connections(long projectId){return db.query("select * from slack_connection where project_id=? and disconnected_at is null order by id",CONNECTION,projectId);}
     Connection connection(long id){return first(db.query("select * from slack_connection where id=? and disconnected_at is null",CONNECTION,id));}
@@ -37,24 +40,25 @@ public class SlackStore {
     private static <T> T first(List<T> list){return list.isEmpty()?null:list.get(0);}
     void state(String hash,long project,long user){db.update("insert into slack_oauth_state(state_hash,project_id,user_id,expires_at) values(?,?,?,now()+interval '10 minutes')",hash,project,user);}
     boolean consume(String hash,long project,long user){return db.update("delete from slack_oauth_state where state_hash=? and project_id=? and user_id=? and expires_at>now()",hash,project,user)==1;}
-    Channel connect(long project,long user,String name,SlackClient.Installation i,String encrypted){
+    Channel connect(long project,long user,String name,SlackClient.Installation i,String encrypted,String encryptedBot){
+        String fileStatus=encryptedBot==null?"REAUTH_REQUIRED":"READY";
         Connection old=connections(project).stream().filter(c->c.channel.teamId.equals(i.teamId)&&c.channel.channelId.equals(i.channelId)).findFirst().orElse(null);
         if(old==null){
             if(connections(project).size()>=5)throw SlackException.limit();
-            Long id=db.queryForObject("insert into slack_connection(project_id,team_id,team_name,channel_id,channel_name,webhook_url_encrypted,configuration_url,connected_by,connected_by_name,connected_at) values(?,?,?,?,?,?,?,?,?,now()) returning id",Long.class,project,i.teamId,i.teamName,i.channelId,i.channelName,encrypted,i.configuration,user,name);
+            Long id=db.queryForObject("insert into slack_connection(project_id,team_id,team_name,channel_id,channel_name,webhook_url_encrypted,configuration_url,connected_by,connected_by_name,connected_at,bot_token_encrypted,file_sync_status) values(?,?,?,?,?,?,?,?,?,now(),?,?) returning id",Long.class,project,i.teamId,i.teamName,i.channelId,i.channelName,encrypted,i.configuration,user,name,encryptedBot,fileStatus);
             return connection(id).channel;
         }
         // Serialize with delivery completion before invalidating old work.
         lockConnection(old.channel.id);
-        db.update("update slack_connection set team_name=?,channel_name=?,webhook_url_encrypted=?,configuration_url=?,connected_by=?,connected_by_name=?,connected_at=now(),status='CONNECTED',generation=generation+1 where id=?",i.teamName,i.channelName,encrypted,i.configuration,user,name,old.channel.id);
+        db.update("update slack_connection set team_name=?,channel_name=?,webhook_url_encrypted=?,configuration_url=?,connected_by=?,connected_by_name=?,connected_at=now(),status='CONNECTED',generation=generation+1,bot_token_encrypted=?,file_sync_status=? where id=?",i.teamName,i.channelName,encrypted,i.configuration,user,name,encryptedBot,fileStatus,old.channel.id);
         // Preserve unsent messages and switches on a healthy refresh, but fence a request
         // that was already claimed with the old secret. Broken connections have no pending jobs.
         db.update("update slack_outbox set generation=generation+1 where connection_id=? and status='PENDING'",old.channel.id);
         db.update("update slack_outbox set status='CANCELLED',last_error='refreshed',claim_token=null,lease_until=null where connection_id=? and status='SENDING'",old.channel.id);
         return connection(old.channel.id).channel;
     }
-    void disconnect(long id){db.update("update slack_connection set webhook_url_encrypted=null,status='DISCONNECTED',disconnected_at=now(),generation=generation+1 where id=?",id);cancel(id,"disconnected");}
-    void switches(long id,Switches s){db.update("update slack_connection set sprint_events=?,task_done=?,project_lifecycle=?,task_created_assigned=?,include_subtasks=? where id=?",s.sprintEvents,s.taskDone,s.projectLifecycle,s.taskCreatedAssigned,s.includeSubtasks,id);
+    void disconnect(long id){db.update("update slack_connection set webhook_url_encrypted=null,bot_token_encrypted=null,file_sync_status='REAUTH_REQUIRED',status='DISCONNECTED',disconnected_at=now(),generation=generation+1 where id=?",id);cancel(id,"disconnected");}
+    void switches(long id,Switches s){db.update("update slack_connection set sprint_events=?,task_done=?,project_lifecycle=?,task_created_assigned=?,include_subtasks=?,file_sync=? where id=?",s.sprintEvents,s.taskDone,s.projectLifecycle,s.taskCreatedAssigned,s.includeSubtasks,s.fileSync,id);
         db.update("""
             update slack_outbox set status='CANCELLED',last_error='switch_disabled',claim_token=null,lease_until=null
             where connection_id=? and status in ('PENDING','SENDING') and
@@ -120,7 +124,7 @@ public class SlackStore {
             """,status,result.error(),(double)delay,status,id,token);
     }
     boolean broken(Connection c){
-        int n=db.update("update slack_connection set status='NEEDS_RECONNECTING',webhook_url_encrypted=null,generation=generation+1 where id=? and generation=? and status='CONNECTED'",c.channel.id,c.generation);
+        int n=db.update("update slack_connection set status='NEEDS_RECONNECTING',webhook_url_encrypted=null,bot_token_encrypted=null,file_sync_status='REAUTH_REQUIRED',generation=generation+1 where id=? and generation=? and status='CONNECTED'",c.channel.id,c.generation);
         if(n==1)cancel(c.channel.id,"needs_reconnecting");return n==1;
     }
     void cleanup(){

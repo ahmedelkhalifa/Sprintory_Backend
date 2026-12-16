@@ -34,13 +34,17 @@ public class SlackClient {
     }
     String authorize(String state) {
         if(!configured())throw SlackException.unavailable();
-        return "https://slack.com/oauth/v2/authorize?client_id="+enc(clientId)+"&scope=incoming-webhook&redirect_uri="+enc(redirect)+"&state="+enc(state);
+        return "https://slack.com/oauth/v2/authorize?client_id="+enc(clientId)+"&scope=incoming-webhook%2Cfiles%3Awrite&redirect_uri="+enc(redirect)+"&state="+enc(state);
     }
     // Deliberately not a record: a generated toString would expose the webhook.
     static final class Installation {
-        final String teamId,teamName,channelId,channelName,webhook,configuration;
+        final String teamId,teamName,channelId,channelName,webhook,configuration,botToken;
         Installation(String teamId,String teamName,String channelId,String channelName,String webhook,String configuration){
+            this(teamId,teamName,channelId,channelName,webhook,configuration,null);
+        }
+        Installation(String teamId,String teamName,String channelId,String channelName,String webhook,String configuration,String botToken){
             this.teamId=teamId;this.teamName=teamName;this.channelId=channelId;this.channelName=channelName;this.webhook=webhook;this.configuration=configuration;
+            this.botToken=SlackFileClient.validBotToken(botToken)?botToken:null;
         }
         @Override public String toString(){return "Slack installation (redacted)";}
     }
@@ -54,16 +58,27 @@ public class SlackClient {
         catch(Exception e){throw SlackException.upstream();}
         if(response.statusCode()>=500||response.statusCode()==429)throw SlackException.upstream();
         if(response.statusCode()!=200)throw SlackException.authorization();
+        return parseInstallation(response.body());
+    }
+    Installation parseInstallation(String body) {
         try {
-            JsonNode root=mapper.readTree(response.body());
+            JsonNode root=mapper.readTree(body);
             if(!root.path("ok").asBoolean(false))throw SlackException.authorization();
             JsonNode team=root.path("team"), hook=root.path("incoming_webhook");
             String teamId=required(team,"id",100),channelId=required(hook,"channel_id",100),url=required(hook,"url",1000);
             if(!teamId.matches("[A-Za-z0-9]+")||!channelId.matches("[A-Za-z0-9]+")||!validWebhook(url))throw SlackException.authorization();
-            String configuration=hook.path("configuration_url").stringValue();
+            String configuration=hook.path("configuration_url").stringValue(null);
             return new Installation(teamId,SlackMessages.safe(required(team,"name",255)),channelId,
-                    SlackMessages.safe(required(hook,"channel",255)),url,validConfiguration(configuration)?configuration:null);
+                    SlackMessages.safe(required(hook,"channel",255)),url,validConfiguration(configuration)?configuration:null,fileToken(root));
         } catch(Exception e){throw SlackException.authorization();}
+    }
+    private static String fileToken(JsonNode root) {
+        String scope=root.path("scope").stringValue(null);
+        String token=root.path("access_token").stringValue(null);
+        if(!"bot".equals(root.path("token_type").stringValue(null))||scope==null||!SlackFileClient.validBotToken(token))return null;
+        boolean granted=java.util.Arrays.stream(scope.split(",")).map(String::strip).anyMatch("files:write"::equals);
+        // Rotating installations are not supported; a short-lived access token is not a durable credential.
+        return granted&&root.path("refresh_token").isMissingNode()&&root.path("expires_in").isMissingNode()?token:null;
     }
     private static String required(JsonNode node,String key,int max){String s=node.path(key).stringValue();if(s==null||s.isBlank()||s.length()>max)throw SlackException.authorization();return s;}
     static boolean validWebhook(String url) {

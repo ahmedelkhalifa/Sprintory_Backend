@@ -25,8 +25,8 @@ public class SlackEventListener {
     public SlackEventListener(SlackStore store,SlackClient client,ObjectMapper mapper,@Value("${app.frontend-url}") String frontend){
         this.store=store;this.client=client;this.mapper=mapper;this.frontend=frontend.replaceAll("/+$","");
     }
-    @EventListener public void on(TaskCreated e){task(e.task(),SlackStore.Kind.TASK_CREATED_ASSIGNED,e.task().getAssignee()==null?"was created":"was created and assigned",actor(e.actor()));}
-    @EventListener public void on(TaskAssigned e){if(!e.initialAssignment())task(e.task(),SlackStore.Kind.TASK_CREATED_ASSIGNED,"was assigned",actor(e.actor()));}
+    @EventListener public void on(TaskCreated e){task(e.task(),SlackStore.Kind.TASK_CREATED_ASSIGNED,e.task().getAssignees().isEmpty()?"was created":"was created and assigned",actor(e.actor()));}
+    @EventListener public void on(TaskAssigned e){if(!e.initialAssignment()&&e.firstInChange())task(e.task(),SlackStore.Kind.TASK_CREATED_ASSIGNED,"was assigned",actor(e.actor()));}
     @EventListener public void on(TaskStatusChanged e){if(e.fromCategory()!=null&&e.fromCategory()!=BoardColumnCategory.DONE&&e.toCategory()==BoardColumnCategory.DONE)task(e.task(),SlackStore.Kind.TASK_DONE,"was moved to Done",e.actorName());}
     @EventListener public void on(SprintStarted e){sprint(e.project(),e.sprintName(),"started",actor(e.actor()),null);}
     @EventListener public void on(SprintCompleted e){sprint(e.project(),e.sprint().getName(),"completed",actor(e.actor()),null);}

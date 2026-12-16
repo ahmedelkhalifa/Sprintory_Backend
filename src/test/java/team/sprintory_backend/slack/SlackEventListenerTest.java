@@ -27,6 +27,13 @@ class SlackEventListenerTest {
         listener.on(new TaskAssigned(task,actor,actor,false));
         verify(store).enqueue(eq(1L),eq(SlackStore.Kind.TASK_CREATED_ASSIGNED),eq(false),contains("was assigned"),isNull());
     }
+    @Test void multipleNewAssigneesEnqueueOneSlackMessage(){
+        User other=User.builder().id(8L).firstName("Other").build();
+        listener.on(new TaskAssigned(task,actor,actor,false,true));
+        listener.on(new TaskAssigned(task,actor,other,false,false));
+        verify(store,times(1)).enqueue(eq(1L),eq(SlackStore.Kind.TASK_CREATED_ASSIGNED),eq(false),contains("was assigned"),isNull());
+        verifyNoMoreInteractions(store);
+    }
     @Test void onlyEnteringDoneIsPostedAndSubtaskIsFlagged(){
         task.setParent(Task.builder().id(9L).build());
         listener.on(new TaskStatusChanged(task,actor,"Sara","A","B",BoardColumnCategory.DONE,BoardColumnCategory.DONE));
