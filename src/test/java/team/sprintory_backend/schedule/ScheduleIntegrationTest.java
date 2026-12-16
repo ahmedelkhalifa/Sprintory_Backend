@@ -150,13 +150,13 @@ class ScheduleIntegrationTest extends AbstractIntegrationTest {
     /** Confirms any schedule conflict, so tests that build conflicts on purpose are not asked. */
     private UpdateTaskRequest dates(LocalDate start, LocalDate due, boolean clear) {
         return new UpdateTaskRequest(null, null, null, null, null, null, null, null,
-                false, false, false, false, false, start, due, clear, true);
+                false, false, false, false, false, start, due, clear, true, null);
     }
 
     /** New dates without confirming, as the frontend's first attempt. */
     private UpdateTaskRequest unconfirmed(LocalDate start, LocalDate due) {
         return new UpdateTaskRequest(null, null, null, null, null, null, null, null,
-                false, false, false, false, false, start, due, false, false);
+                false, false, false, false, false, start, due, false, false, null);
     }
 
     @Test void datesRoundTripHistoryNoOpClearAndDatabaseConstraint() {

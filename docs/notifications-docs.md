@@ -522,7 +522,7 @@ As of 4 Nov 2026, on branch `features/notifications`:
 | 9 Nov 2026 | `SPRINT_OVERDUE` (PMP-41, V16): a daily reminder to the **Scrum Masters only** while the active sprint is past its end date, in the `SPRINT` category so the same switch controls it. |
 | 6 Nov 2026 | A chat mention is its own event, `ProjectChatMentioned`, not `Mentioned` with an optional task: a chat has no task, and `Mentioned` keeps its task. It reuses the `MENTIONED` type and the `MENTION` preference (no migration), and the notification is about the project. |
 | 4 Dec 2026 | Allocations (PMP-52, [allocations-docs.md §6](./allocations-docs.md#6-audit-log-and-notifications)): three types `ALLOCATION_ADDED` / `CHANGED` / `REMOVED` in the existing `PROJECT_MEMBERSHIP` category (V25 adds the types), to the allocated person only. Task allocations point to the task, project allocations to the project. The note is never sent. |
-| 15 Dec 2026 | `GITHUB_MOVE_SKIPPED` (R28, V35) in the existing `STATUS_CHANGE` category: a merged PR left a blocked task, or one with open subtasks, where it was. It goes to the watchers; it has no actor, so the assignee is told too. |
+| 15 Dec 2026 | `GITHUB_MOVE_SKIPPED` (R28, V34) in the existing `STATUS_CHANGE` category: a merged PR left a blocked task, or one with open subtasks, where it was. It goes to the watchers; it has no actor, so the assignee is told too. |
 | 25 Nov 2026 | Retrospectives (PMP-44, [retrospectives-docs.md §6](./retrospectives-docs.md#6-notifications)): three types in the existing `SPRINT` category. Notifications gain a `sprint` snapshot (`sprint_id`, `sprint_name`, no foreign key) and a `SPRINT` open target, which sprint completed/cancelled now use too. A card mention is its own event, `RetroMentioned`, like the chat. The reminder's recipients come from the permission matrix (roles with `RETRO_MANAGE`), and the person who ended the sprint is left out like every actor; so retro managers get two notifications when a sprint ends: the sprint one and the reminder. |
 
 ---
@@ -616,3 +616,8 @@ Code lives in `notification/{events,models,repositories,services,controllers,dto
 `TASK_UNBLOCKED` uses `STATUS_CHANGE` preferences and ordinary task navigation. Message `KEY is no longer blocked.` goes only to the current member assignee, including when the assignee is the actor (an explicit exception to the usual actor-exclusion rule). See [dependencies-docs.md §7](./dependencies-docs.md#7-history-and-notifications).
 
 PMP-186 adds `PROJECT_LIFECYCLE_CHANGED`, `PROJECT_HANDOVER_READY` and `PROJECT_HANDOVER_FAILED`; see [lifecycle API](project-lifecycle-docs.md).
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

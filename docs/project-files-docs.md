@@ -331,7 +331,7 @@ Not included, possible later: project files in the handover export, universal se
 | Part | Status |
 | --- | --- |
 | Contract (this file) | written 15 Dec 2026 |
-| Migration (V35) | written 15 Dec 2026 |
+| Migration (V34) | written 15 Dec 2026 |
 | Models, repositories, shared upload pipeline (`FileUploads`), clean-up | done 15 Dec 2026 |
 | Endpoints 3.1–3.9, Swagger group "Project files" | done 15 Dec 2026 |
 | Tests (service rules, PostgreSQL over HTTP) | open |

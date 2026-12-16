@@ -191,7 +191,23 @@ class TaskApiServiceTest {
         assertEquals(List.of(), response.labels());
         Task created = savedTask();
         verify(events).publishEvent(new TaskCreated(created, user));
-        verify(events).publishEvent(new TaskAssigned(created, user, assignee));
+        verify(events).publishEvent(new TaskAssigned(created, user, assignee, true));
+    }
+
+    @Test
+    void creationNotifiesEachUniqueAssigneeAndMarksOneBatch() {
+        User first = User.builder().id(7L).build();
+        User second = User.builder().id(8L).build();
+        when(projectMemberRepository.existsByProjectIdAndUserId(PROJECT_ID, 7L)).thenReturn(true);
+        when(projectMemberRepository.existsByProjectIdAndUserId(PROJECT_ID, 8L)).thenReturn(true);
+        when(userRepository.getReferenceById(7L)).thenReturn(first);
+        when(userRepository.getReferenceById(8L)).thenReturn(second);
+        TaskResponse response = service.create(user, PROJECT_ID, new CreateTaskRequest("Shared", null, null,
+                null, null, null, null, null, null, List.of(8L, 7L, 8L)));
+        assertEquals(List.of(7L, 8L), response.assigneeIds());
+        Task created = savedTask();
+        verify(events).publishEvent(new TaskAssigned(created, user, first, true, true));
+        verify(events).publishEvent(new TaskAssigned(created, user, second, true, false));
     }
 
     @Test

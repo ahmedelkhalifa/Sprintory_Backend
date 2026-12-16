@@ -36,6 +36,10 @@ public record SprintReportResponse(Header sprint, boolean live, LocalDate today,
     }
 
     /** {@code points} are the ones used in the numbers; title and assignee are current. */
-    public record Item(Long taskId, String key, String title, Integer points, UserRef assignee, boolean deleted) {
+    public record Item(Long taskId, String key, String title, Integer points, UserRef assignee, boolean deleted,
+                       List<UserRef> assignees) {
+        public Item(Long taskId, String key, String title, Integer points, UserRef assignee, boolean deleted) {
+            this(taskId, key, title, points, assignee, deleted, assignee == null ? List.of() : List.of(assignee));
+        }
     }
 }

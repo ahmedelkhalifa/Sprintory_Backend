@@ -73,14 +73,15 @@ public class ProgressReportService {
             throw new ResourceNotFoundException("Milestone not found.");
         }
 
-        List<ProgressGroupRow> rows = repository.groups(projectId, sprintId, milestoneId);
+        List<ProgressGroupRow> rows = repository.totalsGroups(projectId, sprintId, milestoneId);
+        List<ProgressGroupRow> byAssignee = repository.groups(projectId, sprintId, milestoneId);
         Risks risks = new Risks(
                 repository.overdueCount(projectId, sprintId, milestoneId, today, BoardColumnCategory.DONE),
                 repository.blockedCount(projectId, sprintId, milestoneId, BoardColumnCategory.DONE),
                 scheduleService.conflicts(projectId, sprintId, milestoneId).size());
         return new ProgressReportResponse(today, from, to, sprintId, milestoneId,
                 ProgressReportCalculator.summary(rows), ProgressReportCalculator.byType(rows),
-                ProgressReportCalculator.byPriority(rows), ProgressReportCalculator.byAssignee(rows),
+                ProgressReportCalculator.byPriority(rows), ProgressReportCalculator.byAssignee(byAssignee),
                 milestones, risks,
                 ProgressReportCalculator.trend(
                         repository.createdPerDay(projectId, sprintId, milestoneId, from, to),

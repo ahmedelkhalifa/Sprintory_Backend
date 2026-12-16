@@ -56,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Project files (docs/project-files-docs.md) and avatars and logos (docs/images-docs.md) over
- * real HTTP, on a disposable PostgreSQL migrated by Flyway up to V35. Docker must be running.
+ * real HTTP, on a disposable PostgreSQL migrated by Flyway up to V34. Docker must be running.
  * Nothing is rolled back, so every test builds its own workspace.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

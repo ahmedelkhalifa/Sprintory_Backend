@@ -110,7 +110,7 @@ public class TaskApiService {
         Project project = projectAccess.requireActive(projectId, user, ProjectPermission.EDIT_TASKS).project();
         validateDates(request.startDate(), request.dueDate(), false);
         if (request.startDate() != null) requireDateEditing(project);
-        User assignee = (request.assigneeId() == null) ? null : requireAssignee(projectId, request.assigneeId());
+        Set<User> assignees = TaskAssignees.resolve(request.assigneeIds(), request.assigneeId(), false, id -> requireAssignee(projectId, id));
         // Check the description and its mentions before anything is written.
         RichTextDocument description = content.parseDescription(request.description());
         Set<Long> mentioned = content.newMentions(project, description, null);
@@ -131,7 +131,7 @@ public class TaskApiService {
                 .type(request.type() != null ? request.type() : TaskType.TASK)
                 .priority(request.priority() != null ? request.priority() : TaskPriority.MEDIUM)
                 .status(status)
-                .assignee(assignee)
+                .assignees(assignees)
                 .estimate(request.estimate())
                 .startDate(request.startDate())
                 .dueDate(request.dueDate())
@@ -144,8 +144,10 @@ public class TaskApiService {
         recordDateChange(task, TaskHistoryField.START_DATE, null, task.getStartDate(), user);
         recordDateChange(task, TaskHistoryField.DUE_DATE, null, task.getDueDate(), user);
         events.publishEvent(new TaskCreated(task, user));
-        if (assignee != null) {
-            events.publishEvent(new TaskAssigned(task, user, assignee));
+        boolean firstAssignment = true;
+        for (User assignee : task.orderedAssignees()) {
+            events.publishEvent(new TaskAssigned(task, user, assignee, true, firstAssignment));
+            firstAssignment = false;
         }
         content.publishMentions(task, user, mentioned, description);
         return TaskResponse.from(task);
@@ -230,18 +232,8 @@ public class TaskApiService {
                 task.setBoardPosition(position);
             }
         }
-        // Only a change to another person notifies; clearing or re-setting the same one does not.
-        User newAssignee = null;
-        if (request.clearAssignee()) {
-            task.setAssignee(null);
-        } else if (request.assigneeId() != null) {
-            Long oldAssigneeId = (task.getAssignee() == null) ? null : task.getAssignee().getId();
-            User assignee = requireAssignee(projectId, request.assigneeId());
-            if (!assignee.getId().equals(oldAssigneeId)) {
-                newAssignee = assignee;
-            }
-            task.setAssignee(assignee);
-        }
+        List<User> addedAssignees = TaskAssignees.update(task, request.assigneeIds(), request.assigneeId(),
+                request.clearAssignee(), id -> requireAssignee(projectId, id));
         if (request.clearEstimate()) {
             task.setEstimate(null);
         } else if (request.estimate() != null) {
@@ -267,8 +259,10 @@ public class TaskApiService {
         statusHistory.recordChanges(task, before, TaskSnapshot.of(task), user);
         // Flush now so the response carries the new updatedAt.
         TaskResponse saved = responseWithProgress(taskRepository.saveAndFlush(task));
-        if (newAssignee != null) {
-            events.publishEvent(new TaskAssigned(task, user, newAssignee));
+        boolean firstAssignment = true;
+        for (User newAssignee : addedAssignees) {
+            events.publishEvent(new TaskAssigned(task, user, newAssignee, false, firstAssignment));
+            firstAssignment = false;
         }
         content.publishMentions(task, user, mentioned, description);
         if (changedColumn) unblocked.after(projectId, previouslyBlocked, user);
@@ -433,7 +427,7 @@ public class TaskApiService {
                 .filter(column -> column.getCategory() == BoardColumnCategory.DONE)
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("A board always keeps a DONE column."));
-        User assignee = task.getAssignee();
+        User assignee = task.getAssignees().size() == 1 ? task.getAssignee() : null;
         String actorName = "GitHub (PR #" + prNumber + ")"
                 + (assignee == null ? "" : " - " + AuditTarget.displayName(assignee));
         // The column's last rank is read while the task is still in its old column. Subtasks are

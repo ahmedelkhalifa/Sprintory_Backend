@@ -607,8 +607,8 @@ Migration `V31__integrations.sql`:
 | 11 Dec 2026 | **Auto-move actor:** `GitHub (PR #n) - <assignee>` with the assignee's id, or `GitHub (PR #n)` with no id. `task_history.actor_id` became nullable. |
 | 11 Dec 2026 | **Open subtasks or open blockers skip the auto-move**: the confirmation a manual move needs cannot be given by a webhook. |
 | 11 Dec 2026 | **Auto-move is a project setting**, not per repository (the story: "the PM can turn it off per project"). Only top-level tasks move. |
-| 15 Dec 2026 | **A skipped auto-move is no longer silent** (feedback): a task left behind because it is blocked or has open subtasks sends `GITHUB_MOVE_SKIPPED` to its watchers, with the blockers' keys and the number of open subtasks (V35). Already-done tasks and auto-move turned off send nothing. **Subtasks now move too**, before the tasks of the same PR; this replaces "only top-level tasks move" above. |
-| 16 Dec 2026 | **Commits can be linked by their branch** (feedback): a project setting `branchCommits`, off by default so nothing changes until a Project Manager turns it on, switched on the same endpoint as auto-move and audited the same way (V35). The push's own branch is used, not earlier `BRANCH` links, so it also works for branches created before the repository was connected. |
+| 15 Dec 2026 | **A skipped auto-move is no longer silent** (feedback): a task left behind because it is blocked or has open subtasks sends `GITHUB_MOVE_SKIPPED` to its watchers, with the blockers' keys and the number of open subtasks (V34). Already-done tasks and auto-move turned off send nothing. **Subtasks now move too**, before the tasks of the same PR; this replaces "only top-level tasks move" above. |
+| 16 Dec 2026 | **Commits can be linked by their branch** (feedback): a project setting `branchCommits`, off by default so nothing changes until a Project Manager turns it on, switched on the same endpoint as auto-move and audited the same way (V34). The push's own branch is used, not earlier `BRANCH` links, so it also works for branches created before the repository was connected. |
 | 11 Dec 2026 | **One repository may be connected to several projects**; each links its own keys. Max 5 active connections per project. |
 | 11 Dec 2026 | **Feeds:** one personal (any user, own assigned tasks) and one per project (new `CALENDAR_FEED`, every role but Viewer) per user. Regenerating replaces the token in place; delete removes the row. No `revoked_at` column (the story's table had one): a deleted token simply does not exist. |
 | 11 Dec 2026 | **Read-only projects drop out of the personal feed too**, not only the project feed. |
@@ -631,5 +631,10 @@ Migration `V31__integrations.sql`:
 | Task links endpoint, `TaskResponse.pullRequest` | done 11 Dec 2026 (`GitHubIntegrationController`, `TaskApiService.pullRequestsOf`) |
 | Calendar feeds (endpoints, download, rate limit, clean-up on removal) | done 12 Dec 2026 (`CalendarFeedService`, `CalendarRenderer`, `CalendarFeedController`, shared `common/SlidingWindowRateLimiter`) |
 | Tests | done 12 Dec 2026 (`TaskKeyExtractorTest`, `GitHubSignatureTest`, `GitHubWebhookServiceTest`, `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`, `CalendarFeedServiceTest`, `CalendarRendererTest`, auto-move in `TaskApiServiceTest`, matrix in `ProjectRoleTest`); `clean verify` green after merging main, 1325 tests |
-| Branch commits switch (`branchCommits`) | done 16 Dec 2026 (V35, `GitHubIntegrationService.setAutoMove`, `GitHubEventProcessor.pushed`; tests in `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`) |
+| Branch commits switch (`branchCommits`) | done 16 Dec 2026 (V34, `GitHubIntegrationService.setAutoMove`, `GitHubEventProcessor.pushed`; tests in `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`) |
 | Manual end-to-end run (smee.io, a real repository, Google Calendar) | not started |
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

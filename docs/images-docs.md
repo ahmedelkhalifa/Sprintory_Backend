@@ -196,7 +196,7 @@ Every error uses the shared shape from [API conventions §4](./api-conventions.m
 | Part | Status |
 | --- | --- |
 | Contract (this file) | written 15 Dec 2026 |
-| Migration (V35: `avatar_key`, `logo_key` ×2) | written 15 Dec 2026 |
+| Migration (V34: `avatar_key`, `logo_key` ×2) | written 15 Dec 2026 |
 | Shared upload pipeline, `ImageService`, controller, Swagger group "Avatars and logos" | done 15 Dec 2026 |
 | Clean-up counts the new keys | done 15 Dec 2026 |
 | Tests (service rules, PostgreSQL over HTTP) | open |

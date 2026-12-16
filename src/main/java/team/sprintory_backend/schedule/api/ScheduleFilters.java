@@ -21,7 +21,7 @@ public record ScheduleFilters(Long assigneeId, Long statusId, BoardColumnCategor
 
     public boolean matches(ScheduleTask task) {
         return task.scheduled()
-                && (assigneeId == null || Objects.equals(assigneeId, task.assigneeId()))
+                && (assigneeId == null || task.assignees().stream().anyMatch(person -> Objects.equals(assigneeId, person.id())))
                 && (statusId == null || Objects.equals(statusId, task.statusId()))
                 && (statusCategory == null || statusCategory == task.statusCategory())
                 && (milestoneId == null || Objects.equals(milestoneId, task.milestoneId()))

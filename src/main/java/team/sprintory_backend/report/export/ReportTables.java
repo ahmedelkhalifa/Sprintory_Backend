@@ -57,7 +57,7 @@ final class ReportTables {
         return row(label,amount == null ? null : amount.tasks(),amount == null ? null : amount.points());
     }
     private static void sprintItems(List<Table> result, String key, String title, List<SprintReportResponse.Item> items) {
-        if (items != null) result.add(detail(key,title,"Task key|Title|Points|Assignee|Deleted",rows(items,x -> row(x.key(),x.title(),x.points(),name(x.assignee()),x.deleted()))));
+        if (items != null) result.add(detail(key,title,"Task key|Title|Points|Assignee|Deleted",rows(items,x -> row(x.key(),x.title(),x.points(),x.assignees().stream().map(a -> a.name()).collect(java.util.stream.Collectors.joining(", ")),x.deleted()))));
     }
     static List<Table> burndown(BurndownResponse r) {
         var s = r.summary();

@@ -169,7 +169,7 @@ public class ScheduleService {
             String hint = parts.isEmpty() ? null : String.join("; ", parts) + ", set dates to see it on the chart";
             return new UnscheduledTask(row.id(), row.key(), row.title(), row.type(), row.statusCategory(),
                     row.statusId(), row.statusName(), row.assigneeId(), row.assignee(), row.sprintId(), row.milestoneId(),
-                    List.copyOf(blockers), List.copyOf(blocked), hint);
+                    List.copyOf(blockers), List.copyOf(blocked), hint, row.assignees());
         }).toList();
     }
 }

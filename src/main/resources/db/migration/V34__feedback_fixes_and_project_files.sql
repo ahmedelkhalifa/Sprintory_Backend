@@ -1,5 +1,4 @@
--- Feedback fixes and project files (15 Dec 2026). One migration for this branch; V32–V34 are
--- reserved for other work in progress.
+-- Feedback fixes and project files (15 Dec 2026), one migration for the whole branch.
 
 -- 1. GitHub auto-move (R28, docs/integrations-docs.md §4.5): a merged pull request that leaves a
 --    blocked task, or one with open subtasks, where it was tells the task's watchers why.
