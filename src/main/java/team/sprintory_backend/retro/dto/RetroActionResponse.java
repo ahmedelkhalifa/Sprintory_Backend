@@ -22,6 +22,12 @@ public record RetroActionResponse(Long id, Long itemId, Instant createdAt, TaskR
                           RetroUser assignee,
                           Long sprintId,
                           String sprintName,
-                          boolean deleted) {
+                          boolean deleted,
+                          java.util.List<RetroUser> assignees) {
+        public TaskRef(Long id, String key, String title, String statusName, BoardColumnCategory statusCategory,
+                       RetroUser assignee, Long sprintId, String sprintName, boolean deleted) {
+            this(id, key, title, statusName, statusCategory, assignee, sprintId, sprintName, deleted,
+                    assignee == null ? java.util.List.of() : java.util.List.of(assignee));
+        }
     }
 }

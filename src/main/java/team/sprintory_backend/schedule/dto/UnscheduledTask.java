@@ -8,4 +8,4 @@ import java.util.List;
 public record UnscheduledTask(Long id, String key, String title, TaskType type,
                               BoardColumnCategory statusCategory, Long statusId, String statusName,
                               Long assigneeId, String assignee, Long sprintId, Long milestoneId,
-                              List<String> blockerKeys, List<String> blockedTaskKeys, String hint) {}
+                              List<String> blockerKeys, List<String> blockedTaskKeys, String hint, List<team.sprintory_backend.common.dto.UserRef> assignees) {}

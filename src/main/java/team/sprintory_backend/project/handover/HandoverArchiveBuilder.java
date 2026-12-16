@@ -29,7 +29,7 @@ class HandoverArchiveBuilder {
     static final long MAX_ZIP_BYTES = 600L * 1024 * 1024;
     private static final long BUILD_NANOS = Duration.ofMinutes(10).toNanos();
     static final List<String> TASK_COLUMNS = List.of("id","key","title","type","priority","statusId","statusName","statusCategory",
-            "closedAsWontDo","assigneeId","assigneeName","estimate","estimateMinutes","description","parentTaskId","sprintId",
+            "closedAsWontDo","assigneeId","assigneeName","assigneeIds","assignees","estimate","estimateMinutes","description","parentTaskId","sprintId",
             "milestoneId","startDate","dueDate","createdAt","updatedAt","carriedOverCount","labels");
     private final AttachmentStorage storage;
     private final ObjectMapper json;

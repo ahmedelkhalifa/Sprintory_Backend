@@ -1,5 +1,9 @@
 package team.sprintory_backend.workspace.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,6 +26,7 @@ import team.sprintory_backend.workspace.services.InvitationService;
  * R02 invitation endpoints. Tokens travel in the request body, never the URL, so they stay out
  * of request logs. {@code /invitations/lookup} is the only one open without login.
  */
+@Tag(name = "Workspaces")
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
@@ -29,6 +34,8 @@ public class InvitationController {
 
     private final InvitationService invitationService;
 
+    @Operation(summary = "Invite people by email (workspace admin)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping("/workspaces/{workspaceId}/invitations")
     public ResponseEntity<InvitationsSentResponse> invite(@AuthenticationPrincipal AppUserDetails principal,
                                                           @PathVariable Long workspaceId,
@@ -37,11 +44,14 @@ public class InvitationController {
                 .body(invitationService.invite(principal.getUser(), workspaceId, request));
     }
 
+    @Operation(summary = "Show an invitation before logging in")
+    @SecurityRequirements
     @PostMapping("/invitations/lookup")
     public InvitationLookupResponse lookup(@Valid @RequestBody InvitationTokenRequest request) {
         return invitationService.lookup(request.token());
     }
 
+    @Operation(summary = "Accept an invitation and join the workspace")
     @PostMapping("/invitations/accept")
     public WorkspaceResponse accept(@AuthenticationPrincipal AppUserDetails principal,
                                     @Valid @RequestBody InvitationTokenRequest request) {

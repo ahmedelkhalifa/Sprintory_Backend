@@ -150,3 +150,8 @@ All errors have the common `{status,code,message,path,timestamp}` shape (and opt
 - `V22__sprint_daily_snapshots.sql` (PMP-42) adds `sprint_daily_snapshots`, one row per sprint and day, unique on `(sprint_id, snapshot_date)`, cascading from `sprints` ([burndown-docs.md §8](./burndown-docs.md#8-data-model)).
 
 **Verification:** run `bash ./mvnw clean verify` with PostgreSQL/Testcontainers available. Do not report a green test suite until that command succeeds on the target branch.
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

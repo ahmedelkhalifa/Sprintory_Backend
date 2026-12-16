@@ -345,6 +345,16 @@ Bad credentials and unknown email return an **identical** body on purpose — th
 
 Services should let their exceptions propagate; the advice maps them.
 
+## API documentation (Swagger)
+
+springdoc generates it from the controllers: Swagger UI at `/swagger-ui.html`, JSON at `/v3/api-docs`. **Dev only**: `application-prod.properties` switches both off. It shows the shape of each endpoint; the `docs/*-docs.md` contracts stay the source for rules, permissions and error codes.
+
+- **Every new endpoint needs `@Operation(summary = "...")`**, one line, with who may call it in brackets when that is narrower than any member. `OpenApiDocsIntegrationTest` fails without it.
+- A new controller needs `@Tag(name = "...")` naming a group listed in `config/OpenApiConfig.groups()` (description, contract link and page order live there, never on the controller).
+- A 201 or 202 set through `ResponseEntity` is invisible to springdoc: add `@ApiResponse(responseCode = "201", useReturnTypeSchema = true)`. `ResponseEntity<Void>` is shown as 204 automatically.
+- Endpoints open without login need an empty `@SecurityRequirements` (no lock); file downloads declare a binary `@Content` with `mediaType = "*/*"`: Swagger sends that as `Accept`, and a narrower type would turn our JSON errors into a misleading 401.
+- `OpenApiConfig` documents `Pageable` as `page` and `size` only, and names nested types after their parent (`WorkloadResponse.Person`), because equal simple names would overwrite each other.
+
 ## Conventions in this codebase
 
 - Packages are grouped by feature, then by kind: `user/{models,repositories}`, `workspace/{models,repositories,services,controllers,dto,exceptions}`, `team/{models,repositories,services,controllers,dto}`, `project/{models,repositories,services,controllers,dto,exceptions,strategy}`, `task/{models,repositories,services,controllers,dto,api}`, `search/{controllers,dto,services,repositories}`, `sprint/{models,repositories,services,controllers,dto,exceptions}`, `retro/{models,repositories,services,controllers,dto,exceptions}`, `milestone/{models,repositories,services,controllers,dto,exceptions}`, `allocation/{models,repositories,services,controllers,dto,exceptions}`, `report/{controllers,dto,services,repositories}`, `health/{controllers,dto,services}`, `github/{models,repositories,services,controllers,dto,exceptions}`, `calendar/{models,repositories,services,controllers,dto,exceptions}`, `audit/{models,repositories,services,controllers,dto}` (plus `BaseEntity`/`AuditorProvider` at its root), `notification/{events,models,repositories,services,controllers,dto,email}`, `comment/{models,repositories,services,controllers,dto}`, `mention/{services,controllers,dto,exceptions}`, `chat/{models,repositories,services,controllers,dto,events,websocket}`, `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`, `common/` for cross-feature helpers (`PageResponse`, `Pageables`, `richtext/`, `dto/UserRef` for `{id, name}` of a person, `SlidingWindowRateLimiter` for in-memory per-key limits), `security/auth/{models,repositories,services}`, `security/{config,handlers,jwt,oauth2,userdetails,exceptions}`. Put a new class in the matching subfolder rather than at the package root.

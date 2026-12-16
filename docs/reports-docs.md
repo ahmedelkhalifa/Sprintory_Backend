@@ -548,3 +548,8 @@ As of 8 Dec 2026:
 ## Exporting reports (PMP-56)
 
 See [report-exports-docs.md](report-exports-docs.md) for all six export endpoints, the renderer and limits, audit behavior, and test instructions. Exporters reuse these report services, not duplicate calculations.
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

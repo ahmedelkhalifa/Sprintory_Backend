@@ -101,6 +101,54 @@ class TaskIntegrationTest extends AbstractIntegrationTest {
         entityManager.flush();
     }
 
+    @Test
+    void multipleAssignmentsPersistFilterAndReplaceAsASet() {
+        var ids = java.util.stream.Stream.of(owner.getId(), grace.getId()).sorted().toList();
+        var task = tasks.create(owner, scrum.id(), new CreateTaskRequest("Shared work", null, null, null,
+                3, null, null, null, null, List.of(grace.getId(), owner.getId(), grace.getId())));
+        var child = subtasks.create(owner, scrum.id(), task.id(), new CreateSubtaskRequest("Shared child", null,
+                null, null, null, null, ids));
+        assertEquals(ids, task.assigneeIds());
+        assertEquals(ids, child.assigneeIds());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(ids, tasks.get(owner, scrum.id(), task.id()).assigneeIds());
+        for (Long id : ids) {
+            assertEquals(List.of(task.key()), keys(scrum, filters(null, null, null, id, null), TaskListOrder.NEWEST));
+        }
+        var updated = tasks.update(owner, scrum.id(), task.id(), assignment(List.of(grace.getId())));
+        assertEquals(List.of(grace.getId()), updated.assigneeIds());
+        assertEquals(List.of(), tasks.update(owner, scrum.id(), task.id(), assignment(List.of())).assigneeIds());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(List.of(), tasks.get(owner, scrum.id(), task.id()).assigneeIds());
+        assertEquals(ids, tasks.get(owner, scrum.id(), child.id()).assigneeIds());
+    }
+
+    @Test
+    void removingOneProjectMemberKeepsOtherAssignments() {
+        var task = tasks.create(owner, scrum.id(), new CreateTaskRequest("Shared", null, null, null,
+                null, null, null, null, null, List.of(owner.getId(), grace.getId())));
+        entityManager.flush();
+        entityManager.clear();
+        projects.removeMember(owner, scrum.id(), grace.getId());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(List.of(owner.getId()), tasks.get(owner, scrum.id(), task.id()).assigneeIds());
+    }
+
+    @Test
+    void multiAssignmentRejectsNonProjectMember() {
+        assertThrows(BadRequestException.class, () -> tasks.create(owner, kanban.id(),
+                new CreateTaskRequest("Invalid", null, null, null, null, null, null, null, null,
+                        List.of(owner.getId(), grace.getId()))));
+    }
+
+    private static UpdateTaskRequest assignment(List<Long> ids) {
+        return new UpdateTaskRequest(null, null, null, null, null, null, null, null,
+                false, false, false, false, false, null, null, false, ids);
+    }
+
     // --- Sprint 2: PMP-125 persistent column editing and WIP ---
 
     @Test

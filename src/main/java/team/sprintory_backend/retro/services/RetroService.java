@@ -381,7 +381,8 @@ public class RetroService {
                 : new RetroActionResponse.TaskRef(task.getId(), task.getKey(), task.getTitle(),
                         task.getStatus().getName(), task.getStatus().getCategory(), RetroUser.of(task.getAssignee()),
                         task.getSprint() == null ? null : task.getSprint().getId(),
-                        task.getSprint() == null ? null : task.getSprint().getName(), false);
+                        task.getSprint() == null ? null : task.getSprint().getName(), false,
+                        task.orderedAssignees().stream().map(RetroUser::of).toList());
         RetroItem card = action.getItem();
         return new RetroActionResponse(action.getId(), card == null || card.isDeleted() ? null : card.getId(),
                 action.getCreatedAt(), ref);

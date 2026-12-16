@@ -1,5 +1,7 @@
 package team.sprintory_backend.schedule.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,12 +19,14 @@ import team.sprintory_backend.task.models.TaskType;
 
 import java.time.LocalDate;
 
+@Tag(name = "Schedule")
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/schedule")
 @RequiredArgsConstructor
 public class ScheduleController {
     private final ScheduleService schedule;
 
+    @Operation(summary = "Get the Gantt chart data of a project")
     @GetMapping
     public ScheduleResponse get(@AuthenticationPrincipal AppUserDetails principal, @PathVariable Long projectId,
                                 @RequestParam(required = false) Long assigneeId,

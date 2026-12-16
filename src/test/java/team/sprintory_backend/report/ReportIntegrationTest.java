@@ -94,6 +94,18 @@ class ReportIntegrationTest extends AbstractIntegrationTest {
         em.flush();
     }
 
+    @Test void sharedTaskCountsOnceInOverallTotalsAndOnceForEachAssignee() {
+        tasks.create(pm, scrumId, new CreateTaskRequest("Shared", null, null, null, 5,
+                null, null, null, null, List.of(pm.getId(), sm.getId())));
+        em.flush();
+        em.clear();
+        var report = progress.progress(pm, scrumId, null, null, null, null);
+        assertEquals(1, report.summary().totalTasks());
+        assertEquals(5, report.summary().totalPoints());
+        assertEquals(2, report.byAssignee().size());
+        assertTrue(report.byAssignee().stream().allMatch(row -> row.totalTasks() == 1 && row.totalPoints() == 5));
+    }
+
     @Test void aTaskCompletedTwiceCountsOnceInTheWeekOfItsLastCompletion() {
         // AC 15: done on 3 November, reopened, done again on 17 November.
         TaskResponse task = createTask("Twice", 3);

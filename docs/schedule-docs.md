@@ -98,3 +98,8 @@ V20 adds nullable DATE columns, paired-date/inclusive-order CHECK, `(project_id,
 | 26 | 500-row backend/HTTP test passed: 9 ms backend read, 32 ms HTTP read and JSON parse; frontend verification pending |
 
 Verification on 26 November 2026: clean Maven build succeeded (1,066 tests; 0 failures, 0 errors, 0 skipped). Flyway applied all 20 migrations on PostgreSQL 16.15. The 500-task / 499-dependency integration benchmark measured 9 ms for the backend read and 32 ms for HTTP read and JSON parsing on the local test machine. End-to-end frontend performance remains to be verified. Milestone integration was added on 27 November 2026 (PMP-46). To reproduce, run `bash ./mvnw -B clean verify` with Docker running.
+
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.

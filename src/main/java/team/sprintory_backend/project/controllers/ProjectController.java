@@ -1,5 +1,8 @@
 package team.sprintory_backend.project.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +36,7 @@ import team.sprintory_backend.security.userdetails.AppUserDetails;
  * R02 project endpoints. Creating and listing live under the workspace a project belongs to;
  * everything else is addressed by project id. Access rules live in the service, not here.
  */
+@Tag(name = "Projects")
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
@@ -41,6 +45,8 @@ public class ProjectController {
     private final ProjectService projectService;
     private final ProjectBoardService projectBoardService;
 
+    @Operation(summary = "Create a project with its board (any workspace member)")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @PostMapping("/workspaces/{workspaceId}/projects")
     public ResponseEntity<ProjectResponse> create(@AuthenticationPrincipal AppUserDetails principal,
                                                   @PathVariable Long workspaceId,
@@ -50,6 +56,7 @@ public class ProjectController {
     }
 
     /** {@code ?q=} searches the project name; {@code ?page=&size=} pages (max 100). */
+    @Operation(summary = "List or search projects (workspace admins see all, members only their own)")
     @GetMapping("/workspaces/{workspaceId}/projects")
     public PageResponse<ProjectResponse> list(@AuthenticationPrincipal AppUserDetails principal,
                                               @PathVariable Long workspaceId,
@@ -62,12 +69,14 @@ public class ProjectController {
                 : projectService.list(principal.getUser(), workspaceId, q, pageable);
     }
 
+    @Operation(summary = "Get a project")
     @GetMapping("/projects/{projectId}")
     public ProjectResponse get(@AuthenticationPrincipal AppUserDetails principal, @PathVariable Long projectId) {
         return projectService.get(principal.getUser(), projectId);
     }
 
     /** Name and description; a field left out is unchanged. */
+    @Operation(summary = "Change a project's name and description (Project Manager / workspace admin)")
     @PatchMapping("/projects/{projectId}")
     public ProjectResponse update(@AuthenticationPrincipal AppUserDetails principal,
                                   @PathVariable Long projectId,
@@ -76,6 +85,7 @@ public class ProjectController {
     }
 
     /** Board metadata and workflow columns; only project members with VIEW_WORK may read it. */
+    @Operation(summary = "Get the board with its columns and task counts")
     @GetMapping("/projects/{projectId}/board")
     public ProjectBoardResponse board(@AuthenticationPrincipal AppUserDetails principal,
                                       @PathVariable Long projectId) {
@@ -83,6 +93,7 @@ public class ProjectController {
     }
 
     /** {@code ?q=} searches first name, last name and email; {@code ?page=&size=} pages (max 100). */
+    @Operation(summary = "List or search the members of a project")
     @GetMapping("/projects/{projectId}/members")
     public PageResponse<ProjectMemberResponse> listMembers(@AuthenticationPrincipal AppUserDetails principal,
                                                            @PathVariable Long projectId,
@@ -91,6 +102,7 @@ public class ProjectController {
         return projectService.listMembers(principal.getUser(), projectId, q, pageable);
     }
 
+    @Operation(summary = "Add people to a project (Project Manager / workspace admin)")
     @PostMapping("/projects/{projectId}/members")
     public ResponseEntity<Void> addMembers(@AuthenticationPrincipal AppUserDetails principal,
                                            @PathVariable Long projectId,
@@ -100,6 +112,7 @@ public class ProjectController {
     }
 
     /** Copies the team's current members into the project; it does not link the team. */
+    @Operation(summary = "Add a whole team to a project (Project Manager / workspace admin)")
     @PostMapping("/projects/{projectId}/teams")
     public ResponseEntity<Void> addTeam(@AuthenticationPrincipal AppUserDetails principal,
                                         @PathVariable Long projectId,
@@ -109,6 +122,7 @@ public class ProjectController {
     }
 
     /** R03: replaces the member's role set; authorization and last-manager checks live in the service. */
+    @Operation(summary = "Set a member's project roles (Project Manager / workspace admin)")
     @PutMapping("/projects/{projectId}/members/{userId}/roles")
     public ProjectMemberResponse setRoles(@AuthenticationPrincipal AppUserDetails principal,
                                           @PathVariable Long projectId,
@@ -117,6 +131,7 @@ public class ProjectController {
         return projectService.setRoles(principal.getUser(), projectId, userId, request.roles());
     }
 
+    @Operation(summary = "Remove a person from a project (Project Manager / workspace admin)")
     @DeleteMapping("/projects/{projectId}/members/{userId}")
     public ResponseEntity<Void> removeMember(@AuthenticationPrincipal AppUserDetails principal,
                                              @PathVariable Long projectId,

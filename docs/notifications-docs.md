@@ -615,3 +615,7 @@ PMP-186 adds `PROJECT_LIFECYCLE_CHANGED`, `PROJECT_HANDOVER_READY` and `PROJECT_
 
 
 R28 Slack adds `SLACK_NEEDS_RECONNECTING` (category `PROJECT_MEMBERSHIP`): a bell notification to current PMs once per broken connection episode, plus an email when enabled by their category preference. Its target is the project, and the message contains channel/workspace display names only; never credentials. See [Slack integration](slack-docs.md).
+
+## SPR-184 — Multiple assignees
+
+The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.
