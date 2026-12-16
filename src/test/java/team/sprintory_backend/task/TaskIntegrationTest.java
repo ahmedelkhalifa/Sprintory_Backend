@@ -146,7 +146,7 @@ class TaskIntegrationTest extends AbstractIntegrationTest {
 
     private static UpdateTaskRequest assignment(List<Long> ids) {
         return new UpdateTaskRequest(null, null, null, null, null, null, null, null,
-                false, false, false, false, false, null, null, false, ids);
+                false, false, false, false, false, null, null, false, false, ids);
     }
 
     // --- Sprint 2: PMP-125 persistent column editing and WIP ---

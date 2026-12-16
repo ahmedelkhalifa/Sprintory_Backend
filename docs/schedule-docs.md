@@ -62,7 +62,7 @@ Invalid enum/date/ID/window inputs return 400. No pagination: the endpoint retur
 - `tasks` contains live top-level tasks only, ordered by start date then ID. No description/labels or subtask rows. `assignee` is a display name or null; use `assigneeId` for filtering. `statusCategory` is stable semantics, while `statusId` and `statusName` identify the actual column (use an icon, not just color). Use calendar-day arithmetic and inclusive finish (`end = dueDate + 1 day` for drawing bar width).
 - `dependencies` contains only links whose two endpoints are visible and scheduled. Deleted tasks and retained links touching them are excluded from Timeline. An arrow goes from the inclusive finish edge of `blockerId` to the start of `blockedId`. DONE dependencies remain visible unless a row is hidden.
 - `unscheduled` includes live top-level tasks with no dates, sorted by ID. Hints cover both incoming and outgoing live dependencies, including DONE links; this is informational, not an open-blocker count. Hints are null if no links.
-- `conflicts` are computed from the complete live project schedule, then narrowed to conflicts with at least one visible task ID. They can contain a hidden counterpart, even though its arrow is absent. Paint visible bars identified by `taskIds` and arrows identified by `dependencyId`. For dependency conflicts IDs are `[blockerId, blockedId]`; for milestone conflicts there is one task ID. Scroll to the blocked row if visible, otherwise the visible blocker. Tooltips use `message`. Never prevent saving because of a conflict.
+- `conflicts` are computed from the complete live project schedule, then narrowed to conflicts with at least one visible task ID. They can contain a hidden counterpart, even though its arrow is absent. Paint visible bars identified by `taskIds` and arrows identified by `dependencyId`. For dependency conflicts IDs are `[blockerId, blockedId]`; for milestone conflicts there is one task ID. Scroll to the blocked row if visible, otherwise the visible blocker. Tooltips use `message`. A date edit that would create a new conflict asks for confirmation first ([§5](#5-confirming-a-schedule-conflict)); the Timeline itself is read-only.
 
 ## 3. Conflict calculation
 
@@ -78,13 +78,51 @@ Milestones and the task link are defined in [milestones-docs.md](./milestones-do
 - A `MILESTONE` conflict: an open scheduled task whose `dueDate` is after its milestone's `targetDate` (same day is fine), message "`KEY` ends after milestone `name`". A diamond links to the milestone page (`/projects/{projectId}/milestones/{milestoneId}`, [milestones-docs.md §7.2](./milestones-docs.md#72-milestone-page)).
 - Covered by `ScheduleIntegrationTest.milestonesAreDiamondsFilterRowsAndRaiseConflicts` (real milestones, filter, conflict, delete).
 
-## 5. Database and performance
+## 5. Confirming a schedule conflict
+
+Added 15 Dec 2026 (feedback). Like a blocked task's move (`BLOCKED_TASK_CONFIRMATION_REQUIRED`, [dependencies-docs.md](./dependencies-docs.md)), new dates that would give a task a conflict it does not have yet are not saved until the user confirms.
+
+**When it asks.** On `PATCH /api/v1/projects/{projectId}/tasks/{taskId}` with `startDate` and `dueDate` different from the current ones:
+
+1. The project's schedule is evaluated twice with the §3 rules, once with the task's current dates and once with the new ones. Only conflicts involving this task count, on either side of a dependency: a blocked task that would start too early, and also a blocker whose due date would move past the start of a task it blocks.
+2. A conflict is the same when its `type`, `dependencyId` and `milestoneId` are. A conflict the task already has never asks again, even if the new dates make it worse.
+3. If the same request moves the task to another column, that column's category is used: moving a task to a `DONE` column with new dates never raises a milestone conflict, and a `DONE` blocker never conflicts. A `DONE` *blocked* task with an open blocker still conflicts, exactly as on the Timeline.
+4. New conflicts and no `"confirmScheduleConflict": true` give `409 SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED`. **Nothing is saved**, including the other fields of the request.
+5. With `"confirmScheduleConflict": true` the request saves exactly as before.
+
+**It never asks** for `clearDates`, for dates equal to the current ones, for task creation (`POST`), or for subtasks (they are not on the Timeline and are edited through their own endpoint). Every earlier error comes first: `400` validation, `403` permission, `409 CONFLICT` / `WORKSPACE_ARCHIVED` for a read-only project or workspace.
+
+**Response body.** The usual error fields plus `conflicts`, in the `GET /schedule` shape with the tasks and dates that clash. `blocker` and `blocked` appear on `DEPENDENCY` conflicts, `milestone` on `MILESTONE` conflicts; dates are the ones the request would save:
+
+```json
+{
+  "status": 409,
+  "code": "SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED",
+  "message": "These dates create a schedule conflict. Save anyway?",
+  "path": "/api/v1/projects/3/tasks/11",
+  "conflicts": [
+    {"type":"DEPENDENCY","taskIds":[10,11],"dependencyId":21,"milestoneId":null,
+     "message":"PMP-11 starts before PMP-10 ends",
+     "blocker":{"id":10,"key":"PMP-10","title":"Backend","dueDate":"2026-11-10"},
+     "blocked":{"id":11,"key":"PMP-11","title":"Frontend","startDate":"2026-11-09"}},
+    {"type":"MILESTONE","taskIds":[11],"dependencyId":null,"milestoneId":4,
+     "message":"PMP-11 ends after milestone Beta release",
+     "milestone":{"id":4,"name":"Beta release","targetDate":"2026-11-20"}}
+  ]
+}
+```
+
+**Frontend flow.** Show the conflicts (for example "PMP-11 would start before PMP-10 ends (10 Nov)") with *Save anyway* and *Cancel*. *Save anyway* resends the **same** body with `confirmScheduleConflict: true`. The flags combine: the schedule check runs before the column checks, so a request that also moves the task may then answer `BLOCKED_TASK_CONFIRMATION_REQUIRED` or `OPEN_SUBTASKS_CONFIRMATION_REQUIRED`; keep every flag already confirmed and add the new one. *Cancel* leaves the task unchanged.
+
+**Implementation.** `ScheduleService.newConflicts` (`MANDATORY`, called by `TaskApiService.update` under the project lock and before the task changes) reuses `ScheduleConflicts.find`, so the prompt, the Timeline, the Progress report and the health card always agree. Covered by `ScheduleIntegrationTest` (blocked side with the HTTP body and confirm, blocker side, milestone, an existing conflict).
+
+## 6. Database and performance
 
 V20 adds nullable DATE columns, paired-date/inclusive-order CHECK, `(project_id, start_date)` index and history field constraint extension preserving earlier values. Existing tasks remain unscheduled. No changes to V19 or sprint date storage. The schedule uses scalar projections, one task query and one dependency query after authorization, no N+1 entity hydration. Read transaction uses repeatable read so tasks and links come from a consistent database snapshot. No new dependencies.
 
 `ScheduleIntegrationTest` checks real PostgreSQL plus HTTP, and records backend and HTTP timings for 500 tasks / 499 links. The criterion of opening the chart within 3 seconds and smooth scrolling also depends on the frontend and must be measured end-to-end there. Do not treat the backend test alone as proof of UI performance.
 
-## 6. Implementation / acceptance status
+## 7. Implementation / acceptance status
 
 | Acceptance | Backend status |
 | --- | --- |
@@ -96,6 +134,7 @@ V20 adds nullable DATE columns, paired-date/inclusive-order CHECK, `(project_id,
 | 20 | Milestone conflicts implemented on real milestones; unit and integration tests added |
 | 22–25 | Membership, read-only states and Scrum/Kanban implemented; tests added |
 | 26 | 500-row backend/HTTP test passed: 9 ms backend read, 32 ms HTTP read and JSON parse; frontend verification pending |
+| Feedback, 15 Dec 2026 | Confirmation before saving dates that create a conflict ([§5](#5-confirming-a-schedule-conflict)); tests added |
 
 Verification on 26 November 2026: clean Maven build succeeded (1,066 tests; 0 failures, 0 errors, 0 skipped). Flyway applied all 20 migrations on PostgreSQL 16.15. The 500-task / 499-dependency integration benchmark measured 9 ms for the backend read and 32 ms for HTTP read and JSON parsing on the local test machine. End-to-end frontend performance remains to be verified. Milestone integration was added on 27 November 2026 (PMP-46). To reproduce, run `bash ./mvnw -B clean verify` with Docker running.
 

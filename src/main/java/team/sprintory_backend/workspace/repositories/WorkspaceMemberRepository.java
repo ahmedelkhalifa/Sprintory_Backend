@@ -24,6 +24,11 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     boolean existsByWorkspaceIdAndUserId(Long workspaceId, Long userId);
 
+    /** Whether the two people are members of at least one workspace together (avatars, R38). */
+    @Query("select count(a) > 0 from WorkspaceMember a, WorkspaceMember b "
+            + "where a.workspace.id = b.workspace.id and a.user.id = :userId and b.user.id = :otherId")
+    boolean shareWorkspace(@Param("userId") Long userId, @Param("otherId") Long otherId);
+
     /** How many members hold the role, e.g. for "at least one admin". */
     long countByWorkspaceIdAndRole(Long workspaceId, Role role);
 

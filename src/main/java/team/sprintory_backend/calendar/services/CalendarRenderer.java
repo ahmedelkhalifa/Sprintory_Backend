@@ -21,7 +21,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Turns feed events into an iCalendar (RFC 5545) document (docs/integrations-docs.md §6.3). Pure:
+ * Turns feed events into an iCalendar (RFC 5545) document (docs/integrations-docs.md §4.3.3). Pure:
  * no repositories, and "now" (the DTSTAMP) is passed in. Every event is all-day, so it never
  * shifts with time zones; as the format requires, DTEND is the day after the last day.
  */

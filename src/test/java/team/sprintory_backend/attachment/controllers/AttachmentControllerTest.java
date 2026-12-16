@@ -97,7 +97,8 @@ class AttachmentControllerTest {
     }
 
     private static AttachmentResponse attachment() {
-        return new AttachmentResponse(91L, 5L, "a.pdf", "application/pdf", 1, false, null, null,
+        return new AttachmentResponse(91L, 5L, AttachmentResponse.Source.TASK, "a.pdf", null, "application/pdf",
+                1, false, null, null,
                 "/api/v1/attachments/91", null, true);
     }
 }

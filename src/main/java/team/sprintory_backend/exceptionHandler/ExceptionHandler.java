@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import team.sprintory_backend.sprint.exceptions.SprintAlreadyActiveException;
 import team.sprintory_backend.sprint.exceptions.SprintConflictException;
 import team.sprintory_backend.task.exceptions.TaskDatesReadOnlyException;
+import team.sprintory_backend.schedule.exceptions.ScheduleConflictConfirmationException;
 import team.sprintory_backend.attachment.exceptions.FileTooLargeException;
 import team.sprintory_backend.attachment.exceptions.FileTypeNotAllowedException;
 import team.sprintory_backend.attachment.exceptions.TooManyFilesException;
@@ -59,6 +60,14 @@ public class ExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.builder()
             .timestamp(Instant.now()).status(409).code(e.code()).message(e.getMessage())
             .path(request.getRequestURI()).cyclePath(e.cyclePath()).openBlockers(e.openBlockers()).build());
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(ScheduleConflictConfirmationException.class)
+    public ResponseEntity<ErrorResponse> handleScheduleConflict(ScheduleConflictConfirmationException e,
+                                                                HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ErrorResponse.builder()
+            .timestamp(Instant.now()).status(409).code(ErrorCode.SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED)
+            .message(e.getMessage()).path(request.getRequestURI()).conflicts(e.conflicts()).build());
     }
 
     /**

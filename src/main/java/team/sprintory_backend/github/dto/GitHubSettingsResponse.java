@@ -9,6 +9,8 @@ public record GitHubSettingsResponse(
         String installUrl,
         String authorizeUrl,
         boolean autoMove,
+        /** Pushed commits are also linked to the tasks named in their branch (§4.3). */
+        boolean branchCommits,
         /** The caller holds INTEGRATION_MANAGE and the project is writable now. */
         boolean canManage,
         /** Active ones first by connectedAt, then disconnected ones newest first. */

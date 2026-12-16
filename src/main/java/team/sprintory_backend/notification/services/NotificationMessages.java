@@ -2,7 +2,9 @@ package team.sprintory_backend.notification.services;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,6 +38,19 @@ public final class NotificationMessages {
     /** {@code actorName} as on the event: a person's name, or "GitHub (PR #12) - …" (R28). */
     public static String statusChanged(String actorName, Task task, String from, String to) {
         return actorName + " moved " + task(task) + " from " + from + " to " + to;
+    }
+
+    /** PR #12 was merged, but MOB-42 "Fix login" stayed in Review: blocked by MOB-40 and 2 subtasks are not Done. */
+    public static String autoMoveSkipped(int prNumber, Task task, List<String> blockerKeys, long openSubtasks) {
+        List<String> reasons = new ArrayList<>();
+        if (!blockerKeys.isEmpty()) {
+            reasons.add("blocked by " + String.join(", ", blockerKeys));
+        }
+        if (openSubtasks > 0) {
+            reasons.add(openSubtasks == 1 ? "1 subtask is not Done" : openSubtasks + " subtasks are not Done");
+        }
+        return "PR #" + prNumber + " was merged, but " + task(task) + " stayed in " + task.getStatus().getName()
+                + ": " + String.join(" and ", reasons);
     }
 
     public static String commented(User actor, Task task) {

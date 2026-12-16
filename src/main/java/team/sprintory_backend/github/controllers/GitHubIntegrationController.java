@@ -74,7 +74,7 @@ public class GitHubIntegrationController {
     }
 
     /** §3.5. */
-    @Operation(summary = "Switch moving tasks to Done on merge (Project Manager / workspace admin)")
+    @Operation(summary = "Switch auto-move on merge and branch commit links (Project Manager / workspace admin)")
     @PatchMapping("/integrations/github")
     public GitHubSettingsResponse setAutoMove(@AuthenticationPrincipal AppUserDetails principal,
                                               @PathVariable Long projectId,

@@ -26,6 +26,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,6 +47,8 @@ public class GitHubEventProcessor {
 
     /** The pull request actions that change a link; edits, pushes to the PR and reviews do not. */
     private static final Set<String> PULL_REQUEST_ACTIONS = Set.of("opened", "reopened", "closed");
+    /** A push's {@code ref} for a branch; tags start with {@code refs/tags/}. */
+    private static final String BRANCH_REF = "refs/heads/";
 
     private final GitHubWebhookDeliveryRepository deliveries;
     private final GitHubRepositoryConnectionRepository connections;
@@ -111,8 +115,15 @@ public class GitHubEventProcessor {
         }
     }
 
-    /** {@code push}: every new commit, by its message. Commits GitHub marks as not new are skipped. */
+    /**
+     * {@code push}: every new commit, by its message, and also by the branch name when the project
+     * switched that on (§4.3). Commits GitHub marks as not new are skipped, so a merge never links the
+     * merged commits to the target branch's tasks again.
+     */
     private void pushed(GitHubRepositoryConnection connection, JsonNode root) {
+        String ref = text(root.path("ref"));
+        String branch = connection.getProject().isGithubBranchCommits() && ref != null && ref.startsWith(BRANCH_REF)
+                ? ref.substring(BRANCH_REF.length()) : null; // tags are never branches
         Instant now = Instant.now();
         for (JsonNode commit : root.path("commits")) {
             String sha = text(commit.path("id"));
@@ -124,7 +135,7 @@ public class GitHubEventProcessor {
             String author = firstNonNull(text(commit.path("author").path("username")),
                     text(commit.path("author").path("name")));
             Instant committedAt = instant(text(commit.path("timestamp")), now);
-            for (Task task : mentionedTasks(connection, message)) {
+            for (Task task : mentionedTasks(connection, message, branch)) {
                 upsert(task, connection, GitHubLinkType.COMMIT, sha, firstLine(message), author, url,
                         null, null, committedAt, now);
             }
@@ -173,7 +184,10 @@ public class GitHubEventProcessor {
 
         if (merged && connection.getProject().isGithubAutoMove()) {
             // findAllById leaves out deleted tasks (@SQLRestriction); moveToDoneByGitHub skips the rest.
-            for (Task task : tasks.findAllById(linkedTaskIds)) {
+            // Subtasks first, so a parent named in the same PR no longer counts them as open.
+            List<Task> merging = new ArrayList<>(tasks.findAllById(linkedTaskIds));
+            merging.sort(Comparator.comparing(task -> task.getParent() == null));
+            for (Task task : merging) {
                 taskApi.moveToDoneByGitHub(task, number);
             }
         }

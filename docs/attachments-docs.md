@@ -2,7 +2,7 @@
 
 **Status:** backend implemented and tested, including against PostgreSQL over real HTTP (PMP-141, with the storage and validation of PMP-33, branch `features/attachments`, 8 Nov 2026). Frontend (PMP-142) and acceptance testing (PMP-143) open. See [§9 Implementation status](#9-implementation-status).
 **Applies to:** backend `/api/v1/projects/{projectId}/tasks/{taskId}/attachments` and `/api/v1/attachments/{attachmentId}/**`.
-**Related:** [Tasks](./tasks-docs.md) (subtasks, delete and restore), [Task history](./task-history-docs.md) ("attachment added / removed"), [Comments](./comments-docs.md) (same moderation rule), [Roles and permissions](./roles-docs.md), [Workspaces](./workspaces-docs.md) (archiving), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Deployment](./deployment.md) (storage and backups), [S3 storage](./s3-storage-docs.md) (PMP-166), [Requirements](./requirements.md) R25, R38.
+**Related:** [Project files](./project-files-docs.md) (files of the whole project, attached to tasks without re-uploading; they also appear in a task's list, §3.3), [Tasks](./tasks-docs.md) (subtasks, delete and restore), [Task history](./task-history-docs.md) ("attachment added / removed"), [Comments](./comments-docs.md) (same moderation rule), [Roles and permissions](./roles-docs.md), [Workspaces](./workspaces-docs.md) (archiving), [API and Git Conventions](./api-conventions.md) (error shape §4, private projects §5), [Deployment](./deployment.md) (storage and backups), [S3 storage](./s3-storage-docs.md) (PMP-166), [Requirements](./requirements.md) R25, R38.
 
 This document is the single reference for task attachments. The backend implements it, the frontend (PMP-142, Mobeen) extends the task full view against it, and acceptance testing (PMP-143, Amir) checks it. If the code and this file disagree, fix one of them in the same PR.
 
@@ -62,7 +62,9 @@ Bodies are JSON in `camelCase`, except the upload, which is `multipart/form-data
 {
   "id": 91,
   "taskId": 230,
+  "source": "TASK",                              // "PROJECT" for a project file attached to the task (§3.3)
   "fileName": "login-flow.webp",                 // display only, never a path; was "login-flow.png" when uploaded
+  "description": null,                           // always null for TASK; a project file's description for PROJECT
   "contentType": "image/webp",                   // the type detected from the content, as stored
   "sizeBytes": 184332,                           // the stored size, after compression
   "image": true,                                 // png, jpeg, gif or webp: a preview is available
@@ -74,7 +76,8 @@ Bodies are JSON in `camelCase`, except the upload, which is `multipart/form-data
 }
 
 // A PDF
-{ "id": 92, "taskId": 230, "fileName": "Requirements v2.pdf", "contentType": "application/pdf",
+{ "id": 92, "taskId": 230, "source": "TASK", "fileName": "Requirements v2.pdf", "description": null,
+  "contentType": "application/pdf",
   "sizeBytes": 1048576, "image": false, "uploader": { "id": 9, "name": "Linus Torvalds" },
   "uploadedAt": "2026-11-07T14:05:10Z", "downloadUrl": "/api/v1/attachments/92",
   "previewUrl": null, "canDelete": false }
@@ -158,6 +161,7 @@ Re-encoding drops the image's metadata, including GPS location from phone photos
 
 - **Who:** members with `VIEW_WORK` (every project role). Archived workspace: allowed.
 - **Order:** newest first (`uploadedAt`, then `id`). Not paginated: the whole list is returned. Deleted attachments are **not** included.
+- **Project files attached to the task are in the same list** (since 15 Dec 2026), marked `source: "PROJECT"`; the task's own uploads are `source: "TASK"`. For a `PROJECT` item `id` is the project file's id, `uploader` / `uploadedAt` say who attached it to this task and when, and `canDelete` means "may detach" (`EDIT_TASKS`). Key list items by `source` + `id`. See [project-files-docs.md §3.9](./project-files-docs.md#39-a-tasks-attachments-list-now-includes-project-files).
 - **Response `200`:** `AttachmentResponse[]` (empty array if there are none).
 - **Errors:** `401`; `403` (a workspace admin not in the project); `404` "Project not found."; `404` "Task not found.".
 
@@ -257,15 +261,16 @@ The task history shows `ATTACHMENT_ADDED` as "**Ada** attached *login-flow.webp*
   - `deleted_by_id` has **no** foreign key, like the audit log's `actor_id`.
 - **Files** are addressed only by `storage_key`. With `ATTACHMENTS_STORAGE=local` (default), they live under `app.attachments.dir` (`ATTACHMENTS_DIR`) as `ab/cd/<uuid>`. With `ATTACHMENTS_STORAGE=s3`, they live in a private S3 bucket as `attachments/ab/cd/<uuid>`; PostgreSQL metadata and all REST endpoints stay the same. The same local directory is still required for temporary file validation and compression. See [S3 storage](./s3-storage-docs.md) for credentials, migration, verification and rollback.
 - **Storage failures:** a failed PUT does not create a successful attachment row. A confirmed rollback attempts to delete every successfully uploaded object; a lost acknowledgement or failed rollback deletion is reconciled by the nightly cleanup. An unknown transaction outcome leaves the object for safe reconciliation. A missing physical file/object or storage failure produces the existing generic server error before streaming starts; a failure mid-stream may interrupt the download. No public object URL is returned.
+- **The same storage holds** [project files](./project-files-docs.md) (`project_files.storage_key`) and [avatars and logos](./images-docs.md) (`users.avatar_key`, `projects.logo_key`, `workspaces.logo_key`), all added in `V35__feedback_fixes_and_project_files.sql`.
 - **Clean-up** (`AttachmentCleanupJob`, nightly at 04:10):
-  1. rows of attachments soft-deleted more than 30 days ago (`app.attachments.retention-days`) are removed for good; the task history keeps the file name;
-  2. stored files that no row points at are deleted: those of step 1, and those left after a workspace was deleted permanently (its rows go with the cascade);
+  1. rows of attachments and project files soft-deleted more than 30 days ago (`app.attachments.retention-days`) are removed for good; the task history keeps the file name;
+  2. stored files that no row points at are deleted: those of step 1, those left after a workspace was deleted permanently (its rows go with the cascade), and replaced or removed avatars and logos. "Pointed at" is `TaskAttachmentRepository.findAllStorageKeys`: every table that keeps a key in this storage must be in that query, or its files are deleted after a day;
   3. temporary files of crashed uploads are deleted.
 
   Files younger than one day are never deleted in steps 2 and 3, because an upload stores its file a moment before its row is committed. Files in the folder that are not named like a key are never touched. Until step 1, a deleted attachment's row and file still exist, but no endpoint returns them.
 - **Leaving a project does not touch attachments.** No cleanup is needed in `ProjectService.removeMember` or `WorkspaceService.removeMember`.
 - **Migration:** `V14__task_attachments.sql`, which also adds `ATTACHMENT_ADDED` and `ATTACHMENT_REMOVED` to `ck_task_history_type`.
-- **Code:** `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`. `AttachmentService` holds the rules, `FileTypeDetector` the type checks, `ImageOptimizer` the WebP conversion, `AttachmentStorage` / `LocalAttachmentStorage` / `S3AttachmentStorage` the files.
+- **Code:** `attachment/{models,repositories,services,controllers,dto,exceptions,storage}`. `AttachmentService` holds the rules (for project files too), `FileUploads` is the one path from an upload to storage (temporary file, type check, conversion, store, delete on rollback) for attachments, project files, avatars and logos, `FileTypeDetector` the type checks, `ImageOptimizer` the WebP conversion, `AttachmentStorage` / `LocalAttachmentStorage` / `S3AttachmentStorage` the files.
 
 ---
 
@@ -326,6 +331,7 @@ As of 8 Nov 2026, on branch `features/attachments`:
 | 7 Nov 2026 | Files are stored on a local Docker volume under random UUIDs; the user's file name is display text only. |
 | 7 Nov 2026 | Delete is soft and leaves an `ATTACHMENT_REMOVED` history entry; after 30 days the row and its file are removed for good by the nightly clean-up. |
 | 7 Nov 2026 | Upload is all-or-nothing: one refused file refuses the request. |
+| 15 Dec 2026 | The upload pipeline moved into `FileUploads`, shared with [project files](./project-files-docs.md) and [avatars and logos](./images-docs.md); attachments behave as before. A task's list also shows the project files attached to it (`source`, `description`). |
 
 ### PMP-166 / SPR-34 — S3 storage
 

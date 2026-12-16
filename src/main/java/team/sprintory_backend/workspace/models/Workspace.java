@@ -39,6 +39,14 @@ public class Workspace extends BaseEntity {
     /** Null while active. An archived workspace is read-only until an admin restores it. */
     private Instant archivedAt;
 
+    /**
+     * The logo's key in the attachment storage, null when none (docs/images-docs.md). Changed
+     * only by {@code WorkspaceRepository.setLogoKey}: {@code updatable = false} keeps a save of
+     * this entity (a rename, an archive) from writing back a stale key.
+     */
+    @Column(name = "logo_key", updatable = false, length = 36)
+    private String logoKey;
+
     public boolean isArchived() {
         return archivedAt != null;
     }

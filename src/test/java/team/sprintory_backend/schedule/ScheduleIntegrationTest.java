@@ -36,7 +36,9 @@ import team.sprintory_backend.project.repositories.ProjectRepository;
 import team.sprintory_backend.project.services.ProjectBoardService;
 import team.sprintory_backend.project.services.ProjectService;
 import team.sprintory_backend.schedule.api.ScheduleFilters;
+import team.sprintory_backend.schedule.dto.ScheduleConflictDetail;
 import team.sprintory_backend.schedule.dto.ScheduleConflictType;
+import team.sprintory_backend.schedule.exceptions.ScheduleConflictConfirmationException;
 import team.sprintory_backend.schedule.dto.ScheduleMilestone;
 import team.sprintory_backend.schedule.dto.ScheduleTask;
 import team.sprintory_backend.schedule.services.ScheduleService;
@@ -145,9 +147,16 @@ class ScheduleIntegrationTest extends AbstractIntegrationTest {
         return tasks.create(pm, pid, new CreateTaskRequest(title, TaskType.TASK, null, assignee, null, null, null, start, due));
     }
 
+    /** Confirms any schedule conflict, so tests that build conflicts on purpose are not asked. */
     private UpdateTaskRequest dates(LocalDate start, LocalDate due, boolean clear) {
         return new UpdateTaskRequest(null, null, null, null, null, null, null, null,
-                false, false, false, false, false, start, due, clear);
+                false, false, false, false, false, start, due, clear, true, null);
+    }
+
+    /** New dates without confirming, as the frontend's first attempt. */
+    private UpdateTaskRequest unconfirmed(LocalDate start, LocalDate due) {
+        return new UpdateTaskRequest(null, null, null, null, null, null, null, null,
+                false, false, false, false, false, start, due, false, false, null);
     }
 
     @Test void datesRoundTripHistoryNoOpClearAndDatabaseConstraint() {
@@ -268,6 +277,67 @@ class ScheduleIntegrationTest extends AbstractIntegrationTest {
         assertEquals(List.of("Launch"), after.milestones().stream().map(ScheduleMilestone::name).toList());
         assertTrue(after.tasks().stream().allMatch(row -> row.milestoneId() == null));
         assertTrue(after.conflicts().isEmpty());
+    }
+
+    // --- confirmation before saving dates that create a conflict (feedback 15 Dec, schedule-docs §5) ---
+
+    @Test void datesThatStartABlockedTaskTooEarlyAskFirstAndSaveOnlyWhenConfirmed() {
+        var blocker = create(projectId, "Blocker", DAY.minusDays(2), DAY, null);
+        var blocked = create(projectId, "Blocked", DAY.plusDays(1), DAY.plusDays(2), null);
+        deps.add(pm, blocked.id(), new DependencyCreateRequest(blocker.id(), blocked.id()));
+        String path = "/api/v1/projects/" + projectId + "/tasks/" + blocked.id();
+        String body = "{\"startDate\":\"" + DAY + "\",\"dueDate\":\"" + DAY.plusDays(2) + "\"";
+
+        var asked = http(pm, HttpMethod.PATCH, path, body + "}");
+        assertEquals(409, asked.status());
+        assertEquals("SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED", asked.body().get("code").asString());
+        assertEquals(1, asked.body().get("conflicts").size());
+        JsonNode conflict = asked.body().get("conflicts").get(0);
+        assertEquals("DEPENDENCY", conflict.get("type").asString());
+        assertEquals(blocker.key(), conflict.get("blocker").get("key").asString());
+        assertEquals(DAY.toString(), conflict.get("blocker").get("dueDate").asString());
+        assertEquals(DAY.toString(), conflict.get("blocked").get("startDate").asString());
+        assertFalse(conflict.has("milestone"));
+        assertEquals(DAY.plusDays(1), tasks.get(pm, projectId, blocked.id()).startDate(), "nothing saved");
+
+        assertEquals(200, http(pm, HttpMethod.PATCH, path, body + ",\"confirmScheduleConflict\":true}").status());
+        assertEquals(DAY, tasks.get(pm, projectId, blocked.id()).startDate());
+    }
+
+    @Test void movingABlockersDueDatePastTheBlockedStartAsksToo() {
+        var blocker = create(projectId, "Blocker", DAY.minusDays(2), DAY, null);
+        var blocked = create(projectId, "Blocked", DAY.plusDays(1), DAY.plusDays(2), null);
+        deps.add(pm, blocked.id(), new DependencyCreateRequest(blocker.id(), blocked.id()));
+
+        var asked = assertThrows(ScheduleConflictConfirmationException.class,
+                () -> tasks.update(pm, projectId, blocker.id(), unconfirmed(DAY.minusDays(2), DAY.plusDays(1))));
+
+        assertEquals(1, asked.conflicts().size());
+        assertEquals(blocked.id(), asked.conflicts().get(0).blocked().id());
+        assertEquals(DAY.plusDays(1), asked.conflicts().get(0).blocker().dueDate());
+        assertEquals(DAY, tasks.get(pm, projectId, blocker.id()).dueDate());
+    }
+
+    @Test void datesPastTheTasksMilestoneAskWithTheMilestone() {
+        var task = create(projectId, "Task", DAY, DAY, null);
+        var beta = milestones.create(pm, projectId, new MilestoneRequest("Beta release", DAY.plusDays(1), null));
+        milestones.linkTasks(pm, beta.id(), new MilestoneTasksRequest(List.of(task.id())));
+
+        var asked = assertThrows(ScheduleConflictConfirmationException.class,
+                () -> tasks.update(pm, projectId, task.id(), unconfirmed(DAY, DAY.plusDays(3))));
+
+        assertEquals(List.of(new ScheduleConflictDetail.Milestone(beta.id(), "Beta release", DAY.plusDays(1))),
+                asked.conflicts().stream().map(ScheduleConflictDetail::milestone).toList());
+    }
+
+    @Test void aConflictTheTaskAlreadyHasNeverAsksAgain() {
+        var blocker = create(projectId, "Blocker", DAY.minusDays(2), DAY, null);
+        var blocked = create(projectId, "Blocked", DAY, DAY.plusDays(2), null);
+        deps.add(pm, blocked.id(), new DependencyCreateRequest(blocker.id(), blocked.id()));
+
+        tasks.update(pm, projectId, blocked.id(), unconfirmed(DAY.minusDays(1), DAY.plusDays(3)));
+
+        assertEquals(DAY.minusDays(1), tasks.get(pm, projectId, blocked.id()).startDate());
     }
 
     private static ScheduleTask row(List<ScheduleTask> rows, Long id) {

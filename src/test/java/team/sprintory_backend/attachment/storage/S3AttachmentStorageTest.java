@@ -152,7 +152,8 @@ class S3AttachmentStorageTest {
         when(s3.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder().build());
         TaskAttachmentRepository repository = mock(TaskAttachmentRepository.class);
         when(repository.findAllStorageKeys()).thenReturn(List.of(referenced));
-        assertEquals(new AttachmentCleanupJob.Result(0, 1, 0), new AttachmentCleanupJob(repository, storage, 30).run());
+        assertEquals(new AttachmentCleanupJob.Result(0, 1, 0), new AttachmentCleanupJob(repository,
+                mock(team.sprintory_backend.attachment.repositories.ProjectFileRepository.class), storage, 30).run());
         verify(s3, times(1)).deleteObject(any(DeleteObjectRequest.class));
         verify(s3).deleteObject(DeleteObjectRequest.builder().bucket(BUCKET).key(OBJECT).build());
     }

@@ -26,6 +26,7 @@ import team.sprintory_backend.notification.events.SprintOverdue;
 import team.sprintory_backend.notification.events.SprintStarted;
 import team.sprintory_backend.project.models.ProjectRole;
 import team.sprintory_backend.notification.events.TaskAssigned;
+import team.sprintory_backend.notification.events.TaskAutoMoveSkipped;
 import team.sprintory_backend.notification.events.TaskCommented;
 import team.sprintory_backend.notification.events.TaskCreated;
 import team.sprintory_backend.notification.events.TaskStatusChanged;
@@ -83,6 +84,16 @@ public class NotificationListener {
         deliver(NotificationType.TASK_STATUS_CHANGED, NotificationSubject.task(event.task(), event.actor()),
                 watchers.watcherIdsOf(event.task().getId()),
                 NotificationMessages.statusChanged(event.actorName(), event.task(), event.fromStatus(), event.toStatus()),
+                null);
+    }
+
+    /** No actor (GitHub did it), so every watcher is told, the assignee included. */
+    @EventListener
+    public void on(TaskAutoMoveSkipped event) {
+        deliver(NotificationType.GITHUB_MOVE_SKIPPED, NotificationSubject.task(event.task(), null),
+                watchers.watcherIdsOf(event.task().getId()),
+                NotificationMessages.autoMoveSkipped(event.prNumber(), event.task(), event.blockerKeys(),
+                        event.openSubtasks()),
                 null);
     }
 
