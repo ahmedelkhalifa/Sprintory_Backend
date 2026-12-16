@@ -614,7 +614,7 @@ Code lives in `notification/{events,models,repositories,services,controllers,dto
 PMP-186 adds `PROJECT_LIFECYCLE_CHANGED`, `PROJECT_HANDOVER_READY` and `PROJECT_HANDOVER_FAILED`; see [lifecycle API](project-lifecycle-docs.md).
 
 
-R28 Slack adds `SLACK_NEEDS_RECONNECTING` (category `PROJECT_MEMBERSHIP`): a bell notification to current PMs once per broken connection episode, plus an email when enabled by their category preference. Its target is the project, and the message contains channel/workspace display names only; never credentials. See [Slack integration](slack-docs.md).
+R28 Slack adds `SLACK_NEEDS_RECONNECTING` (category `PROJECT_MEMBERSHIP`): a bell notification to current PMs once per broken connection episode, plus an email when enabled by their category preference. Its target is the project, and the message contains channel/workspace display names only; never credentials. `SLACK_FILE_SYNC_NEEDS_ATTENTION` uses the same category and project target, sent once per file-credential or channel-access failure episode without disabling healthy message delivery. The frontend should route it to the project like the existing Slack notification. See [Slack integration](slack-docs.md).
 
 ## SPR-184 — Multiple assignees
 

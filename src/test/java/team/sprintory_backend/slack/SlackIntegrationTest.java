@@ -39,6 +39,9 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
     @Autowired SlackService slack;
     @Autowired SlackDelivery delivery;
     @Autowired SlackStore store;
+    @Autowired SlackFileQueue fileQueue;
+    @Autowired SlackFileDelivery fileDelivery;
+    @MockitoBean SlackFileClient fileClient;
     @Autowired JdbcTemplate db;
     @Autowired PlatformTransactionManager manager;
     @MockitoBean SlackClient client;
@@ -62,7 +65,7 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
     private long count(String status){return db.queryForObject("select count(*) from slack_outbox o join slack_connection c on c.id=o.connection_id where c.project_id=? and o.status=?",Long.class,project,status);}
     private long nextJob(){return db.queryForObject("select min(o.id) from slack_outbox o join slack_connection c on c.id=o.connection_id where c.project_id=? and o.status='PENDING'",Long.class,project);}
     private void releaseRate(){db.update("update slack_channel_rate set next_at=now()-interval '1 second' where team_id=?",team);}
-    @AfterEach void cleanup(){if(workspace==null)return;new TransactionTemplate(manager).executeWithoutResult(s->{db.update("delete from slack_channel_rate where team_id=?",team);db.update("delete from workspaces where id=?",workspace);for(var u:List.of(pm,dev)){db.update("delete from email_outbox where recipient_email=?",u.getEmail());db.update("delete from users where id=?",u.getId());}});}
+    @AfterEach void cleanup(){if(workspace==null)return;new TransactionTemplate(manager).executeWithoutResult(s->{db.update("delete from slack_file_team_rate where team_id=?",team);db.update("delete from slack_channel_rate where team_id=?",team);db.update("delete from workspaces where id=?",workspace);for(var u:List.of(pm,dev)){db.update("delete from email_outbox where recipient_email=?",u.getEmail());db.update("delete from users where id=?",u.getId());}});}
     @Test void oauthStateIsSingleUseBoundToActorAndRefreshKeepsSwitchesAndLimit(){
         assertThrows(AccessDeniedException.class,()->slack.authorize(dev,project));
         String state=slack.authorize(pm,project).state();when(client.exchange("C1")).thenReturn(installation("C1"));
@@ -152,4 +155,129 @@ class SlackIntegrationTest extends AbstractIntegrationTest {
         assertNull(db.queryForObject("select bot_token_encrypted from slack_connection where id=?",String.class,ready.id()));
     }
 
+    private SlackStore.Channel fileChannel(String channel,boolean enabled){
+        var original=installation(channel);
+        when(client.exchange(channel)).thenReturn(new SlackClient.Installation(original.teamId,original.teamName,
+                original.channelId,original.channelName,original.webhook,original.configuration,"xoxb-fixture-secret"));
+        var c=slack.callback(pm,project,slack.authorize(pm,project).state(),channel);
+        if(enabled)slack.switches(pm,project,c.id(),new SlackStore.Switches(true,true,true,false,false,true));
+        return c;
+    }
+    private void enqueueFile(long source){new TransactionTemplate(manager).executeWithoutResult(s->fileQueue.enqueue(project,source));}
+    private long fileJob(long connection,long source){return db.queryForObject("select id from slack_file_outbox where connection_id=? and source_file_id=?",Long.class,connection,source);}
+    private String fileStatus(long job){return db.queryForObject("select status from slack_file_outbox where id=?",String.class,job);}
+    private void resetFileRate(){db.update("update slack_file_team_rate set next_at=now()-interval '1 second' where team_id=?",team);}
+    private SlackProjectFileSource fileSource(long source) throws java.io.IOException {
+        var storage=mock(SlackProjectFileSource.class);
+        when(storage.open(project,source)).thenAnswer(i->new SlackProjectFileSource.Source("example.pdf",3,new java.io.ByteArrayInputStream(new byte[]{1,2,3})));
+        when(storage.exists(project,source)).thenReturn(true);
+        return storage;
+    }
+    private void allowFileTransfer() throws java.io.IOException {
+        var allocation=new SlackFileClient.Allocation("F123",java.net.URI.create("https://files.slack.com/upload/v1/fixture"));
+        var ok=new SlackFileClient.Result(SlackFileClient.Outcome.OK,null,0);
+        when(fileClient.allocate("xoxb-fixture-secret","example.pdf",3)).thenReturn(new SlackFileClient.Allocated(ok,allocation));
+        when(fileClient.upload(eq(allocation),any(java.nio.file.Path.class),eq(3L))).thenAnswer(i->{
+            assertArrayEquals(new byte[]{1,2,3},java.nio.file.Files.readAllBytes(i.getArgument(1)));
+            return ok;
+        });
+        when(fileClient.complete(eq("xoxb-fixture-secret"),eq("F123"),anyString())).thenReturn(ok);
+    }
+    @Test void fileQueueIsTransactionalOptInAndDeduplicated(){
+        var enabled=fileChannel("C1",true);var disabled=fileChannel("C2",false);
+        new TransactionTemplate(manager).executeWithoutResult(s->{fileQueue.enqueue(project,100);s.setRollbackOnly();});
+        assertEquals(0L,db.queryForObject("select count(*) from slack_file_outbox where connection_id in (?,?)",Long.class,enabled.id(),disabled.id()));
+        enqueueFile(101);enqueueFile(101);enqueueFile(102);
+        assertEquals(2L,db.queryForObject("select count(*) from slack_file_outbox where connection_id=?",Long.class,enabled.id()));
+        assertEquals(0L,db.queryForObject("select count(*) from slack_file_outbox where connection_id=?",Long.class,disabled.id()));
+        new TransactionTemplate(manager).executeWithoutResult(s->fileQueue.sourceDeleted(project,101));
+        assertEquals("CANCELLED",fileStatus(fileJob(enabled.id(),101)));
+        slack.switches(pm,project,enabled.id(),new SlackStore.Switches(true,true,true,false,false,false));
+        assertEquals("CANCELLED",fileStatus(fileJob(enabled.id(),102)));
+        verifyNoInteractions(fileClient);
+    }
+    @Test void fileTransferCommitsAllocationAndFinalShareMarkerBeforeCallingSlack() throws Exception {
+        var c=fileChannel("C1",true);enqueueFile(101);long job=fileJob(c.id(),101);
+        var source=fileSource(101);allowFileTransfer();
+        when(fileClient.complete("xoxb-fixture-secret","F123","C1")).thenAnswer(i->{
+            assertEquals("COMPLETING",fileStatus(job));
+            assertEquals("F123",db.queryForObject("select slack_file_id from slack_file_outbox where id=?",String.class,job));
+            return new SlackFileClient.Result(SlackFileClient.Outcome.OK,null,0);
+        });
+        assertTrue(fileDelivery.deliver(job,source));assertEquals("SENT",fileStatus(job));
+        assertFalse(fileDelivery.deliver(job,source));
+        verify(fileClient,times(1)).complete("xoxb-fixture-secret","F123","C1");
+        verify(source).open(project,101);
+        assertEquals(0,count("PENDING")); // File shares do not create webhook messages.
+    }
+    @Test void ambiguousCompletionAndExpiredFinalMarkerAreNeverRetried() throws Exception {
+        var c=fileChannel("C1",true);enqueueFile(101);long job=fileJob(c.id(),101);
+        var source=fileSource(101);allowFileTransfer();
+        when(fileClient.complete("xoxb-fixture-secret","F123","C1")).thenReturn(new SlackFileClient.Result(SlackFileClient.Outcome.UNCERTAIN,"completion_unconfirmed",0));
+        assertTrue(fileDelivery.deliver(job,source));assertEquals("UNCERTAIN",fileStatus(job));
+        assertFalse(fileDelivery.deliver(job,source));
+        enqueueFile(102);long expired=fileJob(c.id(),102);
+        db.update("update slack_file_outbox set status='COMPLETING',attempts=1,slack_file_id='F999',claim_token=?,lease_until=now()-interval '1 second' where id=?",UUID.randomUUID(),expired);
+        fileQueue.cleanup();assertEquals("UNCERTAIN",fileStatus(expired));
+        assertFalse(fileDelivery.deliver(expired,source));
+        verify(fileClient,times(1)).complete(anyString(),anyString(),anyString());
+    }
+    @Test void fileCredentialFailureDoesNotBreakWebhookAndNotifiesOnce() throws Exception {
+        var c=fileChannel("C1",true);enqueueFile(101);enqueueFile(102);long job=fileJob(c.id(),101);
+        var source=fileSource(101);
+        when(fileClient.allocate(anyString(),anyString(),anyLong())).thenReturn(new SlackFileClient.Allocated(new SlackFileClient.Result(SlackFileClient.Outcome.REAUTH_REQUIRED,"file_credentials_rejected",0),null));
+        assertTrue(fileDelivery.deliver(job,source));assertEquals("FAILED",fileStatus(job));
+        assertEquals("CANCELLED",fileStatus(fileJob(c.id(),102)));
+        var updated=slack.settings(pm,project).channels().get(0);
+        assertEquals("CONNECTED",updated.status());assertEquals("REAUTH_REQUIRED",updated.fileSyncStatus());assertTrue(updated.fileSync());
+        assertNull(db.queryForObject("select bot_token_encrypted from slack_connection where id=?",String.class,c.id()));
+        assertEquals(1L,db.queryForObject("select count(*) from notifications where project_id=? and type='SLACK_FILE_SYNC_NEEDS_ATTENTION'",Long.class,project));
+        enqueueFile(103);
+        assertEquals(2L,db.queryForObject("select count(*) from slack_file_outbox where connection_id=?",Long.class,c.id()));
+        when(client.send(anyString(),anyString())).thenReturn(new SlackClient.Result(SlackClient.Outcome.SENT,null,0));
+        slack.test(pm,project,c.id());
+        verify(client).send(anyString(),anyString());
+    }
+    @Test void rateLimitReschedulesAndRemovalBeforeFinalShareCancels() throws Exception {
+        var c=fileChannel("C1",true);enqueueFile(101);long job=fileJob(c.id(),101);
+        var source=fileSource(101);
+        when(fileClient.allocate(anyString(),anyString(),anyLong())).thenReturn(new SlackFileClient.Allocated(new SlackFileClient.Result(SlackFileClient.Outcome.RATE_LIMIT,"rate_limited",120),null));
+        assertTrue(fileDelivery.deliver(job,source));assertEquals("PENDING",fileStatus(job));
+        assertTrue(db.queryForObject("select next_at>now()+interval '100 seconds' from slack_file_team_rate where team_id=?",Boolean.class,team));
+        assertTrue(db.queryForObject("select next_attempt_at>now()+interval '100 seconds' from slack_file_outbox where id=?",Boolean.class,job));
+        resetFileRate();db.update("update slack_file_outbox set next_attempt_at=now()-interval '1 second' where id=?",job);
+        allowFileTransfer();when(source.exists(project,101)).thenReturn(true,false);
+        assertTrue(fileDelivery.deliver(job,source));assertEquals("CANCELLED",fileStatus(job));
+        verify(fileClient,never()).complete(anyString(),anyString(),anyString());
+    }
+    @Test void projectAndWorkspaceClosureCancelEvenIfReopenedBeforeWorkerPolls(){
+        var c=fileChannel("C1",true);enqueueFile(101);long first=fileJob(c.id(),101);
+        // Direct database updates exercise the same triggers for all lifecycle writers.
+        // Use workspace archive/restore without altering project lifecycle invariants.
+        db.update("update workspaces set archived_at=now() where id=?",workspace);
+        db.update("update workspaces set archived_at=null where id=?",workspace);
+        assertEquals("CANCELLED",fileStatus(first));
+        enqueueFile(102);long second=fileJob(c.id(),102);
+        lifecycle.archive(pm,project,new ArchiveProjectRequest("File closure test"));
+        assertEquals("CANCELLED",fileStatus(second));
+    }
+    @Test void concurrentFileWorkersCannotClaimSameJob() throws Exception {
+        var c=fileChannel("C1",true);enqueueFile(101);long job=fileJob(c.id(),101);
+        var source=fileSource(101);allowFileTransfer();
+        var entered=new java.util.concurrent.CountDownLatch(1);var proceed=new java.util.concurrent.CountDownLatch(1);
+        var allocation=new SlackFileClient.Allocation("F123",java.net.URI.create("https://files.slack.com/upload/v1/fixture"));
+        when(fileClient.allocate(anyString(),anyString(),anyLong())).thenAnswer(i->{
+            entered.countDown();assertTrue(proceed.await(10,java.util.concurrent.TimeUnit.SECONDS));
+            return new SlackFileClient.Allocated(new SlackFileClient.Result(SlackFileClient.Outcome.OK,null,0),allocation);
+        });
+        var executor=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try{
+            var first=executor.submit(()->fileDelivery.deliver(job,source));
+            assertTrue(entered.await(10,java.util.concurrent.TimeUnit.SECONDS));
+            assertFalse(fileDelivery.deliver(job,source));proceed.countDown();
+            assertTrue(first.get(10,java.util.concurrent.TimeUnit.SECONDS));assertEquals("SENT",fileStatus(job));
+        }finally{proceed.countDown();executor.shutdownNow();}
+        verify(fileClient,times(1)).allocate(anyString(),anyString(),anyLong());
+        verify(fileClient,times(1)).complete(anyString(),anyString(),anyString());
+    }
 }
