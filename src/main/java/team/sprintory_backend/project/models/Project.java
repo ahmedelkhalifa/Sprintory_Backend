@@ -112,6 +112,15 @@ public class Project extends BaseEntity {
     private boolean githubAutoMove = true;
 
     /**
+     * Whether a pushed commit is also linked to the tasks named in its branch, not only to the keys
+     * in its message (R28, docs/integrations-docs.md §4.3). Off by default; switched by the Project Manager.
+     */
+    @Builder.Default
+    @ColumnDefault("false")
+    @Column(name = "github_branch_commits", nullable = false)
+    private boolean githubBranchCommits = false;
+
+    /**
      * The number of the project's latest task, so the next one is {@code KEY-(n+1)} (story 9).
      * Never decreases, so task keys are never reused. Only {@code ProjectRepository
      * .incrementTaskNumber} changes it: {@code updatable = false} keeps a save of this entity from

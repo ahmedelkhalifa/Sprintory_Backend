@@ -10,6 +10,7 @@ import team.sprintory_backend.audit.models.AuditTarget;
 import team.sprintory_backend.audit.services.AuditLogService;
 import team.sprintory_backend.common.Pageables;
 import team.sprintory_backend.common.dto.PageResponse;
+import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import team.sprintory_backend.github.dto.AutoMoveRequest;
 import team.sprintory_backend.github.dto.ConnectRepositoryRequest;
@@ -122,17 +123,27 @@ public class GitHubIntegrationService {
                 AuditTarget.project(project), project, AuditChange.of("repository", connection.getFullName(), null));
     }
 
-    /** §3.5: the same value changes nothing and writes no audit entry. */
+    /** §3.5: each switch that really changes writes its own audit entry; the same value writes none. */
     @Transactional
     public GitHubSettingsResponse setAutoMove(User actor, Long projectId, AutoMoveRequest request) {
+        if (request.autoMove() == null && request.branchCommits() == null) {
+            throw new BadRequestException("Send 'autoMove', 'branchCommits' or both.");
+        }
         ProjectAccessResult checked = access.requireActive(projectId, actor, ProjectPermission.INTEGRATION_MANAGE);
         Project project = checked.project();
-        boolean autoMove = request.autoMove();
-        if (project.isGithubAutoMove() != autoMove) {
+        Boolean autoMove = request.autoMove();
+        if (autoMove != null && project.isGithubAutoMove() != autoMove) {
             project.setGithubAutoMove(autoMove);
             auditLog.record(project.getWorkspace(), actor, AuditAction.GITHUB_AUTO_MOVE_CHANGED,
                     AuditTarget.project(project), project,
                     AuditChange.of("autoMove", String.valueOf(!autoMove), String.valueOf(autoMove)));
+        }
+        Boolean branchCommits = request.branchCommits();
+        if (branchCommits != null && project.isGithubBranchCommits() != branchCommits) {
+            project.setGithubBranchCommits(branchCommits);
+            auditLog.record(project.getWorkspace(), actor, AuditAction.GITHUB_BRANCH_COMMITS_CHANGED,
+                    AuditTarget.project(project), project,
+                    AuditChange.of("branchCommits", String.valueOf(!branchCommits), String.valueOf(branchCommits)));
         }
         return settingsOf(checked);
     }
@@ -160,6 +171,6 @@ public class GitHubIntegrationService {
                                 .sorted(Comparator.comparing(GitHubRepositoryConnection::getDisconnectedAt).reversed()))
                 .map(RepositoryConnectionResponse::of).toList();
         return new GitHubSettingsResponse(github.isConfigured(), github.installUrl(), github.authorizeUrl(),
-                project.isGithubAutoMove(), canManage, list);
+                project.isGithubAutoMove(), project.isGithubBranchCommits(), canManage, list);
     }
 }

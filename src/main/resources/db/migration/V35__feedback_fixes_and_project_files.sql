@@ -104,3 +104,17 @@ begin
     alter table audit_log_entries drop constraint ck_audit_log_entries_target_type;
     execute format('alter table audit_log_entries add constraint ck_audit_log_entries_target_type check ((%s) or target_type = ''PROJECT_FILE'')', old_expr);
 end $$;
+
+-- 4. GitHub branch commits (R28, docs/integrations-docs.md §4.3): when on, a pushed commit is also
+--    linked to the tasks named in its branch, not only to the keys in its message. Off by default,
+--    so existing projects keep linking by the message only.
+alter table projects add column github_branch_commits boolean not null default false;
+
+do $$
+declare old_expr text;
+begin
+    select pg_get_expr(conbin, conrelid) into strict old_expr from pg_constraint
+        where conrelid = 'audit_log_entries'::regclass and conname = 'ck_audit_log_entries_action';
+    alter table audit_log_entries drop constraint ck_audit_log_entries_action;
+    execute format('alter table audit_log_entries add constraint ck_audit_log_entries_action check ((%s) or action = ''GITHUB_BRANCH_COMMITS_CHANGED'')', old_expr);
+end $$;

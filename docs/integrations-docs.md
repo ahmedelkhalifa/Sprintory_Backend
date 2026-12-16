@@ -60,7 +60,7 @@ All paths are under `/api/v1`. Bodies are JSON in `camelCase`. Every endpoint ne
 | 3.2 | POST | `/projects/{projectId}/integrations/github/authorize` | `{ "code": "…" }` | `200` + `GitHubAuthorizeResponse` | `INTEGRATION_MANAGE` |
 | 3.3 | POST | `/projects/{projectId}/integrations/github/repositories` | `ConnectRepositoryRequest` | `201` + `RepositoryConnectionResponse` | `INTEGRATION_MANAGE` |
 | 3.4 | DELETE | `/projects/{projectId}/integrations/github/repositories/{connectionId}` | none | `204` | `INTEGRATION_MANAGE` |
-| 3.5 | PATCH | `/projects/{projectId}/integrations/github` | `{ "autoMove": false }` | `200` + `GitHubSettingsResponse` | `INTEGRATION_MANAGE` |
+| 3.5 | PATCH | `/projects/{projectId}/integrations/github` | `{ "autoMove": false, "branchCommits": true }` (either or both) | `200` + `GitHubSettingsResponse` | `INTEGRATION_MANAGE` |
 | 3.6 | GET | `/projects/{projectId}/tasks/{taskId}/github-links?page=&size=` | none | `200` + `PageResponse<GitHubLinkResponse>` | `VIEW_WORK` |
 | 4.1 | POST | `/integrations/github/webhook` | GitHub's JSON, raw | `202` / `204` | none (signature) |
 | 5.1 | GET | `/calendar-feeds` | none | `200` + `CalendarFeedsResponse` | logged in |
@@ -76,7 +76,7 @@ Also changed:
 | `TaskResponse` (task list, task, board cards) | new field `pullRequest` ([§3.7](#37-the-pr-badge-taskresponsepullrequest)) |
 | `GET …/tasks/{taskId}/history` | a status move by GitHub has a special actor ([§4.5](#45-auto-move-on-merge)); `actor.id` may be `null` |
 | `ProjectResponse.permissions` | may contain `INTEGRATION_MANAGE`, `CALENDAR_FEED` |
-| `GET /workspaces/{workspaceId}/audit-log` | new actions `GITHUB_REPOSITORY_CONNECTED`, `GITHUB_REPOSITORY_DISCONNECTED`, `GITHUB_AUTO_MOVE_CHANGED` ([§8](#8-audit-log-and-notifications)) |
+| `GET /workspaces/{workspaceId}/audit-log` | new actions `GITHUB_REPOSITORY_CONNECTED`, `GITHUB_REPOSITORY_DISCONNECTED`, `GITHUB_AUTO_MOVE_CHANGED`, `GITHUB_BRANCH_COMMITS_CHANGED` ([§8](#8-audit-log-and-notifications)) |
 
 ### Bodies
 
@@ -87,6 +87,7 @@ Also changed:
   "installUrl": "https://github.com/apps/sprintory/installations/new",
   "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=Iv23li…",
   "autoMove": true,                 // project setting, default true (§4.5)
+  "branchCommits": false,           // project setting, default false (§4.3)
   "canManage": true,                // the caller holds INTEGRATION_MANAGE and the project is writable now
   "connections": [ /* RepositoryConnectionResponse, active ones first by connectedAt, then disconnected ones newest first */ ]
 }
@@ -221,13 +222,16 @@ A `code` works once and for about 10 minutes; the `connectToken` for 10 minutes.
 - **Response:** `204`. A connection that is already disconnected, missing, or of another project gives `404` "Repository connection not found.".
 - **Errors:** `401`; `403`; `404`; `409 WORKSPACE_ARCHIVED`; `409 CONFLICT`.
 
-### 3.5 Switch auto-move on or off
+### 3.5 Switch auto-move and branch commits on or off
 
-`PATCH /api/v1/projects/{projectId}/integrations/github` with `{ "autoMove": false }`
+`PATCH /api/v1/projects/{projectId}/integrations/github` with `{ "autoMove": false }`, `{ "branchCommits": true }` or both
 
 - **Who:** `INTEGRATION_MANAGE`. Workspace active, project `ACTIVE`.
-- **`autoMove`** is required (`400 VALIDATION_ERROR`). It is a **project** setting (all its repositories), on by default for every project, including projects created before this feature.
-- **Side effects:** audit entry `GITHUB_AUTO_MOVE_CHANGED`, only when the value changes. The same value answers `200` and writes nothing.
+- Both fields are optional; a missing or `null` one stays as it is. A body with neither gives `400 BAD_REQUEST` "Send 'autoMove', 'branchCommits' or both.".
+- Both are **project** settings (all its repositories):
+  - **`autoMove`** ([§4.5](#45-auto-move-on-merge)) is on by default for every project, including projects created before this feature.
+  - **`branchCommits`** ([§4.3](#43-task-keys)) is off by default for every project, so commits are linked by their message only until a Project Manager turns it on.
+- **Side effects:** one audit entry per switch whose value changes (`GITHUB_AUTO_MOVE_CHANGED`, `GITHUB_BRANCH_COMMITS_CHANGED`). The same values answer `200` and write nothing.
 - **Response `200`:** `GitHubSettingsResponse`.
 - **Errors:** `400`; `401`; `403`; `404`; `409 WORKSPACE_ARCHIVED`; `409 CONFLICT`.
 
@@ -301,8 +305,10 @@ For each delivery: find every **active** connection of `repository.id`. For each
   | Event | Where |
   | --- | --- |
   | `create` (a branch) | the branch name |
-  | `push` | each commit message (all lines) |
+  | `push` | each commit message (all lines); with `branchCommits` on, also the branch pushed to |
   | `pull_request` | the PR title and description |
+
+- **`branchCommits`** (project setting, off by default, 3.5): every new commit pushed to a branch whose name holds a key is linked to that task too, even when its message has no key. A commit "SPR-13 fix" pushed to `feature/SPR-12-login` is linked to both. Pushes to a branch without a key (such as `main`) and tags work as before. Merging the branch into `main` links nothing again: GitHub marks those commits as not new (`distinct: false`), and they are skipped.
 
 - Only keys of the connection's project are used; a key of another project, a number that does not exist, or a deleted task is ignored without an error (criterion 5). A key found several times in one item links once.
 - Tasks and subtasks can be linked (subtasks share the project's key numbers).
@@ -464,8 +470,9 @@ Every download is built from the database at that moment, with the owner's **cur
 1. Call 3.1. If `configured` is `false`, show "GitHub is not configured on this server." and stop.
 2. **GitHub** card: the list of connections, active ones with a **Disconnect** button, disconnected ones greyed with "Repository disconnected" and their date. Hide every button when `canManage` is `false`.
 3. **Connect GitHub** (shown while fewer than 5 are active): "Install the GitHub App" (`installUrl`) and "I already installed it" (`authorizeUrl`), both with `state` ([§3](#how-connecting-works)).
-4. **Auto-move** switch: "Move linked tasks to Done when their pull request is merged". Calls 3.5.
-5. Disconnect asks "Disconnect ahmed/sprintory-web? New activity will no longer be linked; existing links stay." then calls 3.4.
+4. **Auto-move** switch: "Move linked tasks to Done when their pull request is merged". Calls 3.5 with `autoMove`.
+5. **Branch commits** switch: "Link every commit on a task's branch, even without the key in its message". Calls 3.5 with `branchCommits`.
+6. Disconnect asks "Disconnect ahmed/sprintory-web? New activity will no longer be linked; existing links stay." then calls 3.4.
 
 ### 7.2 GitHub callback page (`/integrations/github/callback`)
 
@@ -504,6 +511,7 @@ Every download is built from the database at that moment, with the owner's **cur
 | `GITHUB_REPOSITORY_CONNECTED` | the project | 3.3 | `repository`: `null` → full name |
 | `GITHUB_REPOSITORY_DISCONNECTED` | the project | 3.4 | `repository`: full name → `null` |
 | `GITHUB_AUTO_MOVE_CHANGED` | the project | 3.5, only when the value changes | `autoMove`: `true` → `false` (or back) |
+| `GITHUB_BRANCH_COMMITS_CHANGED` | the project | 3.5, only when the value changes | `branchCommits`: `false` → `true` (or back) |
 
 - Creating, regenerating and deleting calendar feeds is not logged: a feed is the user's own and grants no new access.
 - An auto-move sends the normal `TASK_STATUS_CHANGED`; a task left behind because it is blocked or has open subtasks sends `GITHUB_MOVE_SKIPPED` to its watchers ([§4.5](#45-auto-move-on-merge)).
@@ -567,6 +575,7 @@ Migration `V31__integrations.sql`:
 | Table / change | Columns and rules |
 | --- | --- |
 | `projects.github_auto_move` | `boolean not null default true` |
+| `projects.github_branch_commits` | `boolean not null default false`; added in `V35__feedback_fixes_and_project_files.sql` with the audit action |
 | `github_repository_connections` | `project_id` (cascade), `github_repository_id`, `installation_id`, `full_name`, `connected_by_id` (set null), `connected_at`, `disconnected_at`, audit columns. One active connection per (project, repository): partial unique index where `disconnected_at is null` |
 | `github_links` | `task_id` (cascade), `connection_id` (cascade), `type`, `external_id` (branch name, commit SHA or PR id), `title`, `author`, `url`, `pr_number`, `state`, `occurred_at`, `updated_at`. Unique (`task_id`, `type`, `external_id`) |
 | `github_webhook_deliveries` | `delivery_id` (unique), `event`, `payload`, `status` (`PENDING` / `PROCESSED` / `IGNORED` / `FAILED`), `attempts`, `last_error`, `received_at`, `processed_at` |
@@ -599,6 +608,7 @@ Migration `V31__integrations.sql`:
 | 11 Dec 2026 | **Open subtasks or open blockers skip the auto-move**: the confirmation a manual move needs cannot be given by a webhook. |
 | 11 Dec 2026 | **Auto-move is a project setting**, not per repository (the story: "the PM can turn it off per project"). Only top-level tasks move. |
 | 15 Dec 2026 | **A skipped auto-move is no longer silent** (feedback): a task left behind because it is blocked or has open subtasks sends `GITHUB_MOVE_SKIPPED` to its watchers, with the blockers' keys and the number of open subtasks (V35). Already-done tasks and auto-move turned off send nothing. **Subtasks now move too**, before the tasks of the same PR; this replaces "only top-level tasks move" above. |
+| 16 Dec 2026 | **Commits can be linked by their branch** (feedback): a project setting `branchCommits`, off by default so nothing changes until a Project Manager turns it on, switched on the same endpoint as auto-move and audited the same way (V35). The push's own branch is used, not earlier `BRANCH` links, so it also works for branches created before the repository was connected. |
 | 11 Dec 2026 | **One repository may be connected to several projects**; each links its own keys. Max 5 active connections per project. |
 | 11 Dec 2026 | **Feeds:** one personal (any user, own assigned tasks) and one per project (new `CALENDAR_FEED`, every role but Viewer) per user. Regenerating replaces the token in place; delete removes the row. No `revoked_at` column (the story's table had one): a deleted token simply does not exist. |
 | 11 Dec 2026 | **Read-only projects drop out of the personal feed too**, not only the project feed. |
@@ -621,4 +631,5 @@ Migration `V31__integrations.sql`:
 | Task links endpoint, `TaskResponse.pullRequest` | done 11 Dec 2026 (`GitHubIntegrationController`, `TaskApiService.pullRequestsOf`) |
 | Calendar feeds (endpoints, download, rate limit, clean-up on removal) | done 12 Dec 2026 (`CalendarFeedService`, `CalendarRenderer`, `CalendarFeedController`, shared `common/SlidingWindowRateLimiter`) |
 | Tests | done 12 Dec 2026 (`TaskKeyExtractorTest`, `GitHubSignatureTest`, `GitHubWebhookServiceTest`, `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`, `CalendarFeedServiceTest`, `CalendarRendererTest`, auto-move in `TaskApiServiceTest`, matrix in `ProjectRoleTest`); `clean verify` green after merging main, 1325 tests |
+| Branch commits switch (`branchCommits`) | done 16 Dec 2026 (V35, `GitHubIntegrationService.setAutoMove`, `GitHubEventProcessor.pushed`; tests in `GitHubEventProcessorTest`, `GitHubIntegrationServiceTest`) |
 | Manual end-to-end run (smee.io, a real repository, Google Calendar) | not started |

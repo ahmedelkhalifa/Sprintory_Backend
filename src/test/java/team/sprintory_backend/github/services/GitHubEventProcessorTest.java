@@ -99,6 +99,25 @@ class GitHubEventProcessorTest {
     }
 
     @Test
+    void aCommitWithoutAKeyIsLinkedByItsBranchOnlyWhenTheProjectSwitchedThatOn() {
+        String push = """
+                {"ref": "refs/heads/SPR-12-login-page", "repository": {"id": 812345678},
+                 "commits": [{"id": "def456", "distinct": true, "message": "Fix typo",
+                              "url": "https://github.com/ahmed/sprintory-web/commit/def456",
+                              "author": {"name": "Ahmed"}}]}""";
+        delivery("push", push);
+        processor.process(1L);
+        verify(links, never()).save(any());
+
+        project.setGithubBranchCommits(true);
+        delivery("push", push);
+        processor.process(1L);
+        GitHubLink link = savedLink();
+        assertEquals(task, link.getTask());
+        assertEquals("def456", link.getExternalId());
+    }
+
+    @Test
     void aMergedPullRequestIsLinkedAsMergedAndMovesItsTasksToDone() {
         delivery("pull_request", mergedPullRequest());
 
