@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import team.sprintory_backend.attachment.dto.AttachProjectFileRequest;
+import team.sprintory_backend.slack.services.SlackFileQueue;
 import team.sprintory_backend.attachment.dto.AttachProjectFileResponse;
 import team.sprintory_backend.attachment.dto.ProjectFileResponse;
 import team.sprintory_backend.attachment.dto.UpdateProjectFileRequest;
@@ -97,6 +98,7 @@ class AttachmentServiceTest {
     private AuditLogService audit;
     private SprintRepository sprints;
     private AttachmentService service;
+    private SlackFileQueue slackFiles;
 
     private final User ada = User.builder().id(42L).firstName("Ada").lastName("Lovelace").build();
     private final User grace = User.builder().id(9L).firstName("Grace").lastName("Hopper").build();
@@ -119,8 +121,9 @@ class AttachmentServiceTest {
         links = mock(TaskProjectFileRepository.class);
         audit = mock(AuditLogService.class);
         sprints = mock(SprintRepository.class);
+        slackFiles = mock(SlackFileQueue.class);
         service = new AttachmentService(access, taskRepository, attachmentRepository, uploads, storage, history,
-                projectFiles, links, audit, sprints);
+                projectFiles, links, audit, sprints, slackFiles);
 
         workspace = Workspace.builder().id(8L).name("Acme").slug("acme").build();
         project = Project.builder().id(PROJECT_ID).workspace(workspace).name("Mobile App").key("MOB").build();
@@ -551,6 +554,7 @@ class AttachmentServiceTest {
         assertEquals("/api/v1/project-files/" + saved.getValue().getId(), response.downloadUrl());
         assertEquals(0, response.attachedTaskCount());
         assertTrue(response.canEdit());
+        verify(slackFiles).enqueue(PROJECT_ID, response.id());
         verifyNoInteractions(history, audit);
     }
 
@@ -597,6 +601,7 @@ class AttachmentServiceTest {
         verify(history).recordProjectFileDetached(task, file, ada);
         verify(history).recordProjectFileDetached(other, file, ada);
         verify(links).deleteByFileId(1L);
+        verify(slackFiles).sourceDeleted(PROJECT_ID, 1L);
         assertNotNull(file.getDeletedAt());
         assertEquals(42L, file.getDeletedById());
         verify(audit).record(workspace, ada, AuditAction.PROJECT_FILE_DELETED, AuditTarget.projectFile(file), project);

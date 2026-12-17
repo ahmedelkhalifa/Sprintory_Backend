@@ -311,7 +311,7 @@ Contract: `docs/project-chat-docs.md`, built by Damir. One persistent channel pe
 
 ## Project files, avatars and logos (R25 extension)
 
-**`docs/project-files-docs.md`** (files of a project, attached to tasks and sprints without re-uploading) and **`docs/images-docs.md`** (user avatars, project and workspace logos) are the contracts. Change the code and the matching file in the same PR. Schema in `V35__feedback_fixes_and_project_files.sql`.
+**`docs/project-files-docs.md`** (files of a project, attached to tasks and sprints without re-uploading) and **`docs/images-docs.md`** (user avatars, project and workspace logos) are the contracts. Change the code and the matching file in the same PR. Schema in `V34__feedback_fixes_and_project_files.sql`.
 
 - **Every stored file goes through `attachment/services/FileUploads`** (`prepareFile` / `preparePicture`, `store`, `discard`): temp file, type from content, WebP, delete on rollback. Never write to `AttachmentStorage` from a new path directly.
 - **Every table holding a storage key must be in `TaskAttachmentRepository.findAllStorageKeys`**, or `AttachmentCleanupJob` deletes its files after a day. Replaced or removed avatars and logos rely on exactly that: only the key column changes.
@@ -355,6 +355,16 @@ The advice class is literally named `ExceptionHandler`, which shadows the annota
 Bad credentials and unknown email return an **identical** body on purpose — the response must never reveal whether an address is registered. Same principle in `docs/api-conventions.md` §5: a project that does not exist and one the user cannot see both return 404.
 
 Services should let their exceptions propagate; the advice maps them.
+
+## Slack integration (R28)
+
+**`docs/slack-docs.md`** is the contract. The feature lives in `slack/{controllers,dto,models,repositories,services,exceptions}`.
+
+- V35 creates Slack connections, OAuth state and the message outbox; V36 adds encrypted bot credentials and the file switch; V37 adds the file outbox. V34 belongs to project files/avatars/logos.
+- Webhook URLs and bot tokens are encrypted with AES-GCM; never expose or log them. The 32-byte Base64 key is stable across deployments. OAuth requires an HTTPS frontend redirect.
+- Every new event must be queued inside the action's transaction. The independent workers send after commit, with bounded retries, generation fencing and sanitized failure notifications; never call Slack from a task/file mutation transaction.
+- `AttachmentService` queues new project-wide files and cancels pending shares on deletion in that same transaction. `StoredProjectFileSource` reads only live, project-scoped records via `ProjectFileRepository` and `AttachmentStorage`; the 20 MB limit and temporary-file cleanup are shared with attachments. File sync is opt-in; task attachments, avatars, logos, old files and deletion mirroring are excluded.
+- Use `app.notifications.task-path` and `app.notifications.project-path` for links. Keep native SQL for atomic outbox claims, fencing and bulk queue transitions; use Spring Data for channel settings and ordinary project-file lookup.
 
 ## API documentation (Swagger)
 

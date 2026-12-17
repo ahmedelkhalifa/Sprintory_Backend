@@ -139,6 +139,7 @@ public class OpenApiConfig {
                 group("Notifications", "The bell, its live stream, preferences and watched tasks.", "notifications-docs.md"),
                 group("Audit log", "Who changed what in a workspace.", "audit-log-docs.md"),
                 group("GitHub integration", "Connected repositories; branches, pull requests and commits on tasks.", "integrations-docs.md"),
+                group("Slack integration", "Connected Slack channels, authorization and event/file switches.", "slack-docs.md"),
                 group("Calendar feeds", "Calendar subscriptions (iCalendar).", "integrations-docs.md"),
                 group("Jira import", "One-time Jira migration and repair of its texts ([jira-format-repair-docs.md](%sjira-format-repair-docs.md)). Off unless enabled on the server."
                         .formatted(DOCS), "jira-import-docs.md"));

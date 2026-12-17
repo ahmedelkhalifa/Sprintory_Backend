@@ -41,7 +41,7 @@ This document lists all 41 requirements (R01-R41) grouped into the ten sections 
 | [R25] | File attachments and sharing | 7. Collaboration | [R04], [R09] | 2 |
 | [R26] | Communication: comments, mentions, project chat | 7. Collaboration | [R02], [R10] | 2 |
 | [R27] | Notifications with user preferences | 7. Collaboration | [R09], [R26] | 2 |
-| [R28] | External integrations (GitHub and calendar) | 7. Collaboration | [R04], [R09] | 5 |
+| [R28] | External integrations (GitHub, calendar and Slack) | 7. Collaboration | [R04], [R09], [R25] | 5 |
 | [R29] | Releases / deliverables tracking | 8. Delivery and Closure | [R06], [R09] | 4 |
 | [R30] | Project completion, archiving, and handover | 8. Delivery and Closure | [R04], [R06] | 6 |
 | [R31] | Sprint and project retrospective | 8. Delivery and Closure | [R15] | 3 |
@@ -414,17 +414,17 @@ This document lists all 41 requirements (R01-R41) grouped into the ten sections 
 
 **User story.** As a team member, I want to receive notifications about what concerns me and choose how I receive them, so that I stay informed without being overwhelmed.
 
-### R28 — External integrations (GitHub and calendar)
+### R28 — External integrations (GitHub, calendar and Slack)
 
 | Field | Value |
 | --- | --- |
-| **Requirement** | The system shall integrate with GitHub and with a calendar service. |
-| **Depends on** | [R04], [R09] |
+| **Requirement** | The system shall integrate with GitHub, a calendar service and Slack, including opt-in one-way synchronization of new project-wide files to Slack channels. |
+| **Depends on** | [R04], [R09], [R25] |
 | **Sprint** | 5 |
 
-**Description.** A project can be linked to a GitHub repository, so that work in the repository is reflected on the platform. A calendar integration lets users see the dates of the project, such as sprints, milestones, and due dates, in their own calendar. The team has chosen GitHub and a calendar as the integrations to build.
+**Description.** A project can be linked to a GitHub repository, so that work in the repository is reflected on the platform. A calendar integration lets users see the dates of the project, such as sprints, milestones, and due dates, in their own calendar. Slack is a one-way outbound integration: authorized project managers and workspace admins connect up to five channels per project, configure event switches and send a test. Updates are queued transactionally, delivered with bounded retries, and contain only minimal project/task/sprint information. Closed projects send only lifecycle events. Each connected channel can independently opt in to copying new project-wide files to Slack using the Slack file-upload API; the default is off. Existing files and task attachments are excluded, and there is no reverse synchronization or deletion mirroring. The PM must be warned that Slack channel members receive the actual file contents, independently of Sprintory access. File delivery is asynchronous, transaction-aware and does not block project uploads. See [slack-docs.md](slack-docs.md).
 
-**User story.** As a developer, I want to connect my GitHub repository and my calendar to the project, so that updates in those tools are reflected on the platform.
+**User story.** As a developer, I want to connect my GitHub repository and my calendar to the project, so that updates in those tools are reflected on the platform. As a project manager, I want to connect Slack channels so my team sees important project updates and, when enabled, new project-wide files without opening the platform.
 
 ---
 
@@ -674,7 +674,7 @@ The order of requirements within each sprint below follows the source document, 
 | [R22] | Reports: progress, sprint, time, and workload |
 | [R23] | Report export |
 | [R24] | Dashboards |
-| [R28] | External integrations (GitHub and calendar) |
+| [R28] | External integrations (GitHub, calendar and Slack) |
 | [R32] | AI-assisted task prioritization |
 | [R41] | Reliability: backups and data integrity |
 
@@ -724,7 +724,7 @@ The order of requirements within each sprint below follows the source document, 
 | [R22] | [R23], [R24], [R36] |
 | [R23] | — |
 | [R24] | — |
-| [R25] | — |
+| [R25] | [R28] |
 | [R26] | [R27] |
 | [R27] | — |
 | [R28] | — |
@@ -769,7 +769,7 @@ The order of requirements within each sprint below follows the source document, 
 [R25]: #r25--file-attachments-and-sharing
 [R26]: #r26--communication-comments-mentions-optional-project-chat
 [R27]: #r27--notifications-in-app-and-email-with-user-preferences
-[R28]: #r28--external-integrations-github-and-calendar
+[R28]: #r28--external-integrations-github-calendar-and-slack
 [R29]: #r29--releases--deliverables-tracking
 [R30]: #r30--project-completion-archiving-and-handover
 [R31]: #r31--sprint-and-project-retrospective

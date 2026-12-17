@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import team.sprintory_backend.attachment.dto.AttachProjectFileRequest;
+import team.sprintory_backend.slack.services.SlackFileQueue;
 import team.sprintory_backend.attachment.dto.AttachProjectFileResponse;
 import team.sprintory_backend.attachment.dto.AttachmentFile;
 import team.sprintory_backend.attachment.dto.AttachmentResponse;
@@ -90,6 +91,7 @@ public class AttachmentService {
     private final TaskProjectFileRepository taskProjectFileRepository;
     private final AuditLogService audit;
     private final SprintRepository sprintRepository;
+    private final SlackFileQueue slackFiles;
 
     /**
      * The task's live attachments and the project files attached to it, newest first by when
@@ -188,15 +190,20 @@ public class AttachmentService {
     @Transactional
     public List<ProjectFileResponse> uploadProjectFiles(User user, Long projectId, List<MultipartFile> files) {
         ProjectAccessResult access = projectAccess.requireActive(projectId, user, ProjectPermission.EDIT_TASKS);
-        return storeAll(files, (file, key) -> projectFileResponse(projectFileRepository.save(ProjectFile.builder()
-                .project(access.project())
-                .uploader(user)
-                .fileName(file.name())
-                .fileType(file.type())
-                .sizeBytes(file.storedSize())
-                .originalSizeBytes(file.originalSize())
-                .storageKey(key)
-                .build()), 0, access, user));
+        return storeAll(files, (file, key) -> {
+            ProjectFile saved = projectFileRepository.save(ProjectFile.builder()
+                    .project(access.project())
+                    .uploader(user)
+                    .fileName(file.name())
+                    .fileType(file.type())
+                    .sizeBytes(file.storedSize())
+                    .originalSizeBytes(file.originalSize())
+                    .storageKey(key)
+                    .build());
+            // No Slack HTTP here: the source record and outbox commit or roll back together.
+            slackFiles.enqueue(projectId, saved.getId());
+            return projectFileResponse(saved, 0, access, user);
+        });
     }
 
     /** Rename and describe (§3.3); a new name always keeps an extension of the file's type. */
@@ -233,6 +240,7 @@ public class AttachmentService {
         file.setDeletedById(user.getId());
         projectFileRepository.save(file);
         Project project = editable.access().project();
+        slackFiles.sourceDeleted(project.getId(), fileId);
         audit.record(project.getWorkspace(), user, AuditAction.PROJECT_FILE_DELETED,
                 AuditTarget.projectFile(file), project);
     }

@@ -65,7 +65,7 @@ public class TaskStatusHistoryService {
         if (!from.getId().equals(to.getId())) {
             save(task, TaskHistoryType.FIELD_CHANGED, TaskHistoryField.STATUS,
                     from.getName(), to.getName(), null, actor == null ? null : actor.getId(), actorName);
-            events.publishEvent(new TaskStatusChanged(task, actor, actorName, from.getName(), to.getName()));
+            events.publishEvent(new TaskStatusChanged(task, actor, actorName, from.getName(), to.getName(), from.getCategory(), to.getCategory()));
         }
     }
 

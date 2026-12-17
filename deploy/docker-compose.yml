@@ -26,6 +26,10 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      # Optional Slack integration; secrets are read from deploy/.env, never committed.
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      SLACK_ENCRYPTION_KEY: ${SLACK_ENCRYPTION_KEY:-}
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}

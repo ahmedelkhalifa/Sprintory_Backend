@@ -46,6 +46,7 @@ public class ProjectLifecycleService {
     private final NotificationService notifications;
     private final NotificationPreferenceService preferences;
     private final NotificationEmails emails;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @Transactional
     public ProjectResponse complete(User actor, Long projectId, CompleteProjectRequest request) {
@@ -148,6 +149,7 @@ public class ProjectLifecycleService {
         ProjectLifecycleState old = project.getLifecycleStatus();
         project.setLifecycleStatus(target);
         projects.saveAndFlush(project);
+        events.publishEvent(new team.sprintory_backend.notification.events.ProjectLifecycleChanged(project, actor, old, target));
         audit.record(project.getWorkspace(), actor, AuditAction.PROJECT_LIFECYCLE_CHANGED, AuditTarget.project(project), project,
                 AuditChange.of("status", old.name(), target.name()),
                 AuditChange.of("archiveReason", old == ARCHIVED ? reason : null, target == ARCHIVED ? reason : null));

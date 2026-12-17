@@ -53,6 +53,14 @@ startup.
   `GITHUB_WEBHOOK_SECRET` of the **production** GitHub App, whose webhook URL is
   `https://api.<domain>/api/v1/integrations/github/webhook` and whose callback URL is
   `https://app.<domain>/integrations/github/callback`. Setup steps: [integrations-docs.md §9](./integrations-docs.md#9-github-app-setup-and-configuration).
+- **Slack (R28):** set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_ENCRYPTION_KEY`
+  in `deploy/.env`. Generate the key with `openssl rand -base64 32` (32 random bytes,
+  Base64-encoded); keep it stable across redeployments and back it up securely. The Slack app
+  requires bot scopes `incoming-webhook` and `files:write`, with public distribution enabled.
+  Register the exact HTTPS frontend redirect `https://app.<domain>/integrations/slack/callback`
+  in the app settings; local testing requires an HTTPS tunnel and matching `FRONTEND_URL`.
+  Empty Slack variables disable new connections without preventing startup. Never commit secrets.
+  See [slack-docs.md](./slack-docs.md) for reauthorization and channel access.
 - `SEED_ADMIN_*` are not needed: the seeder runs only under the `dev` profile.
 
 `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect **only the first time** the `db-data` volume is
