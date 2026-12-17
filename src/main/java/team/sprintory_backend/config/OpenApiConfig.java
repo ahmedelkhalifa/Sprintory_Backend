@@ -114,6 +114,7 @@ public class OpenApiConfig {
                 group("Project lifecycle", "Complete, archive, restore and reopen a project; closure summaries and handover exports.",
                         "project-lifecycle-docs.md"),
                 group("Project charter", "Goals, scope and stakeholders of a project.", "project-charter-docs.md"),
+                group("Assistant", "Rule-based insights, explanations and personal dismissals.", "ai-docs.md"),
                 group("Project health", "The health label and its signals.", "project-health-docs.md"),
                 group("Tasks", "Tasks, subtasks, board and backlog order, history.", "tasks-docs.md"),
                 group("Dependencies", "Which task blocks which.", "dependencies-docs.md"),

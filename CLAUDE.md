@@ -391,3 +391,7 @@ springdoc generates it from the controllers: Swagger UI at `/swagger-ui.html`, J
 ## Report exports (PMP-56 / PMP-180)
 
 **`docs/report-exports-docs.md` is the export API/implementation contract.** Keep it synchronized with the code. Export only authorized report DTOs through `report/export/`; Time reuses its own SQL and permissions with export-specific unpaging/own-user enforcement. No report files persisted and no S3 calls. `REPORT_EXPORTED` audit requires V27. Exports are bounded and generated before returning bytes. Frontend PR #59 already expects the implemented paths and filters; do not modify it as part of this backend task.
+
+## AI Assistant foundation
+
+The shared contract is `docs/ai-docs.md`. Pure `ai.engine.InsightRule` implementations return immutable insights with factors and permitted sources; register them as beans and supply calculator snapshots through `InsightContext`. `InsightService` evaluates in one repeatable-read transaction; workload rules must declare `requiresWorkload()`. Dismissals are personal and keyed by canonical fact fingerprints; the V38 membership foreign key cascades cleanup when a member leaves. Do not execute actions or add LLM calls in rules. The Assistant Swagger group covers the list and dismissal endpoints.
