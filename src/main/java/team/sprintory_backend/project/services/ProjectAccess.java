@@ -65,6 +65,21 @@ public class ProjectAccess {
         return access;
     }
 
+    /**
+     * As {@link #require}, but only for actual project members: a workspace admin who is not in the
+     * project gets the same 404 as a stranger (the AI Assistant, docs/ai-docs.md §1 and §11.1).
+     */
+    public ProjectAccessResult requireMember(Long projectId, User user, ProjectPermission permission) {
+        ProjectAccessResult access = requireVisible(projectId, user);
+        if (access.projectMember() == null) {
+            throw new ResourceNotFoundException("Project not found.");
+        }
+        if (!access.can(permission)) {
+            throw new AccessDeniedException("Project permission required: " + permission);
+        }
+        return access;
+    }
+
     /** As {@link #require}, and 409 if either the project or workspace is read-only. */
     public ProjectAccessResult requireActive(Long projectId, User user, ProjectPermission permission) {
         ProjectAccessResult access = require(projectId, user, permission);

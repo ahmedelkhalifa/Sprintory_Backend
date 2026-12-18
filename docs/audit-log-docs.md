@@ -184,6 +184,7 @@ Every `action` value, the `area` it belongs to, and what the entry contains. Val
 | `MEMBER_REMOVED` | An admin removes another member (`DELETE /workspaces/{id}/members/{userId}`) | the admin | `USER` (the removed person) | null | `role`: their role → null | *Ada removed Bob Smith from the workspace* |
 | `MEMBER_LEFT` | A member removes themselves (the same endpoint with their own id) | the person who left | `USER` (the same person) | null | `role`: their role → null | *Bob Smith left the workspace* |
 | `WORKSPACE_ROLE_CHANGED` | An admin changes a member's workspace role (`PATCH /workspaces/{id}/members/{userId}`) and the role actually changes | the admin | `USER` (whose role changed) | null | `role`: old → new | *Ada changed Bob Smith's workspace role from Member to Admin* |
+| `AI_SETTINGS_UPDATED` | An admin changes the workspace's assistant settings (`PUT /workspaces/{id}/assistant`) and a value actually changes | the admin | `WORKSPACE` | null | `enabled`: old → new (`true` / `false`) and/or `monthlyTokenLimit`: old → new (a number, or `maximum` for the server maximum); only the fields that changed | *Ada turned off the assistant* / *Ada set the assistant's monthly limit to 400,000 tokens* |
 
 Leaving or being removed also removes the person from the workspace's teams and projects and unassigns their tasks. Those follow-on removals are **not** logged separately; the single `MEMBER_REMOVED` / `MEMBER_LEFT` entry covers them.
 
@@ -443,5 +444,7 @@ Every service test also checks that a refused or no-op action writes no entry (a
 15 Dec 2026: `PROJECT_FILE_DELETED` and the `PROJECT_FILE` target type (V34), in the `PROJECT` area. Uploading, renaming, describing, attaching and detaching project files are not logged; attach and detach are in the task history ([project-files-docs.md §4](./project-files-docs.md#4-task-history-and-audit-log)).
 
 16 Dec 2026: `GITHUB_BRANCH_COMMITS_CHANGED` (V34), in the `PROJECT` area, written when the project setting that links commits by their branch is switched ([integrations-docs.md §3.5](./integrations-docs.md#35-switch-auto-move-and-branch-commits-on-or-off)).
+
+17 Dec 2026: `AI_SETTINGS_UPDATED` (PMP-196, V39), in the `WORKSPACE` area, written when a workspace admin turns the assistant on or off or changes its monthly token limit ([ai-docs.md §11.8](./ai-docs.md#118-workspace-assistant-settings-and-usage)). Questions to the assistant and its token usage are not logged here; usage has its own table without text.
 
 PMP-186 adds `PROJECT_LIFECYCLE_CHANGED` (project status and optional archive reason); see [lifecycle API](project-lifecycle-docs.md).

@@ -1,7 +1,6 @@
 package team.sprintory_backend.ai.services;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +33,7 @@ public class InsightService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InsightListResponse list(User user, long projectId, InsightType type, boolean dismissed) {
-        var caller = requireMember(user, projectId);
+        var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         LocalDate today = LocalDate.now();
         if (!active(caller)) return new InsightListResponse(List.of(), today);
         Set<String> keys = new HashSet<>(dismissals.keys(user.getId(), projectId));
@@ -47,7 +46,7 @@ public class InsightService {
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public void dismiss(User user, long projectId, String key) {
-        var caller = requireMember(user, projectId);
+        var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         validateKey(key);
         access.requireWritable(caller);
         if (compute(caller, LocalDate.now()).stream().noneMatch(i -> i.key().equals(key))) {
@@ -58,17 +57,10 @@ public class InsightService {
 
     @Transactional
     public void undo(User user, long projectId, String key) {
-        var caller = requireMember(user, projectId);
+        var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         validateKey(key);
         access.requireWritable(caller);
         dismissals.undo(user.getId(), projectId, key);
-    }
-
-    private ProjectAccessResult requireMember(User user, long projectId) {
-        var caller = access.requireVisible(projectId, user);
-        if (caller.projectMember() == null) throw new ResourceNotFoundException("Project not found.");
-        if (!caller.can(ProjectPermission.VIEW_WORK)) throw new AccessDeniedException("Project permission required: VIEW_WORK");
-        return caller;
     }
 
     private static void validateKey(String key) {

@@ -61,6 +61,12 @@ startup.
   in the app settings; local testing requires an HTTPS tunnel and matching `FRONTEND_URL`.
   Empty Slack variables disable new connections without preventing startup. Never commit secrets.
   See [slack-docs.md](./slack-docs.md) for reauthorization and channel access.
+- **AI Assistant (R32–R37):** `AI_PROVIDER=openai`, the production `AI_API_KEY` and the chosen
+  `AI_MODEL`; optionally `AI_SERVER_MONTHLY_TOKENS` and `AI_WORKSPACE_MONTHLY_TOKENS` (defaults
+  5,000,000 and 1,000,000). Without them the assistant answers 503 and everything else works;
+  rule-based insights never need them. Also set a monthly spending limit in the provider's
+  dashboard. Keep Nginx Proxy Manager's proxy read timeout at its default 60 s or higher: an answer
+  may take up to 50 s. Details: [ai-docs.md §11.2](./ai-docs.md#112-configuration-environment-variables-only).
 - `SEED_ADMIN_*` are not needed: the seeder runs only under the `dev` profile.
 
 `POSTGRES_USER` and `POSTGRES_PASSWORD` take effect **only the first time** the `db-data` volume is

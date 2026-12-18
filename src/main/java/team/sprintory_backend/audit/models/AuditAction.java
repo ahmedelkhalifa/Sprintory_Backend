@@ -11,6 +11,7 @@ public enum AuditAction {
     MEMBER_REMOVED(AuditArea.WORKSPACE),
     MEMBER_LEFT(AuditArea.WORKSPACE),
     WORKSPACE_ROLE_CHANGED(AuditArea.WORKSPACE),
+    AI_SETTINGS_UPDATED(AuditArea.WORKSPACE),
 
     TEAM_CREATED(AuditArea.TEAM),
     TEAM_RENAMED(AuditArea.TEAM),
