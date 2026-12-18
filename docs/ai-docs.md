@@ -381,7 +381,8 @@ No new permission. The membership check is shared with the insights (`ProjectAcc
 | --- | --- | --- |
 | `AI_PROVIDER` | `openai` (the real provider), `fake` (scripted answers for local frontend work, no cost), or `none` | `none` |
 | `AI_API_KEY` | The provider's API key. Only in the environment, never in code, the database, a log, an audit entry or a response. | empty |
-| `AI_MODEL` | The provider's model name, for example the model the team chose for production. **No default**: set it next to the key. | empty |
+| `AI_MODEL` | The provider's model name. The team uses **`gpt-6-luna`**. **No default**: set it next to the key. | empty |
+| `AI_REASONING_EFFORT` | How much the model reasons before it answers. **Keep `none` for `gpt-6-luna`**: in the Chat Completions API, which Spring AI uses, it accepts tools only with `none`. Never set it empty. | `none` |
 | `AI_SERVER_MONTHLY_TOKENS` | Token limit for the whole server per calendar month (UTC) | `5000000` |
 | `AI_WORKSPACE_MONTHLY_TOKENS` | Maximum per workspace per month; an admin may only lower it (§11.8) | `1000000` |
 
@@ -577,6 +578,7 @@ Each result follows §6.3 (sources, 50 items, project-bound ids). The sources li
 | --- | --- |
 | OpenAI through Spring AI 2.0, with Spring AI's own tool loop configured by our limits | Production uses an OpenAI key; Spring AI keeps the code provider-independent and supplies the loop and the tool-call cap |
 | No default model (`AI_MODEL` required) | The model is chosen per environment without a code change |
+| `gpt-6-luna` with reasoning off (18 Dec 2026) | The cheapest current model ($0.10 input / $0.50 output per million tokens). With reasoning on, it refuses our tools in Chat Completions; using both needs OpenAI's Responses API, a separate task if answers prove too weak |
 | No chat endpoint in PMP-196 | The chat and its conversations are PMP-199; this story provides the service it calls |
 | Assistant on by default | Works for the demo; the budgets and the provider's spending limit protect cost |
 | 50-second limit instead of the story's 60 | Stays below Nginx's default 60-second proxy timeout, so the "found so far" answer always arrives |

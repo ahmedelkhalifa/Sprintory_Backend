@@ -61,8 +61,9 @@ startup.
   in the app settings; local testing requires an HTTPS tunnel and matching `FRONTEND_URL`.
   Empty Slack variables disable new connections without preventing startup. Never commit secrets.
   See [slack-docs.md](./slack-docs.md) for reauthorization and channel access.
-- **AI Assistant (R32–R37):** `AI_PROVIDER=openai`, the production `AI_API_KEY` and the chosen
-  `AI_MODEL`; optionally `AI_SERVER_MONTHLY_TOKENS` and `AI_WORKSPACE_MONTHLY_TOKENS` (defaults
+- **AI Assistant (R32–R37):** `AI_PROVIDER=openai`, the production `AI_API_KEY` and
+  `AI_MODEL=gpt-6-luna` (`AI_REASONING_EFFORT` stays at its default `none`, which this model needs
+  for our tools); optionally `AI_SERVER_MONTHLY_TOKENS` and `AI_WORKSPACE_MONTHLY_TOKENS` (defaults
   5,000,000 and 1,000,000). Without them the assistant answers 503 and everything else works;
   rule-based insights never need them. Also set a monthly spending limit in the provider's
   dashboard. Keep Nginx Proxy Manager's proxy read timeout at its default 60 s or higher: an answer
