@@ -6,7 +6,6 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -37,7 +36,6 @@ import team.sprintory_backend.workspace.models.Workspace;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,46 +69,31 @@ public class AgentService {
     private final AiToolRegistry registry;
     private final GetProjectContextTool projectContext;
     private final ObjectMapper mapper;
+    private final AssistantSettingsService settings;
     private final AiUsageRepository usage;
-    private final ObjectProvider<ChatModel> chatModels;
     private final ObjectProvider<ChatClient.Builder> chatClients;
     private final Executor executor;
-    private final String provider;
-    private final String apiKey;
-    private final String model;
     private final Duration answerTimeout;
     private final int maxToolCalls;
-    private final long serverMonthlyTokens;
-    private final long workspaceMonthlyTokens;
     private final SlidingWindowRateLimiter questions;
 
     public AgentService(ProjectAccess access, AiToolRegistry registry, GetProjectContextTool projectContext,
-                        ObjectMapper mapper, AiUsageRepository usage,
-                        ObjectProvider<ChatModel> chatModels, ObjectProvider<ChatClient.Builder> chatClients,
+                        ObjectMapper mapper, AssistantSettingsService settings, AiUsageRepository usage,
+                        ObjectProvider<ChatClient.Builder> chatClients,
                         @Qualifier("applicationTaskExecutor") Executor executor,
-                        @Value("${spring.ai.model.chat}") String provider,
-                        @Value("${spring.ai.openai.api-key:}") String apiKey,
-                        @Value("${spring.ai.openai.chat.model:}") String model,
                         @Value("${app.ai.answer-timeout}") Duration answerTimeout,
                         @Value("${spring.ai.tools.limits.max-total-tool-calls}") int maxToolCalls,
-                        @Value("${app.ai.questions-per-hour}") int questionsPerHour,
-                        @Value("${app.ai.server-monthly-tokens}") long serverMonthlyTokens,
-                        @Value("${app.ai.workspace-monthly-tokens}") long workspaceMonthlyTokens) {
+                        @Value("${app.ai.questions-per-hour}") int questionsPerHour) {
         this.access = access;
         this.registry = registry;
         this.projectContext = projectContext;
         this.mapper = mapper;
+        this.settings = settings;
         this.usage = usage;
-        this.chatModels = chatModels;
         this.chatClients = chatClients;
         this.executor = executor;
-        this.provider = provider;
-        this.apiKey = apiKey;
-        this.model = model;
         this.answerTimeout = answerTimeout;
         this.maxToolCalls = maxToolCalls;
-        this.serverMonthlyTokens = serverMonthlyTokens;
-        this.workspaceMonthlyTokens = workspaceMonthlyTokens;
         this.questions = new SlidingWindowRateLimiter(questionsPerHour, Duration.ofHours(1));
     }
 
@@ -135,19 +118,13 @@ public class AgentService {
         }
     }
 
-    /** True when a model exists and, for OpenAI, the key and model are set (docs/ai-docs.md §11.2). */
-    public boolean available() {
-        return chatModels.getIfAvailable() != null
-                && (!"openai".equals(provider) || (!apiKey.isBlank() && !model.isBlank()));
-    }
-
     private AgentAnswer answerNow(User user, long projectId, List<AgentMessage> history, String question,
                                   AgentRun run, Instant deadline) {
         ProjectAccessResult caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         Workspace workspace = caller.project().getWorkspace();
         if (!workspace.isAiEnabled()) throw AiException.disabled();
-        if (!available()) throw AiException.unavailable();
-        requireBudget(workspace);
+        if (!settings.available()) throw AiException.unavailable();
+        settings.requireBudget(workspace);
         if (!questions.tryAcquire(user.getId())) throw AiException.rateLimited();
 
         AiToolContext context = new AiToolContext(user, caller, run);
@@ -171,17 +148,6 @@ public class AgentService {
             // The provider failed, or the model asked for a tool it was not given. Never log any text.
             log.warn("Assistant answer failed in project {}: {}", projectId, e.getClass().getName());
             throw AiException.unavailable();
-        }
-    }
-
-    /** Workspace and server months (UTC), checked once before the answer (docs/ai-docs.md §11.5). */
-    private void requireBudget(Workspace workspace) {
-        Instant monthStart = YearMonth.now(ZoneOffset.UTC).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-        Long own = workspace.getAiMonthlyTokenLimit();
-        long limit = own == null ? workspaceMonthlyTokens : Math.min(own, workspaceMonthlyTokens);
-        if (usage.tokensOfWorkspaceSince(workspace.getId(), monthStart) >= limit
-                || usage.tokensSince(monthStart) >= serverMonthlyTokens) {
-            throw AiException.budgetExceeded();
         }
     }
 

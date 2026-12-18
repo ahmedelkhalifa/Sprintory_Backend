@@ -16,6 +16,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Scripted replies instead of a real provider: {@code AI_PROVIDER=fake} for local frontend work, and the
@@ -28,6 +29,7 @@ public class FakeChatModel implements ChatModel {
     static final String DEFAULT_ANSWER = "This is the fake assistant. Set AI_PROVIDER=openai for real answers.";
 
     private final Deque<ChatResponse> script = new ConcurrentLinkedDeque<>();
+    private final List<Prompt> prompts = new CopyOnWriteArrayList<>();
 
     /** Queue a final text answer. */
     public void reply(String text, int promptTokens, int completionTokens) {
@@ -41,20 +43,30 @@ public class FakeChatModel implements ChatModel {
                 promptTokens, completionTokens));
     }
 
+    /** Every prompt received since {@link #clear()}, so tests can see what reached the model. */
+    public List<Prompt> prompts() {
+        return List.copyOf(prompts);
+    }
+
     /** Forget whatever a previous test left unused. */
     public void clear() {
         script.clear();
+        prompts.clear();
     }
 
     @Override
     public ChatResponse call(Prompt prompt) {
+        prompts.add(prompt);
         ChatResponse next = script.poll();
         return next != null ? next : response(AssistantMessage.builder().content(DEFAULT_ANSWER).build(), 0, 0);
     }
 
-    /** Tool-calling options, so ChatClient attaches the tools and the ToolCallingAdvisor runs the loop. */
+    /**
+     * Tool-calling options, so ChatClient attaches the tools and the ToolCallingAdvisor runs the loop: it skips
+     * itself for plain ChatOptions. Spring AI 2.0 reads {@code getOptions()}; {@code getDefaultOptions()} is deprecated.
+     */
     @Override
-    public ChatOptions getDefaultOptions() {
+    public ChatOptions getOptions() {
         return ToolCallingChatOptions.builder().build();
     }
 

@@ -506,9 +506,9 @@ All three need the **workspace admin** role (`WorkspaceAccess.requireAdmin`); ot
 { "enabled": true, "monthlyTokenLimit": 400000 }
 ```
 
-- `enabled` is required. `monthlyTokenLimit` is a positive whole number not above `maximumLimit`, or `null` for the maximum. Above the maximum → 400 `VALIDATION_ERROR` ("The limit cannot be above 1000000 tokens.").
+- `enabled` is required. `monthlyTokenLimit` is a positive whole number not above `maximumLimit`, or `null` for the maximum. Above the maximum → 400 `BAD_REQUEST` ("The limit cannot be above 1000000 tokens."); a missing `enabled` or a limit of 0 or less → 400 `VALIDATION_ERROR`.
 - An archived workspace → 409 `WORKSPACE_ARCHIVED`.
-- A real change writes the audit entry **`AI_SETTINGS_UPDATED`** (area `WORKSPACE`, target the workspace) with `enabled` and/or `monthlyTokenLimit`: old → new (`null` = the maximum). Saving the same values writes nothing.
+- A real change writes the audit entry **`AI_SETTINGS_UPDATED`** (area `WORKSPACE`, target the workspace) with `enabled` (`true` / `false`) and/or `monthlyTokenLimit`: old → new, where `maximum` stands for `null`. Saving the same values writes nothing.
 - Turning the assistant off answers every new question with 409 `AI_DISABLED`; insights stay.
 
 **Usage** (`GET …/assistant/usage`), this month only:
@@ -564,11 +564,12 @@ Each result follows §6.3 (sources, 50 items, project-bound ids). The sources li
 
 ### 11.11 Notes for backend developers
 
-- Package `ai/agent/`: `models` (`AiProposal`, `AiUsage`), `repositories`, `services` (`AgentService`, `ProposalService`, `AssistantSettingsService`), `tools` (the interface, registry, adapter and one class per tool), `controllers`, `dto`, `exceptions`.
+- Package `ai/agent/`: `models` (`AiProposal`, `AiUsage`), `repositories`, `services` (`AgentService`, `AgentAdvisor`, `AssistantSettingsService`, `FakeChatModel`), `tools` (the interface, registry, adapter, `AiSources` for links) with `tools/read/` (one class per read tool), `controllers`, `dto`, `exceptions`. There is no proposal service yet: the first WRITE tools (PMP-201) add it.
 - **Adding a tool:** one `@Component` implementing `AiTool` that calls one service as `context.user()`. Check that ids it receives belong to `context.projectId()` when the service takes only an id (`SprintService.get`, `MilestoneService.get`, `DependencyService.get`, the burndown). Return at most 50 items with sources. Names are checked for duplicates at startup.
 - **Threading:** an answer runs on `applicationTaskExecutor`, with the caller's security context. The HTTP request thread only waits for it and **must not touch the database**: with open-in-view, a connection borrowed there would stay pinned for the whole wait, the same trap as the notification stream. PMP-199's controllers follow this.
 - **No transaction is open across an LLM call.** Each tool runs in its service's own transaction; each usage row is saved right after its LLM call in its own short transaction (Spring Data's `save`), so it stays even when the answer later fails.
-- **Fake provider:** `AI_PROVIDER=fake` registers a scripted `ChatModel`; tests script it per case (text answers, tool calls, token counts).
+- **Fake provider:** `AI_PROVIDER=fake` registers a scripted `ChatModel`; tests script it per case (text answers, tool calls, token counts) and read the prompts it received. `AgentIntegrationTest` is not `@Transactional` (the answer runs on another thread and needs committed data), so it deletes its workspaces after each test.
+- **A `ChatModel` must override `getOptions()`** and return `ToolCallingChatOptions`. Spring AI 2.0 reads `getOptions()` (`getDefaultOptions()` is deprecated), and `ToolCallingAdvisor` silently skips the tool loop for plain `ChatOptions`: the tool request comes back as an empty final answer.
 
 ### 11.12 Decisions (17 Dec 2026)
 
@@ -596,5 +597,5 @@ Each result follows §6.3 (sources, 50 items, project-bound ids). The sources li
 | Tool interface, registry, fake provider | Done 17 Dec 2026 |
 | `AgentService` (checks, loop limits, usage) | Done 17 Dec 2026 |
 | Read tools (18) | Done 18 Dec 2026 (`ai/agent/tools/read/`) |
-| Workspace settings and usage endpoints | Not started |
-| Tests | Not started |
+| Workspace settings and usage endpoints | Done 18 Dec 2026 (`AssistantSettingsService`, which also holds `available()` and the budget check) |
+| Tests | Done 18 Dec 2026 (`AgentIntegrationTest`, `AiToolRegistryTest`, `AssistantSettingsServiceTest`) |
