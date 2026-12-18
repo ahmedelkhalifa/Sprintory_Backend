@@ -47,6 +47,15 @@ public class Workspace extends BaseEntity {
     @Column(name = "logo_key", updatable = false, length = 36)
     private String logoKey;
 
+    /** The assistant is on (docs/ai-docs.md §11.8); workspace admins can turn it off. */
+    @Builder.Default
+    @Column(name = "ai_enabled", nullable = false)
+    private boolean aiEnabled = true;
+
+    /** The workspace's own lowered monthly token limit; null means the server's workspace maximum. */
+    @Column(name = "ai_monthly_token_limit")
+    private Long aiMonthlyTokenLimit;
+
     public boolean isArchived() {
         return archivedAt != null;
     }
