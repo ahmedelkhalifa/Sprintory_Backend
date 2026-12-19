@@ -5,6 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import team.sprintory_backend.ai.dto.*;
+import team.sprintory_backend.allocation.dto.AllocationScope;
+import team.sprintory_backend.allocation.services.WorkloadService;
 import team.sprintory_backend.ai.engine.*;
 import team.sprintory_backend.ai.models.*;
 import team.sprintory_backend.ai.repositories.InsightDismissalRepository;
@@ -26,18 +28,27 @@ public class InsightService {
     private static final Map<String, ProjectPermission> ACTIONS = Map.of(
             "REASSIGN_TASK", ProjectPermission.EDIT_TASKS,
             "RESCHEDULE_TASK", ProjectPermission.EDIT_TASKS,
-            "REPRIORITIZE_TASK", ProjectPermission.MANAGE_BACKLOG);
+            "REPRIORITIZE_TASK", ProjectPermission.MANAGE_BACKLOG,
+            "RAISE_TASK_PRIORITY", ProjectPermission.EDIT_TASKS,
+            "SPLIT_TASK", ProjectPermission.EDIT_TASKS,
+            "MOVE_OUT_OF_SPRINT", ProjectPermission.MANAGE_SPRINTS,
+            "REVIEW_SPRINT_SCOPE", ProjectPermission.MANAGE_SPRINTS,
+            "RESCHEDULE_MILESTONE", ProjectPermission.MILESTONE_MANAGE,
+            "ADJUST_ALLOCATION", ProjectPermission.ALLOCATION_MANAGE,
+            "REVIEW_ASSIGNMENT", ProjectPermission.EDIT_TASKS);
     private final ProjectAccess access;
     private final InsightDismissalRepository dismissals;
     private final List<InsightRule> rules;
+    private final RiskFactsLoader riskFacts;
+    private final DelayRiskRule delayRisk;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InsightListResponse list(User user, long projectId, InsightType type, boolean dismissed) {
         var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
         if (!active(caller)) return new InsightListResponse(List.of(), today);
         Set<String> keys = new HashSet<>(dismissals.keys(user.getId(), projectId));
-        var result = compute(caller, today).stream()
+        var result = compute(user, caller, today).stream()
                 .filter(i -> type == null || i.type() == type)
                 .filter(i -> keys.contains(i.key()) == dismissed)
                 .map(i -> InsightResponse.of(i, allowedActions(caller, i), dismissed)).toList();
@@ -49,7 +60,7 @@ public class InsightService {
         var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         validateKey(key);
         access.requireWritable(caller);
-        if (compute(caller, LocalDate.now()).stream().noneMatch(i -> i.key().equals(key))) {
+        if (compute(user, caller, LocalDate.now(java.time.ZoneOffset.UTC)).stream().noneMatch(i -> i.key().equals(key))) {
             throw new ResourceNotFoundException("Insight not found.");
         }
         dismissals.dismiss(user.getId(), projectId, key);
@@ -63,6 +74,22 @@ public class InsightService {
         dismissals.undo(user.getId(), projectId, key);
     }
 
+    /** Same task calculation, but skip milestone, sprint and history queries for card markers. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<Long, InsightSeverity> taskRiskLevels(User user, long projectId) {
+        var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
+        if (!active(caller)) return Map.of();
+        var project = caller.project();
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        var context = new InsightContext(projectId, project.getWorkspace().getId(), project.getWorkspace().getSlug(),
+                project.getTemplate(), today, riskFacts.load(caller, user, today, false));
+        Set<String> hidden = new HashSet<>(dismissals.keys(user.getId(), projectId));
+        Map<Long, InsightSeverity> result = new HashMap<>();
+        delayRisk.taskRisks(context).stream().filter(i -> !hidden.contains(i.key()))
+                .forEach(i -> result.put(i.subject().id(), i.severity()));
+        return result;
+    }
+
     private static void validateKey(String key) {
         if (!InsightKeys.valid(key)) throw new BadRequestException("Invalid insight key.");
     }
@@ -71,13 +98,13 @@ public class InsightService {
         return caller.project().getLifecycleStatus() == ProjectLifecycleState.ACTIVE;
     }
 
-    private List<Insight> compute(ProjectAccessResult caller, LocalDate today) {
+    private List<Insight> compute(User user, ProjectAccessResult caller, LocalDate today) {
         var project = caller.project();
         var context = new InsightContext(project.getId(), project.getWorkspace().getId(),
-                project.getWorkspace().getSlug(), project.getTemplate(), today);
+                project.getWorkspace().getSlug(), project.getTemplate(), today, riskFacts.load(caller, user, today, true));
         Map<String, Insight> unique = new LinkedHashMap<>();
         for (InsightRule rule : rules) {
-            if (rule.requiresWorkload() && !caller.can(ProjectPermission.ALLOCATION_VIEW_ALL)) continue;
+            if (rule.requiresWorkload() && WorkloadService.scope(caller) != AllocationScope.ALL) continue;
             for (Insight insight : rule.evaluate(context)) {
                 if (!rule.version().equals(insight.explanation().ruleVersion())) {
                     throw new IllegalStateException("Rule version mismatch");

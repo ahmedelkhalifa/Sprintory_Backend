@@ -12,4 +12,13 @@ public interface TaskHistoryRepository extends JpaRepository<TaskHistoryEntry, L
 
     /** One page of a task's feed, in the pageable's sort (always a {@code TaskHistoryOrder}'s). */
     Page<TaskHistoryEntry> findByTaskId(Long taskId, Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select h.task.id, h.oldValue, h.newValue, h.occurredAt, h.type
+            from TaskHistoryEntry h where h.task.project.id = :projectId and h.occurredAt >= :since
+            and (h.field = team.sprintory_backend.task.models.TaskHistoryField.STATUS
+                 or h.type = team.sprintory_backend.task.models.TaskHistoryType.RESTORED)
+            order by h.occurredAt, h.id""")
+    java.util.List<Object[]> riskHistory(@org.springframework.data.repository.query.Param("projectId") Long projectId,
+            @org.springframework.data.repository.query.Param("since") java.time.Instant since);
 }

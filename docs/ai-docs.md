@@ -63,7 +63,7 @@ The sample score and hash are mock data. The rule story defines real factor valu
 | `severity` | `INFO`, `WARNING`, `CRITICAL` |
 | `score` | Integer 0–100 inclusive; higher means stronger priority/risk/bottleneck within the rule's semantics, not a probability |
 | `title` | Non-empty plain text |
-| `subject` | `{type, id, label}`; type `TASK`, `PERSON`, `SPRINT`, `COLUMN`; numeric positive ID; label plain text |
+| `subject` | `{type, id, label}`; type `TASK`, `PERSON`, `SPRINT`, `COLUMN`, `MILESTONE`; numeric positive ID; label plain text |
 | `explanation` | Non-null object (§2.3) |
 | `suggestedActions` | Array, possibly empty; permission-filtered (§2.4) |
 | `dismissed` | Boolean for current caller and exact key; response metadata only |
@@ -257,7 +257,7 @@ Error codes: `INVALID_INPUT`, `NOT_FOUND`, `ACCESS_DENIED`, `TOOL_FAILED` (anyth
 
 ### 6.4 Read tools
 
-The catalogue is in §11.9. Later stories add their own tools on the same interface: "suggested priorities" (PMP-197), "risks and bottlenecks" (PMP-198), and the write tools of PMP-200 and PMP-201.
+The catalogue is in §11.9. Later stories add their own tools on the same interface: "suggested priorities" (PMP-197), "risks and bottlenecks" (PMP-198), and the write tools of PMP-200 and PMP-201. PMP-198 registers `risks_and_bottlenecks` (see §12).
 
 ## 7. Proposals (model in PMP-196; apply in PMP-200)
 
@@ -336,7 +336,7 @@ Response (`200`):
 | AC | Verification |
 | --- | --- |
 | 1 | Contract contains insight, explanation, sources, action, tool, proposal and chat formats; later features marked explicitly |
-| 2 | Test-only pure rule returns insight through GET with factors, sources and rule version; empty production registry returns empty list |
+| 2 | Test-only pure rule returns insight through GET with factors, sources and rule version; empty production registry returns empty list (foundation milestone; risk rules are now registered) |
 | 3 | Forbidden actions removed while visible insight remains; Viewer and restricted workload cases tested |
 | 4 | PUT hides exact key for caller only; another member sees it; dismissed filter lists it |
 | 5 | Relevant fact change yields new key; identical/unrelated inputs keep key; order-independent canonicalization |
@@ -601,3 +601,121 @@ Each result follows §6.3 (sources, 50 items, project-bound ids). The sources li
 | Read tools (18) | Done 18 Dec 2026 (`ai/agent/tools/read/`) |
 | Workspace settings and usage endpoints | Done 18 Dec 2026 (`AssistantSettingsService`, which also holds `available()` and the budget check) |
 | Tests | Done 18 Dec 2026 (`AgentIntegrationTest`, `AiToolRegistryTest`, `AssistantSettingsServiceTest`) |
+
+## 12. Delay risks and bottlenecks (PMP-198)
+
+The merged backend is the source of truth for the agent contract above. PMP-198 adds
+`DelayRiskRule` and `BottleneckRule`, pure calculations over one caller-scoped snapshot.
+Both versions end in `-v1`. No new persistence or migration is needed. No LLM is required.
+The existing insights list, personal dismissal and undo endpoints stay unchanged.
+Use `type=DELAY_RISK` or `type=BOTTLENECK`. Milestones extend the subject vocabulary
+with `MILESTONE`; their source type already exists.
+
+### 12.1 Task delay score (delay-risk-v1)
+
+Only live, open top-level tasks with a due date are eligible. Dates use UTC. All assignees are equal.
+Weighted contributions sum and round to the nearest integer; clamp 0–100. WARNING starts at 40,
+CRITICAL at 70. Below 40 is omitted. No redistribution of a hidden factor's weight.
+
+| Factor | Weight | Normalized value (0–100) |
+| --- | ---: | --- |
+| Time left | 30% | overdue 100; TODO due in 0–2 days 90; TODO due in 3–5 days 60; TODO thereafter max(0, 60−10×(days−5)); IN_PROGRESS max(0, 60−10×days) |
+| Blocked | 25% | no open direct blocker 0; open blocker 70; any open blocker due later than task 100 |
+| Subtasks | 10% | 100 × open live subtasks / all live subtasks; 0 if none |
+| Workload | 15% | 100 if any assignee has peak workload >100% from today through due date (today for overdue work); otherwise 0; absent without ALL workload scope |
+| Unassigned | 10% | 100 if no assignee and due within 7 days (including overdue); otherwise 0 |
+| Carried over | 10% | 50 per earlier sprint, capped at 100 |
+
+Acceptance criterion 1 is corrected by agreement: a TODO task due in two days blocked
+by a later-due task receives 27+25=52 (WARNING), assuming other factors are zero.
+No arbitrary critical-risk override. Overdue by itself contributes 30; the shared
+threshold still applies. Source links include the task, open blockers and permitted workload.
+
+### 12.2 Sprint and milestone delays
+
+- Scrum active sprint: use the points/working-days burndown response and its BEHIND
+  status. Daily rate = done points divided by elapsed working days (inclusive, at least
+  one, capped at sprint end; calendar days for a weekend-only sprint).
+  Projected missed points = max(0, remaining − rate × daysLeft), rounded for display.
+  Score = 40 + 60 × projected missed / max(1, remaining), clamped. A BEHIND sprint
+  always appears, even if the current projection suggests recovery.
+- Milestones: live linked top-level tasks, existing MilestoneProgress and MilestoneStatus.
+  Exclude EMPTY and REACHED; evaluate target dates within 14 days including overdue.
+  Expected progress = elapsed calendar-day share from earliest known linked start to target
+  (clamped to 0–100; no expected value if no linked start is available).
+  Trigger on actual progress below expected or a linked CRITICAL task.
+  Score = max(40, expected−actual, 70 if a CRITICAL task exists), capped at 100.
+  Example: 20% actual, 60% expected → 40 WARNING. Milestone sources include the milestone
+  and critically risky linked tasks when relevant.
+
+### 12.3 Bottlenecks (bottleneck-v1)
+
+All qualifying findings have a minimum score of 40; clamp and round to 100. Count-based rules
+use top-level live tasks (the same counting semantics as the board). Multiple assignees each
+receive credit for their own in-progress tasks. Threshold and severity constants are shared
+in RiskScoring.
+
+| Detector | Trigger | Score before clamp |
+| --- | --- | --- |
+| Overloaded person | permitted workload peak >100% over today + 13 days | 40 + peak−100 |
+| Too much in progress | person has >3 IN_PROGRESS tasks | 40+10×(count−4) |
+| Stuck column | observed mean residence >2× pooled mean for other IN_PROGRESS columns, >=3 current tasks, positive peer mean | 40+20×(ratio−2) |
+| WIP exceeded | Kanban only; more than the current limit continuously present for >48 hours | 40+10×(continuousCount−limit−1) |
+| Blocking hub | open task blocks >=3 distinct open top-level tasks | 40+10×(count−3) |
+| Unassigned sprint work | Scrum active sprint with open unassigned top-level tasks and <5 calendar days to end (including overdue) | 40+10×(count−1) |
+
+History is bulk-read for the preceding 14×24 hours. Reconstruct residence backwards from
+live tasks and their status moves, clip to the window and creation or restore, include
+ongoing intervals as observed durations, and require an identifiable column. History stores
+names rather than immutable column IDs; stop at mismatches, and never reconstruct before the
+column's last edit (the limit/name/category might have changed). For WIP, a sufficient but
+not necessary condition is used: more than the limit of current tasks individually present
+throughout >48 hours. This deliberately misses sustained excess with occupant turnover,
+deleted tasks or recent column edits. No new historical tracking is introduced by agreement.
+
+### 12.4 Corrective actions and permission filtering
+
+All actions are advisory; callers must make the edits manually until proposals support them.
+Parameter IDs are project-scoped; the frontend opens the relevant existing page, not an
+arbitrary URL. `REASSIGN_TASK {taskId, assigneeId}` is suggested only to callers with ALL
+workload scope; choose an assignable member not already assigned with minimum peak workload
+for the task period, breaking ties by ID (must improve an overloaded task).
+Manual reassignment must choose which existing assignee(s) to replace, if there are several.
+Never apply a change automatically.
+
+| Action | Permission | Parameters |
+| --- | --- | --- |
+| REASSIGN_TASK | EDIT_TASKS | taskId, assigneeId |
+| RESCHEDULE_TASK | EDIT_TASKS | taskId |
+| RAISE_TASK_PRIORITY | EDIT_TASKS | taskId (or blocker taskId) |
+| SPLIT_TASK | EDIT_TASKS | taskId |
+| REVIEW_ASSIGNMENT | EDIT_TASKS | taskId |
+| MOVE_OUT_OF_SPRINT | MANAGE_SPRINTS | taskId |
+| REVIEW_SPRINT_SCOPE | MANAGE_SPRINTS | sprintId |
+| RESCHEDULE_MILESTONE | MILESTONE_MANAGE | milestoneId |
+| ADJUST_ALLOCATION | ALLOCATION_MANAGE | userId |
+
+The foundation's REPRIORITIZE_TASK (MANAGE_BACKLOG) remains unchanged; raising a task's priority
+field uses EDIT_TASKS. WorkloadService.scope is reused, not workspace-admin status alone.
+No hidden workload factors, person overload findings or workload-derived person suggestions
+for other users. Public in-progress counts are still visible. No cross-project details are
+returned; workload percentages match the workload page's combined allocation totals.
+
+### 12.5 API, UI and tool integration
+
+- Task list (board cards) and task detail responses add nullable `riskLevel`: WARNING,
+  CRITICAL or null. It uses the same task-risk calculation and personal dismissals. No
+  additional call per card. Mutation response markers are null; refresh the read views.
+- For the Why? panel fetch DELAY_RISK insights once and match TASK subject id.
+  Sprint banner: match SPRINT subject id. Milestone and column/person findings appear in
+  the Risks tabs. Overview continues using top three from the common sorted insights list.
+- The agent's `risks_and_bottlenecks` read tool returns both types from the same
+  caller-visible undismissed insights, with at most 50 records and a truncated flag.
+  Sources match the returned records. No separate risk calculation.
+- Fingerprints include facts used in scoring and source identities, not labels, permissions
+  or timestamps unrelated to scoring. Dismissal is per user; a changed score/fact can reappear.
+- All snapshot data are loaded in bulk, in the existing REPEATABLE_READ read transaction.
+  The marker fast path skips sprint, milestone and history data. Allocation peaks are
+  memoized per due date within each evaluation. The 1,000-task <2s acceptance target
+  requires measurement against the team's PostgreSQL environment; it is not asserted
+  without that measurement.
