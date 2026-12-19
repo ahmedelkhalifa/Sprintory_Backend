@@ -22,6 +22,10 @@ import java.util.Optional;
 @Repository
 public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificationExecutor<Task> {
 
+    @Query("select distinct t from Task t join fetch t.status left join fetch t.assignees where t.project.id = :projectId order by t.id")
+    List<Task> findRiskTasks(@Param("projectId") Long projectId);
+
+
     /**
      * Looks the task up inside the project, so a task id from another project gives 404 instead
      * of leaking across projects. Fetches the status column for the response.

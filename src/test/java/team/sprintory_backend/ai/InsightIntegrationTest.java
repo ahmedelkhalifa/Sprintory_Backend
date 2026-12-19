@@ -188,6 +188,44 @@ class InsightIntegrationTest extends AbstractIntegrationTest {
         assertThrows(ProjectLifecycleConflictException.class, () -> insights.dismiss(viewer, projectId, key));
     }
 
+    @Autowired team.sprintory_backend.project.repositories.ProjectBoardColumnRepository boardColumns;
+    @Autowired team.sprintory_backend.task.services.TaskApiService taskApi;
+
+    @Test void realRiskMatchesTaskMarkerAndDismissal() {
+        var project = projects.findById(projectId).orElseThrow();
+        var columns = boardColumns.findByBoardProjectIdOrderByPositionAscIdAsc(projectId);
+        var todo = columns.stream().filter(c -> c.getCategory() == BoardColumnCategory.TODO).findFirst().orElseThrow();
+        var done = columns.stream().filter(c -> c.getCategory() == BoardColumnCategory.DONE).findFirst().orElseThrow();
+        var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        var task = riskTask(project, todo, 1, today.plusDays(2));
+        var blocker = riskTask(project, todo, 2, today.plusDays(8));
+        em.persist(new team.sprintory_backend.dependency.models.TaskDependency(projectId, blocker.getId(), task.getId(), owner.getId()));
+        em.flush();
+        var risk = insights.list(viewer, projectId, InsightType.DELAY_RISK, false).insights().get(0);
+        assertEquals(52, risk.score());
+        assertEquals(InsightSeverity.WARNING, taskApi.get(viewer, projectId, task.getId()).riskLevel());
+        assertTrue(risk.suggestedActions().isEmpty());
+        insights.dismiss(viewer, projectId, risk.key());
+        assertNull(taskApi.get(viewer, projectId, task.getId()).riskLevel());
+        assertEquals(InsightSeverity.WARNING, taskApi.get(owner, projectId, task.getId()).riskLevel());
+        insights.undo(viewer, projectId, risk.key());
+        blocker.setStatus(done);
+        em.flush();
+        assertTrue(insights.list(viewer, projectId, InsightType.DELAY_RISK, false).insights().isEmpty());
+        assertNull(taskApi.get(viewer, projectId, task.getId()).riskLevel());
+    }
+
+    private team.sprintory_backend.task.models.Task riskTask(Project project, ProjectBoardColumn column, int number,
+                                                             java.time.LocalDate due) {
+        var task = team.sprintory_backend.task.models.Task.builder().project(project).number(number)
+                .key("AIF-" + number).title("Risk fixture " + number)
+                .type(team.sprintory_backend.task.models.TaskType.TASK)
+                .priority(team.sprintory_backend.task.models.TaskPriority.MEDIUM)
+                .status(column).startDate(due.minusDays(10)).dueDate(due).assignee(owner).build();
+        em.persist(task);
+        return task;
+    }
+
     private String priorityKey() { return insights.list(viewer, projectId, InsightType.PRIORITY, false).insights().get(0).key(); }
     private User person(String name) { return users.save(User.builder().firstName(name).lastName("AI Tester")
             .email(name + "-ai@example.com").enabled(true).build()); }

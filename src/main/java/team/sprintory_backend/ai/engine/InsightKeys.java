@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 public final class InsightKeys {
-    private static final Pattern KEY = Pattern.compile("(?:PRIORITY|DELAY_RISK|BOTTLENECK):(?:TASK|PERSON|SPRINT|COLUMN):[1-9][0-9]{0,18}:[0-9a-f]{64}");
+    private static final Pattern KEY = Pattern.compile("(?:PRIORITY|DELAY_RISK|BOTTLENECK):(?:TASK|PERSON|SPRINT|COLUMN|MILESTONE):[1-9][0-9]{0,18}:[0-9a-f]{64}");
     private InsightKeys() {}
 
     /** Facts must already be canonical, with sorted unordered collections and stable field order. */
