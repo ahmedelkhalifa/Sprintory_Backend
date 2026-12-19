@@ -40,7 +40,9 @@ public class DelayRiskRule implements InsightRule {
                             factor("Average daily done points", Math.round(rate * 100) / 100.0, 0, 0),
                             factor("Working days left", s.daysLeft(), 0, 0)),
                     List.of(facts.paths().sprint(sprint)), List.of(action("Review sprint scope",
-                            "REVIEW_SPRINT_SCOPE", MANAGE_SPRINTS, "sprintId", sprint.sprintId())), s));
+                            "REVIEW_SPRINT_SCOPE", MANAGE_SPRINTS, "sprintId", sprint.sprintId())),
+                    List.of(sprint.startDate(), sprint.endDate(), s.committed(), s.currentScope(),
+                            s.scopeChange(), s.done(), s.remaining(), s.unestimatedTasks())));
         }
         Set<Long> high = result.stream().filter(i -> i.subject().type() == SubjectType.TASK && i.score() >= CRITICAL)
                 .map(i -> i.subject().id()).collect(Collectors.toSet());
@@ -62,6 +64,9 @@ public class DelayRiskRule implements InsightRule {
             var risky = work.stream().filter(t -> high.contains(t.id())).toList();
             double gap = expected - progress;
             if (gap <= 0 && risky.isEmpty()) continue;
+            // Keep the existing max-score formula, but explain the two triggers separately.
+            double gapPoints = gap > 0 ? Math.max(WARNING, gap) : 0;
+            double highRiskPoints = risky.isEmpty() ? 0 : Math.max(0, CRITICAL - gapPoints);
             var sources = new ArrayList<InsightSource>();
             sources.add(facts.paths().milestone(milestone));
             risky.forEach(t -> sources.add(facts.paths().task(t)));
@@ -69,10 +74,12 @@ public class DelayRiskRule implements InsightRule {
                     new InsightSubject(SubjectType.MILESTONE, milestone.id(), milestone.name()), "Milestone at risk",
                     List.of(factor("Actual progress (%)", progress, 0, 0),
                             factor("Expected progress (%)", Math.round(expected), 0, 0),
-                            factor("Progress gap / high-risk tasks", risky.size(), 1,
-                                    Math.max(risky.isEmpty() ? 40 : 70, Math.max(0, gap)))),
+                            factor("Progress gap (percentage points)", Math.round(gap * 100) / 100.0, 1, gapPoints),
+                            factor("High-risk linked tasks", risky.size(), 1, highRiskPoints)),
                     sources, List.of(action("Review milestone target date", "RESCHEDULE_MILESTONE", MILESTONE_MANAGE,
-                            "milestoneId", milestone.id())), List.of(milestone.target(), start.toString(), work.stream().map(RiskFacts.Work::id).sorted().toList())));
+                            "milestoneId", milestone.id())), List.of(milestone.target(), start.toString(), progress,
+                            work.stream().map(RiskFacts.Work::id).sorted().toList(),
+                            risky.stream().map(RiskFacts.Work::id).sorted().toList())));
         }
         return List.copyOf(result);
     }
@@ -103,11 +110,13 @@ public class DelayRiskRule implements InsightRule {
             factors.add(factor("Unfinished subtasks (%)", subtasks.isEmpty() ? 0 : Math.round(100.0 * undone / subtasks.size()),
                     SUBTASKS, subtasks.isEmpty() ? 0 : 100.0 * undone / subtasks.size()));
             var actions = new ArrayList<SuggestedAction>();
+            boolean overloaded = false;
             if (f.workloadVisible()) {
                 var loads = peaks.computeIfAbsent(task.due(), d -> f.people().stream().collect(Collectors.toMap(
                         RiskFacts.Person::id, p -> p.peak(c.today(), d.isBefore(c.today()) ? c.today() : d))));
                 int peak = task.assignees().stream().mapToInt(id -> loads.getOrDefault(id, 0)).max().orElse(0);
-                factors.add(factor("Highest assignee workload (%)", peak, OVERLOAD, peak > FULL_WORKLOAD ? 100 : 0));
+                overloaded = peak > FULL_WORKLOAD;
+                factors.add(factor("Highest assignee workload (%)", peak, OVERLOAD, overloaded ? 100 : 0));
                 if (!task.assignees().isEmpty()) sources.add(f.paths().aggregate(SourceType.WORKLOAD, c.projectId(), "Workload"));
                 if (peak > FULL_WORKLOAD || task.assignees().isEmpty()) {
                     f.people().stream().filter(p -> !task.assignees().contains(p.id()))
@@ -126,8 +135,14 @@ public class DelayRiskRule implements InsightRule {
             actions.add(action("Split into subtasks", "SPLIT_TASK", EDIT_TASKS, "taskId", task.id()));
             if (f.sprint() != null && Objects.equals(task.sprintId(), f.sprint().sprintId()))
                 actions.add(action("Move out of the sprint", "MOVE_OUT_OF_SPRINT", MANAGE_SPRINTS, "taskId", task.id()));
+            // Preserve all six weights. An overdue open task is never silently below WARNING.
+            double weighted = factors.stream().mapToDouble(InsightFactor::contribution).sum();
+            if (days < 0 && weighted < WARNING) {
+                factors.add(new InsightFactor("Overdue minimum warning adjustment", true, 0, WARNING - weighted));
+            }
             add(out, insight(c, InsightType.DELAY_RISK, version(), "task", subject(task), "Task at risk of delay",
                     factors, sources, actions, List.of(task.due(), task.category(), task.assignees(),
+                            Objects.toString(task.sprintId(), ""), task.carried(), overloaded,
                             blockers.stream().map(b -> b.id() + ":" + b.due()).toList(), subtasks.stream().map(t -> t.id() + ":" + t.open()).sorted().toList())));
         }
         return out;

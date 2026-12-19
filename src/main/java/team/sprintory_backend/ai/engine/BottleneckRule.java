@@ -31,15 +31,19 @@ public class BottleneckRule implements InsightRule {
             if (peak <= FULL_WORKLOAD) continue;
             add(out, finding(c, "overloaded", new InsightSubject(SubjectType.PERSON, person.id(), person.name()),
                     "Overloaded team member", "Peak workload (%)", peak, WARNING + peak - FULL_WORKLOAD,
-                    List.of(f.paths().aggregate(SourceType.WORKLOAD, c.projectId(), "Workload")),
-                    List.of(action("Review allocation", "ADJUST_ALLOCATION", ALLOCATION_MANAGE, "userId", person.id())), peak));
+                    List.of(f.paths().aggregate(SourceType.PERSON, person.id(), person.name()),
+                            f.paths().aggregate(SourceType.WORKLOAD, c.projectId(), "Workload")),
+                    List.of(action("Review allocation", "ADJUST_ALLOCATION", ALLOCATION_MANAGE, "userId", person.id())), true));
         }
         // Public names are independent of workload permissions.
         for (var entry : assigned.entrySet()) {
             var work = entry.getValue();
             if (work.size() <= IN_PROGRESS_LIMIT) continue;
             long id = entry.getKey();
-            var sources = work.stream().map(f.paths()::task).toList();
+            var sources = new ArrayList<InsightSource>();
+            sources.add(f.paths().aggregate(SourceType.PERSON, id,
+                    f.personNames().getOrDefault(id, "Member #" + id)));
+            work.stream().map(f.paths()::task).forEach(sources::add);
             var actions = work.stream().map(t -> action("Review assignment of " + t.label(),
                     "REVIEW_ASSIGNMENT", EDIT_TASKS, "taskId", t.id())).toList();
             add(out, finding(c, "in-progress", new InsightSubject(SubjectType.PERSON, id,
@@ -67,7 +71,7 @@ public class BottleneckRule implements InsightRule {
                     add(out, finding(c, "stuck-column", subject, "Work is piling up in " + col.name(),
                             "Average residence / other columns (days)", round(average) + " / " + round(other),
                             WARNING + RATIO_STEP * (average / other - COLUMN_RATIO), sources, actions,
-                            List.of(ids(current), round(average), round(other))));
+                            ids(current)));
                 }
             }
             if (c.template() == ProjectTemplate.KANBAN && col.limit() != null && current.size() > col.limit()) {
@@ -75,7 +79,7 @@ public class BottleneckRule implements InsightRule {
                         .filter(r -> Duration.between(r.start(), f.now()).compareTo(Duration.ofDays(WIP_DAYS)) > 0).count();
                 if (continuous > col.limit()) add(out, finding(c, "wip", subject, "WIP limit exceeded for over two days",
                         "Continuously present tasks / limit", continuous + " / " + col.limit(),
-                        WARNING + COUNT_STEP * (continuous - col.limit() - 1), sources, actions, ids(current)));
+                        WARNING + COUNT_STEP * (continuous - col.limit() - 1), sources, actions, List.of(col.limit(), ids(current))));
             }
         }
         var hubs = new TreeMap<Long, List<RiskFacts.Work>>();

@@ -7,8 +7,6 @@ import team.sprintory_backend.ai.models.InsightType;
 import team.sprintory_backend.ai.services.InsightService;
 import team.sprintory_backend.project.models.ProjectPermission;
 
-import java.util.Map;
-
 @Component
 @RequiredArgsConstructor
 public class RisksAndBottlenecksTool implements AiTool<NoInput> {
@@ -25,8 +23,6 @@ public class RisksAndBottlenecksTool implements AiTool<NoInput> {
     public ToolResult execute(AiToolContext context, NoInput input) {
         var all = insights.list(context.user(), context.projectId(), null, false).insights().stream()
                 .filter(i -> i.type() == InsightType.DELAY_RISK || i.type() == InsightType.BOTTLENECK).toList();
-        var list = all.stream().limit(ToolResult.MAX_ITEMS).toList();
-        return ToolResult.ok(Map.of("insights", list, "truncated", all.size() > list.size()),
-                list.stream().flatMap(i -> i.explanation().sources().stream()).distinct().toList());
+        return ListInsightsTool.compact(all);
     }
 }

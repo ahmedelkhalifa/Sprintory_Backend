@@ -31,18 +31,12 @@ final class RiskScoring {
                            List<SuggestedAction> actions, Object facts) {
         int score = score(factors);
         if (score < WARNING) return null;
-        // Only scalar fact values and source identities, not localized display labels, participate.
-        var canonical = new StringBuilder(kind);
-        for (var factor : factors) {
-            Object value = factor.value();
-            canonical.append('|').append(value.toString().length()).append(':').append(value)
-                    .append(':').append(factor.weight()).append(':').append(factor.contribution());
-        }
-        sources.stream().map(s -> s.type() + ":" + s.id()).distinct().sorted()
-                .forEach(s -> canonical.append('|').append(s));
-        canonical.append('|').append(facts);
-        return new Insight(InsightKeys.create(type, subject, c.projectId(), version, canonical.toString()),
-                type, score >= CRITICAL ? InsightSeverity.CRITICAL : InsightSeverity.WARNING,
+        InsightSeverity severity = score >= CRITICAL ? InsightSeverity.CRITICAL : InsightSeverity.WARNING;
+        // Clock-derived values and contributions explain the current score, but are not changes
+        // in the underlying facts. A severity transition deliberately makes a new insight.
+        String canonical = kind + "|" + severity + "|" + facts;
+        return new Insight(InsightKeys.create(type, subject, c.projectId(), version, canonical),
+                type, severity,
                 score, title, subject, new InsightExplanation(factors, sources, version), actions);
     }
     static InsightSubject subject(RiskFacts.Work t) { return new InsightSubject(SubjectType.TASK, t.id(), t.label()); }

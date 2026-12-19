@@ -252,7 +252,7 @@ Contract: `docs/time-reporting-docs.md`; `TimeReportService` authorizes the read
 
 **`docs/project-health-docs.md` is the project health contract** (the Overview card, the workspace cards' batch, signals, label rules, frontend flows, decisions). Change the code and that file in the same PR. Everything lives in `health/`.
 
-- **Nothing is stored; every signal is read through its page's own code**, so the counts match: overdue tasks = `ProgressReportRepository.overdueCount` (same rule as `overdueOnly`), conflicts = `ScheduleService.conflicts`, overdue milestones = `MilestoneService.list`, overallocation = `WorkloadService.card`, sprint = `BurndownCalculator.status` (points, working days, UTC today, as the Burndown page). Change a rule there, never a copy here.
+- **Nothing is stored; every signal is read through its page's own code**, so the counts match: overdue tasks = `ProgressReportRepository.overdueCount` (same rule as `overdueOnly`), conflicts = `ScheduleService.conflicts`, overdue milestones = `MilestoneService.list`, overallocation = `WorkloadService.card`, sprint = `SprintService.activeSprintStatus` (points, working days, UTC today, as the Burndown page; the assistant's priorities read it too). Change a rule there, never a copy here.
 - **The label is the pure `ProjectHealth.of(lifecycle, signals)`**; test rule changes there. COMPLETED / ARCHIVED projects get their state as the label, `signals: null`, and no queries.
 - **Overallocation only for `WorkloadService.scope == ALL`** (PM, PO, SM); for everyone else it is `null` and never reaches their label. Non-members, workspace admins included, get 404.
 - **The batch (`/workspaces/{id}/projects/health?ids=`, max 100) loops the same `compute`** over the caller's memberships, decided 9 Dec 2026 so a card's label can never differ from the Overview's; projects the caller is not in are left out silently.
@@ -395,6 +395,24 @@ springdoc generates it from the controllers: Swagger UI at `/swagger-ui.html`, J
 ## AI Assistant foundation
 
 The shared contract is `docs/ai-docs.md`. Pure `ai.engine.InsightRule` implementations return immutable insights with factors and permitted sources; register them as beans and supply calculator snapshots through `InsightContext`. `InsightService` evaluates in one repeatable-read transaction; workload rules must declare `requiresWorkload()`. Dismissals are personal and keyed by canonical fact fingerprints; the V38 membership foreign key cascades cleanup when a member leaves. Do not execute actions or add LLM calls in rules. The Assistant Swagger group covers the list and dismissal endpoints.
+
+## Suggested priorities (PMP-197)
+
+**`docs/ai-docs.md` §12 is the contract** (which tasks, factors, bands, order, endpoint, actions, what brings a dismissed suggestion back, frontend flows). Change the code and that section in the same PR.
+
+- **All scoring lives in the pure `ai/engine/PriorityRule`**: `score` gives every open task in suggested order, and `evaluate` keeps the mismatches as insights. The endpoint (`InsightService.priorities`), the insights and the `get_suggested_priorities` tool all use it; never score anywhere else. Changing a weight, points or a band means raising `VERSION`.
+- **It only suggests raising a priority** (bands 60 / 45 / 30 / 15); both differ from the Jira story on purpose, see §12.10.
+- **The insight key leaves out the days since creation**, or every dismissal would end the next day. A new factor must decide whether it belongs in the key's facts.
+- **`InsightContextLoader` reads the facts with a fixed number of queries.** It works out blockers from the open tasks and links it has already loaded: do not use `BlockedStateService.openBlockers` for a whole project, its query took up to 17 s with 1,000 task ids. `PriorityIntegrationTest` keeps 1,000 open tasks under 2 s.
+- A new action type needs an entry in `InsightService.ACTIONS`, or it is silently dropped.
+
+
+## Delay risks and bottlenecks (PMP-198)
+
+- Contract: `docs/ai-docs.md` §13. `DelayRiskRule` and `BottleneckRule` are pure, use the same local date as priorities, and never write project data. An overdue open task has a minimum score of 40; WARNING = 40, CRITICAL = 70.
+- `RiskFactsLoader` loads caller-scoped facts in bulk. `TaskRiskService` calculates task markers without depending on `InsightService` or `InsightContextLoader` (avoid the MilestoneService / TaskApiService dependency cycle).
+- Keys use stable underlying facts and severity, not the clock-dependent score or display values. The shared compact agent projection returns the subject as first source. Keep private workload data scoped; keep full explanations on the insights endpoint.
+- Regression tests cover stable keys, overdue tasks, real status history and the 1,000-task service performance budget.
 
 ## AI agent (PMP-196)
 

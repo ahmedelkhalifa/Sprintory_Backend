@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import team.sprintory_backend.ai.engine.RiskFacts;
 import team.sprintory_backend.allocation.dto.AllocationScope;
 import team.sprintory_backend.allocation.services.WorkloadService;
-import team.sprintory_backend.dependency.services.BlockedStateService;
+import team.sprintory_backend.dependency.repositories.DependencyRepository;
 import team.sprintory_backend.milestone.repositories.MilestoneRepository;
 import team.sprintory_backend.project.models.ProjectTemplate;
 import team.sprintory_backend.project.repositories.ProjectBoardColumnRepository;
@@ -29,7 +29,7 @@ public class RiskFactsLoader {
     private final TaskHistoryRepository history;
     private final ProjectBoardColumnRepository columns;
     private final MilestoneRepository milestones;
-    private final BlockedStateService blocked;
+    private final DependencyRepository dependencies;
     private final WorkloadService workload;
     private final SprintRepository sprints;
     private final SprintService sprintService;
@@ -53,10 +53,21 @@ public class RiskFactsLoader {
                 t.getMilestone() == null ? null : t.getMilestone().getId(), t.getStartDate(), t.getDueDate(),
                 t.getEstimate() == null ? 0 : t.getEstimate(), t.orderedAssignees().stream().map(User::getId).toList(),
                 t.getCarryOverCount(), instant(t.getCreatedAt()))).toList();
-        var ids = work.stream().filter(t -> t.open() && t.topLevel()).map(RiskFacts.Work::id).toList();
+        // The live tasks and project links already contain the answer. Avoid a large IN-clause
+        // over all task ids (the same bulk approach as InsightContextLoader).
+        var openIds = new HashSet<Long>();
+        var subjects = new HashSet<Long>();
+        work.stream().filter(RiskFacts.Work::open).forEach(t -> {
+            openIds.add(t.id());
+            if (t.topLevel()) subjects.add(t.id());
+        });
         var blockers = new HashMap<Long, List<Long>>();
-        blocked.openBlockers(ids).forEach((key, values) -> blockers.put(key,
-                values.stream().map(v -> v.id()).distinct().sorted().toList()));
+        for (var link : dependencies.findByProjectIdOrderByIdAsc(id)) {
+            if (openIds.contains(link.getBlockerId()) && subjects.contains(link.getBlockedId())) {
+                blockers.computeIfAbsent(link.getBlockedId(), ignored -> new ArrayList<>()).add(link.getBlockerId());
+            }
+        }
+        blockers.replaceAll((key, values) -> values.stream().distinct().sorted().toList());
         boolean visible = WorkloadService.scope(access) == AllocationScope.ALL;
         LocalDate until = work.stream().filter(t -> t.open() && t.topLevel() && t.due() != null)
                 .map(RiskFacts.Work::due).max(Comparator.naturalOrder()).orElse(today);
