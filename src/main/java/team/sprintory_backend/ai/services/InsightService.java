@@ -30,6 +30,7 @@ public class InsightService {
     private final ProjectAccess access;
     private final InsightDismissalRepository dismissals;
     private final List<InsightRule> rules;
+    private final InsightContextLoader contexts;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InsightListResponse list(User user, long projectId, InsightType type, boolean dismissed) {
@@ -37,7 +38,7 @@ public class InsightService {
         LocalDate today = LocalDate.now();
         if (!active(caller)) return new InsightListResponse(List.of(), today);
         Set<String> keys = new HashSet<>(dismissals.keys(user.getId(), projectId));
-        var result = compute(caller, today).stream()
+        var result = compute(user, caller, today).stream()
                 .filter(i -> type == null || i.type() == type)
                 .filter(i -> keys.contains(i.key()) == dismissed)
                 .map(i -> InsightResponse.of(i, allowedActions(caller, i), dismissed)).toList();
@@ -49,7 +50,7 @@ public class InsightService {
         var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         validateKey(key);
         access.requireWritable(caller);
-        if (compute(caller, LocalDate.now()).stream().noneMatch(i -> i.key().equals(key))) {
+        if (compute(user, caller, LocalDate.now()).stream().noneMatch(i -> i.key().equals(key))) {
             throw new ResourceNotFoundException("Insight not found.");
         }
         dismissals.dismiss(user.getId(), projectId, key);
@@ -71,10 +72,8 @@ public class InsightService {
         return caller.project().getLifecycleStatus() == ProjectLifecycleState.ACTIVE;
     }
 
-    private List<Insight> compute(ProjectAccessResult caller, LocalDate today) {
-        var project = caller.project();
-        var context = new InsightContext(project.getId(), project.getWorkspace().getId(),
-                project.getWorkspace().getSlug(), project.getTemplate(), today);
+    private List<Insight> compute(User user, ProjectAccessResult caller, LocalDate today) {
+        var context = contexts.load(user, caller.project(), today);
         Map<String, Insight> unique = new LinkedHashMap<>();
         for (InsightRule rule : rules) {
             if (rule.requiresWorkload() && !caller.can(ProjectPermission.ALLOCATION_VIEW_ALL)) continue;
