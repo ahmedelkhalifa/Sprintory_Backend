@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
@@ -48,7 +49,9 @@ import team.sprintory_backend.project.repositories.ProjectMemberRepository;
 import team.sprintory_backend.project.repositories.ProjectRepository;
 import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectService;
+import team.sprintory_backend.ai.services.InsightService;
 import team.sprintory_backend.task.dto.CreateTaskRequest;
+import team.sprintory_backend.task.models.TaskType;
 import team.sprintory_backend.task.services.TaskApiService;
 import team.sprintory_backend.user.models.Role;
 import team.sprintory_backend.user.models.User;
@@ -62,6 +65,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -136,6 +140,7 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
     @Autowired ProjectService projectService;
     @Autowired WorkspaceService workspaceService;
     @Autowired TaskApiService tasks;
+    @Autowired InsightService insights;
     @Autowired JdbcTemplate jdbc;
 
     private final List<Long> createdWorkspaces = new ArrayList<>();
@@ -184,6 +189,24 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
         assertEquals(2, rows.size());
         assertEquals(280, rows.stream().mapToInt(r -> r.getPromptTokens() + r.getCompletionTokens()).sum());
         assertTrue(rows.stream().allMatch(r -> "fake".equals(r.getModel()) && r.getUserId().equals(viewer.getId())));
+    }
+
+    @Test
+    void whatToWorkOnNextUsesTheScoresOfThePrioritiesPage() {
+        tasks.create(owner, projectId, new CreateTaskRequest("Someday", null, null, null, null, null, null));
+        tasks.create(owner, projectId, new CreateTaskRequest("Crash", TaskType.BUG, null, null, null, null, null,
+                LocalDate.now(), LocalDate.now()));
+        fake.callTool("get_suggested_priorities", "{}", 1, 1);
+        fake.reply("Start with AGT-2.", 1, 1);
+
+        AgentAnswer answer = agent.answer(viewer, projectId, List.of(), "What should we work on next?");
+
+        var page = insights.priorities(viewer, projectId, false, PageRequest.of(0, 50)).content();
+        assertEquals(List.of("AGT-2", "AGT-1"), page.stream().map(row -> row.key()).toList());
+        String results = toolResults(fake.prompts().get(1));
+        page.forEach(row -> assertTrue(results.contains("\"score\":" + row.score()), results));
+        assertEquals(List.of("AGT-2 Crash", "AGT-1 Someday"),
+                answer.sources().stream().map(source -> source.label()).toList());
     }
 
     @Test

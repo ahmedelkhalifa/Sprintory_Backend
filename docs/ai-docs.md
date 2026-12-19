@@ -632,7 +632,7 @@ Each factor gives 0–100 points, multiplied by its weight. The score is the sum
 | `Days since created` | 0.05 | 100 at 30 days or more, scaled down evenly to 0 for a task created today | the number |
 
 - **Days** are calendar days from the response's "today", the server's date, like the other insights.
-- **Open tasks it blocks** counts scored tasks (§12.1) that wait for this one, directly or through other scored tasks. A done task in between ends the chain: when A blocks B, B is done, and B blocks C, A does not block C.
+- **Open tasks it blocks** counts the open tasks that wait for this one, directly or through other open tasks. A done task in between ends the chain: when A blocks B, B is done, and B blocks C, A does not block C.
 - **Milestone status** comes from the milestones feature, and **Behind** is the label of the Burndown page (points, working days, UTC), so the assistant never contradicts those pages. A sprint without committed points has no label and counts as not Behind.
 - All seven factors are always returned, in this order, including those with 0 points. `contribution` is rounded to 2 decimals, and the score is the rounded sum of the contributions shown.
 - Weights, points and bands are constants in one class, `PriorityRule`. **Changing any of them raises the rule version**, which brings dismissed suggestions back.
@@ -780,6 +780,7 @@ The days since creation are **not** one of these facts. They grow every day, so 
 | Only raising is suggested; the story compares both ways | Without a due date, link, milestone or active sprint a task scores at most 30, so nearly every ordinary backlog task would be suggested Low or Lowest, many as warnings |
 | Waiting days do not change the insight key | Otherwise every dismissal would end the next day |
 | Done tasks end a blocking chain | Nothing waits behind a task that is finished |
+| Open tasks left in an ended sprint count as blockers and blocked tasks, but are not scored | The task page shows them as blockers too; the story scores only the backlog, planned and active sprints |
 | Own endpoint next to the insights | It lists every scored task with paging; the insights hold mismatches only |
 | Scores are calculated on request, never stored | As for every insight (§4); they always match the current facts |
 
@@ -788,8 +789,10 @@ The days since creation are **not** one of these facts. They grow every day, so 
 | Part | Status |
 | --- | --- |
 | This contract | Written 19 Dec 2026 |
-| Facts and shared helpers (`InsightContextLoader`, `DependencyGraph.reachable`, `SprintService.activeSprintStatus`) | To do |
-| `PriorityRule` | To do |
-| `GET …/ai/priorities` and the actions | To do |
-| Agent tool `get_suggested_priorities` | To do |
-| Tests | To do |
+| Facts and shared helpers (`InsightContextLoader`, `DependencyGraph.reachable`, `SprintService.activeSprintStatus`) | Done 19 Dec 2026 |
+| `PriorityRule` | Done 19 Dec 2026 |
+| `GET …/ai/priorities` and the actions | Done 19 Dec 2026 (`PriorityController`, `InsightService.priorities`) |
+| Agent tool `get_suggested_priorities` | Done 19 Dec 2026 |
+| Tests | Done 19 Dec 2026 (`PriorityRuleTest`, `PriorityIntegrationTest` with 1,000 open tasks, `DependencyGraphTest`, `AgentIntegrationTest`) |
+| Frontend (§12.9) | To do |
+| Applying the actions | PMP-200 |
