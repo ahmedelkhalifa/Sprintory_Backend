@@ -36,6 +36,8 @@ import team.sprintory_backend.ai.agent.tools.NoInput;
 import team.sprintory_backend.ai.agent.tools.ToolKind;
 import team.sprintory_backend.ai.agent.tools.ToolResult;
 import team.sprintory_backend.ai.agent.tools.read.GetProjectContextTool;
+import team.sprintory_backend.dependency.dto.DependencyCreateRequest;
+import team.sprintory_backend.dependency.services.DependencyService;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ErrorCode;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
@@ -51,6 +53,7 @@ import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectService;
 import team.sprintory_backend.ai.services.InsightService;
 import team.sprintory_backend.task.dto.CreateTaskRequest;
+import team.sprintory_backend.task.models.TaskPriority;
 import team.sprintory_backend.task.models.TaskType;
 import team.sprintory_backend.task.services.TaskApiService;
 import team.sprintory_backend.user.models.Role;
@@ -141,6 +144,7 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
     @Autowired WorkspaceService workspaceService;
     @Autowired TaskApiService tasks;
     @Autowired InsightService insights;
+    @Autowired DependencyService dependencies;
     @Autowired JdbcTemplate jdbc;
 
     private final List<Long> createdWorkspaces = new ArrayList<>();
@@ -207,6 +211,31 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
         page.forEach(row -> assertTrue(results.contains("\"score\":" + row.score()), results));
         assertEquals(List.of("AGT-2 Crash", "AGT-1 Someday"),
                 answer.sources().stream().map(source -> source.label()).toList());
+    }
+
+    @Test
+    void insightsReachTheModelInShortFormWithOneSourceEach() {
+        long blocked = tasks.create(owner, projectId,
+                new CreateTaskRequest("Someday", null, null, null, null, null, null)).id();
+        long crash = tasks.create(owner, projectId, new CreateTaskRequest("Crash", TaskType.BUG, TaskPriority.LOW,
+                null, null, null, null, LocalDate.now(), LocalDate.now())).id();
+        dependencies.add(owner, crash, new DependencyCreateRequest(crash, blocked));
+        fake.callTool("list_insights", "{}", 1, 1);
+        fake.reply("Raise AGT-2.", 1, 1);
+
+        AgentAnswer answer = agent.answer(owner, projectId, List.of(), "Any problems?");
+
+        String results = toolResults(fake.prompts().get(1));
+        for (String kept : List.of("\"title\":\"Raise AGT-2 to Medium\"", "\"score\":42", "\"factor\":\"Due date\"",
+                "\"Set priority to Medium\"")) {
+            assertTrue(results.contains(kept), results);
+        }
+        for (String dropped : List.of("\"key\"", "\"dismissed\"", "\"ruleVersion\"", "\"weight\"", "\"parameters\"",
+                "\"requiredPermission\"", "\"Milestone\"")) {
+            assertFalse(results.contains(dropped), results);
+        }
+        assertEquals(List.of("AGT-2 Crash"), answer.sources().stream().map(source -> source.label()).toList(),
+                "the task itself, not the one it blocks");
     }
 
     @Test
