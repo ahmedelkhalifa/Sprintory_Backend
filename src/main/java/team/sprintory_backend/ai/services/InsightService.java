@@ -1,6 +1,8 @@
 package team.sprintory_backend.ai.services;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,6 +10,8 @@ import team.sprintory_backend.ai.dto.*;
 import team.sprintory_backend.ai.engine.*;
 import team.sprintory_backend.ai.models.*;
 import team.sprintory_backend.ai.repositories.InsightDismissalRepository;
+import team.sprintory_backend.common.Pageables;
+import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import team.sprintory_backend.project.models.ProjectLifecycleState;
@@ -26,10 +30,13 @@ public class InsightService {
     private static final Map<String, ProjectPermission> ACTIONS = Map.of(
             "REASSIGN_TASK", ProjectPermission.EDIT_TASKS,
             "RESCHEDULE_TASK", ProjectPermission.EDIT_TASKS,
+            "SET_PRIORITY", ProjectPermission.EDIT_TASKS,
             "REPRIORITIZE_TASK", ProjectPermission.MANAGE_BACKLOG);
     private final ProjectAccess access;
     private final InsightDismissalRepository dismissals;
     private final List<InsightRule> rules;
+    private final PriorityRule priorityRule;
+    private final InsightContextLoader contexts;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InsightListResponse list(User user, long projectId, InsightType type, boolean dismissed) {
@@ -37,11 +44,34 @@ public class InsightService {
         LocalDate today = LocalDate.now();
         if (!active(caller)) return new InsightListResponse(List.of(), today);
         Set<String> keys = new HashSet<>(dismissals.keys(user.getId(), projectId));
-        var result = compute(caller, today).stream()
+        var result = compute(user, caller, today).stream()
                 .filter(i -> type == null || i.type() == type)
                 .filter(i -> keys.contains(i.key()) == dismissed)
                 .map(i -> InsightResponse.of(i, allowedActions(caller, i), dismissed)).toList();
         return new InsightListResponse(result, today);
+    }
+
+    /** §12.6: the open tasks in the suggested order, or only the suggestions the caller has not dismissed. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResponse<SuggestedPriorityResponse> priorities(User user, long projectId, boolean mismatchesOnly,
+                                                              Pageable pageable) {
+        var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
+        List<SuggestedPriorityResponse> rows = new ArrayList<>();
+        if (active(caller)) {
+            Set<String> dismissed = new HashSet<>(dismissals.keys(user.getId(), projectId));
+            int position = 0;
+            for (var scored : priorityRule.score(contexts.load(user, caller.project(), LocalDate.now()))) {
+                position++;
+                Insight insight = scored.insight();
+                boolean hidden = insight != null && dismissed.contains(insight.key());
+                if (mismatchesOnly && (insight == null || hidden)) continue;
+                rows.add(SuggestedPriorityResponse.of(position, scored,
+                        insight == null ? List.of() : allowedActions(caller, insight), hidden));
+            }
+        }
+        int from = (int) Math.min(pageable.getOffset(), rows.size());
+        int to = Math.min(from + pageable.getPageSize(), rows.size());
+        return PageResponse.from(new PageImpl<>(rows.subList(from, to), Pageables.withoutSort(pageable), rows.size()));
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -49,7 +79,7 @@ public class InsightService {
         var caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         validateKey(key);
         access.requireWritable(caller);
-        if (compute(caller, LocalDate.now()).stream().noneMatch(i -> i.key().equals(key))) {
+        if (compute(user, caller, LocalDate.now()).stream().noneMatch(i -> i.key().equals(key))) {
             throw new ResourceNotFoundException("Insight not found.");
         }
         dismissals.dismiss(user.getId(), projectId, key);
@@ -71,10 +101,8 @@ public class InsightService {
         return caller.project().getLifecycleStatus() == ProjectLifecycleState.ACTIVE;
     }
 
-    private List<Insight> compute(ProjectAccessResult caller, LocalDate today) {
-        var project = caller.project();
-        var context = new InsightContext(project.getId(), project.getWorkspace().getId(),
-                project.getWorkspace().getSlug(), project.getTemplate(), today);
+    private List<Insight> compute(User user, ProjectAccessResult caller, LocalDate today) {
+        var context = contexts.load(user, caller.project(), today);
         Map<String, Insight> unique = new LinkedHashMap<>();
         for (InsightRule rule : rules) {
             if (rule.requiresWorkload() && !caller.can(ProjectPermission.ALLOCATION_VIEW_ALL)) continue;

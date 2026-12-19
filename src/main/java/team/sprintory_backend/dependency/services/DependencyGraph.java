@@ -5,13 +5,29 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Pure directed graph: returns a closed walk for a proposed edge, or an empty list. */
+/** Pure directed graph of blocker -> blocked links. */
 public final class DependencyGraph {
     private DependencyGraph() {}
 
+    /** Everything {@code start} blocks, directly or through other nodes, nearest first. */
+    public static List<Long> reachable(Map<Long, List<Long>> edges, Long start) {
+        Set<Long> seen = new LinkedHashSet<>(Set.of(start));
+        Deque<Long> queue = new ArrayDeque<>(seen);
+        while (!queue.isEmpty()) {
+            for (Long next : edges.getOrDefault(queue.removeFirst(), List.of())) {
+                if (seen.add(next)) queue.addLast(next);
+            }
+        }
+        seen.remove(start);
+        return List.copyOf(seen);
+    }
+
+    /** A closed walk for a proposed edge, or an empty list. */
     public static List<Long> cyclePath(Map<Long, List<Long>> edges, Long blocker, Long blocked) {
         if (blocker.equals(blocked)) return List.of(blocker, blocker);
         Map<Long, Long> parents = new HashMap<>();
