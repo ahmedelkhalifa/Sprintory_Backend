@@ -50,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /** PMP-119: durable Scrum sprint planning, serialized by the project's database row lock. */
 @Service @RequiredArgsConstructor
@@ -558,6 +559,21 @@ public class SprintService {
                 : unit == BurndownUnit.POINTS ? sprint.getCommittedPoints().longValue()
                 : commitments.countBySprintId(sprintId);
         return BurndownCalculator.calculate(sprint, committed, saved, live, LocalDate.now(ZoneOffset.UTC), unit, days);
+    }
+
+    /**
+     * The active sprint with the Burndown page's default label (points, working days, UTC today). The
+     * health card (PMP-57) and the assistant (PMP-197) read it here, so "Behind" means the same
+     * everywhere. No access check: the caller has authorized the read.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ActiveSprintStatus> activeSprintStatus(Long projectId) {
+        return sprints.findFirstByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).map(sprint -> {
+            Long committed = sprint.getCommittedPoints() == null ? null : sprint.getCommittedPoints().longValue();
+            return new ActiveSprintStatus(sprint.getId(), sprint.getName(), BurndownCalculator.status(sprint,
+                    committed, tasks.sprintTotals(sprint.getId(), BoardColumnCategory.DONE),
+                    LocalDate.now(ZoneOffset.UTC), BurndownUnit.POINTS, BurndownDays.WORKING));
+        });
     }
 
     @Transactional(readOnly = true)

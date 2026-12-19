@@ -24,19 +24,12 @@ import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectAccessResult;
 import team.sprintory_backend.report.repositories.ProgressReportRepository;
 import team.sprintory_backend.schedule.services.ScheduleService;
-import team.sprintory_backend.sprint.models.BurndownDays;
-import team.sprintory_backend.sprint.models.BurndownUnit;
-import team.sprintory_backend.sprint.models.Sprint;
-import team.sprintory_backend.sprint.models.SprintStatus;
-import team.sprintory_backend.sprint.repositories.SprintRepository;
-import team.sprintory_backend.sprint.services.BurndownCalculator;
-import team.sprintory_backend.task.repositories.TaskRepository;
+import team.sprintory_backend.sprint.services.SprintService;
 import team.sprintory_backend.user.models.User;
 import team.sprintory_backend.workspace.models.WorkspaceMember;
 import team.sprintory_backend.workspace.services.WorkspaceAccess;
 
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,8 +53,7 @@ public class ProjectHealthService {
     private final ProgressReportRepository progress;
     private final ScheduleService scheduleService;
     private final MilestoneService milestoneService;
-    private final SprintRepository sprints;
-    private final TaskRepository tasks;
+    private final SprintService sprintService;
     private final WorkloadService workloadService;
 
     /** One snapshot for the access check and every signal, like the reports. */
@@ -110,15 +102,9 @@ public class ProjectHealthService {
                 .map(m -> new MilestoneRef(m.id(), m.name(), m.targetDate()))
                 .toList();
 
-        // The Burndown page's defaults (points, working days, UTC today), so "Behind" is the label shown there.
-        Sprint sprint = sprints.findFirstByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).orElse(null);
-        ActiveSprint activeSprint = null;
-        if (sprint != null) {
-            Long committed = sprint.getCommittedPoints() == null ? null : sprint.getCommittedPoints().longValue();
-            activeSprint = new ActiveSprint(sprint.getId(), sprint.getName(), BurndownCalculator.status(sprint,
-                    committed, tasks.sprintTotals(sprint.getId(), BoardColumnCategory.DONE),
-                    LocalDate.now(ZoneOffset.UTC), BurndownUnit.POINTS, BurndownDays.WORKING));
-        }
+        ActiveSprint activeSprint = sprintService.activeSprintStatus(projectId)
+                .map(sprint -> new ActiveSprint(sprint.id(), sprint.name(), sprint.burndownStatus()))
+                .orElse(null);
 
         // Only PM, PO and SM see it; for everyone else it stays null and never reaches the label.
         Integer overallocated = WorkloadService.scope(checked) == AllocationScope.ALL
