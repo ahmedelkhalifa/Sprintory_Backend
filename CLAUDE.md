@@ -406,6 +406,14 @@ The shared contract is `docs/ai-docs.md`. Pure `ai.engine.InsightRule` implement
 - **`InsightContextLoader` reads the facts with a fixed number of queries.** It works out blockers from the open tasks and links it has already loaded: do not use `BlockedStateService.openBlockers` for a whole project, its query took up to 17 s with 1,000 task ids. `PriorityIntegrationTest` keeps 1,000 open tasks under 2 s.
 - A new action type needs an entry in `InsightService.ACTIONS`, or it is silently dropped.
 
+
+## Delay risks and bottlenecks (PMP-198)
+
+- Contract: `docs/ai-docs.md` §13. `DelayRiskRule` and `BottleneckRule` are pure, use the same local date as priorities, and never write project data. An overdue open task has a minimum score of 40; WARNING = 40, CRITICAL = 70.
+- `RiskFactsLoader` loads caller-scoped facts in bulk. `TaskRiskService` calculates task markers without depending on `InsightService` or `InsightContextLoader` (avoid the MilestoneService / TaskApiService dependency cycle).
+- Keys use stable underlying facts and severity, not the clock-dependent score or display values. The shared compact agent projection returns the subject as first source. Keep private workload data scoped; keep full explanations on the insights endpoint.
+- Regression tests cover stable keys, overdue tasks, real status history and the 1,000-task service performance budget.
+
 ## AI agent (PMP-196)
 
 Contract: `docs/ai-docs.md` §6 (tools), §7 (proposals) and §11 (agent, limits, budget, workspace settings). Change the code and that file in the same PR. Everything lives in `ai/agent/`; schema in `V39__ai_agent_foundation.sql`.

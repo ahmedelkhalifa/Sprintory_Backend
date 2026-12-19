@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import team.sprintory_backend.ai.dto.*;
+import team.sprintory_backend.allocation.dto.AllocationScope;
+import team.sprintory_backend.allocation.services.WorkloadService;
 import team.sprintory_backend.ai.engine.*;
 import team.sprintory_backend.ai.models.*;
 import team.sprintory_backend.ai.repositories.InsightDismissalRepository;
@@ -27,16 +29,24 @@ import java.util.*;
 public class InsightService {
     private static final Comparator<Insight> ORDER = Comparator.comparing(Insight::severity).reversed()
             .thenComparing(Comparator.comparingInt(Insight::score).reversed()).thenComparing(Insight::key);
-    private static final Map<String, ProjectPermission> ACTIONS = Map.of(
-            "REASSIGN_TASK", ProjectPermission.EDIT_TASKS,
-            "RESCHEDULE_TASK", ProjectPermission.EDIT_TASKS,
-            "SET_PRIORITY", ProjectPermission.EDIT_TASKS,
-            "REPRIORITIZE_TASK", ProjectPermission.MANAGE_BACKLOG);
+    private static final Map<String, ProjectPermission> ACTIONS = Map.ofEntries(
+            Map.entry("REASSIGN_TASK", ProjectPermission.EDIT_TASKS),
+            Map.entry("RESCHEDULE_TASK", ProjectPermission.EDIT_TASKS),
+            Map.entry("REPRIORITIZE_TASK", ProjectPermission.MANAGE_BACKLOG),
+            Map.entry("RAISE_TASK_PRIORITY", ProjectPermission.EDIT_TASKS),
+            Map.entry("SPLIT_TASK", ProjectPermission.EDIT_TASKS),
+            Map.entry("MOVE_OUT_OF_SPRINT", ProjectPermission.MANAGE_SPRINTS),
+            Map.entry("REVIEW_SPRINT_SCOPE", ProjectPermission.MANAGE_SPRINTS),
+            Map.entry("RESCHEDULE_MILESTONE", ProjectPermission.MILESTONE_MANAGE),
+            Map.entry("ADJUST_ALLOCATION", ProjectPermission.ALLOCATION_MANAGE),
+            Map.entry("REVIEW_ASSIGNMENT", ProjectPermission.EDIT_TASKS),
+            Map.entry("SET_PRIORITY", ProjectPermission.EDIT_TASKS));
     private final ProjectAccess access;
     private final InsightDismissalRepository dismissals;
     private final List<InsightRule> rules;
     private final PriorityRule priorityRule;
     private final InsightContextLoader contexts;
+    private final RiskFactsLoader riskFacts;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InsightListResponse list(User user, long projectId, InsightType type, boolean dismissed) {
@@ -102,10 +112,11 @@ public class InsightService {
     }
 
     private List<Insight> compute(User user, ProjectAccessResult caller, LocalDate today) {
-        var context = contexts.load(user, caller.project(), today);
+        var context = contexts.load(user, caller.project(), today)
+                .withRisks(riskFacts.load(caller, user, today, true));
         Map<String, Insight> unique = new LinkedHashMap<>();
         for (InsightRule rule : rules) {
-            if (rule.requiresWorkload() && !caller.can(ProjectPermission.ALLOCATION_VIEW_ALL)) continue;
+            if (rule.requiresWorkload() && WorkloadService.scope(caller) != AllocationScope.ALL) continue;
             for (Insight insight : rule.evaluate(context)) {
                 if (!rule.version().equals(insight.explanation().ruleVersion())) {
                     throw new IllegalStateException("Rule version mismatch");

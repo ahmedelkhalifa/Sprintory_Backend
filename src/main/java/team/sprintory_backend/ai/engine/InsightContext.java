@@ -13,6 +13,20 @@ import java.util.List;
  */
 public record InsightContext(long projectId, long workspaceId, String workspaceSlug,
                              ProjectTemplate template, LocalDate today, ActiveSprintStatus activeSprint,
-                             List<TaskFacts> openTasks) {
+                             List<TaskFacts> openTasks, RiskFacts risks) {
     public InsightContext { openTasks = List.copyOf(openTasks); }
+
+    public InsightContext(long projectId, long workspaceId, String workspaceSlug, ProjectTemplate template,
+                          LocalDate today, ActiveSprintStatus activeSprint, List<TaskFacts> openTasks) {
+        this(projectId, workspaceId, workspaceSlug, template, today, activeSprint, openTasks, RiskFacts.EMPTY);
+    }
+
+    public InsightContext(long projectId, long workspaceId, String workspaceSlug, ProjectTemplate template,
+                          LocalDate today, RiskFacts risks) {
+        this(projectId, workspaceId, workspaceSlug, template, today, null, List.of(), risks);
+    }
+
+    public InsightContext withRisks(RiskFacts risks) {
+        return new InsightContext(projectId, workspaceId, workspaceSlug, template, today, activeSprint, openTasks, risks);
+    }
 }

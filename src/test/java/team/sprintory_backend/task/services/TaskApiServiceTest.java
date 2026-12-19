@@ -116,7 +116,8 @@ class TaskApiServiceTest {
                 new ProjectBoardStrategies(List.of(new ScrumBoardStrategy(), new KanbanBoardStrategy())),
                 history, auditLog, events,
                 new TaskContent(new RichTextParser(JsonMapper.builder().build()), mentions, events), mock(SprintScopeHistoryWriter.class), blockedState, mock(UnblockedTracker.class),
-                mock(GitHubLinkRepository.class), mock(ScheduleService.class));
+                mock(GitHubLinkRepository.class), mock(ScheduleService.class),
+                mock(team.sprintory_backend.ai.services.TaskRiskService.class));
         user = User.builder().id(42L).firstName("Ada").lastName("Lovelace")
                 .email("ada@example.com").build();
 

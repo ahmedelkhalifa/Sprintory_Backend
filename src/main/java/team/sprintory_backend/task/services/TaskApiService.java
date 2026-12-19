@@ -99,6 +99,7 @@ public class TaskApiService {
     private final UnblockedTracker unblocked;
     private final GitHubLinkRepository githubLinks;
     private final ScheduleService schedule;
+    private final team.sprintory_backend.ai.services.TaskRiskService taskRisks;
 
     /**
      * Creates the task with the next key ({@code MOB-42}) in the board's first column: To Do for
@@ -157,7 +158,7 @@ public class TaskApiService {
      * One page of the project's tasks: every given filter narrows the list, {@code q} matches the
      * title or the key, and {@code order} sorts it as the list, the board or the backlog.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PageResponse<TaskResponse> list(User user, Long projectId, TaskSearchFilters filters,
                                            TaskListOrder order, Pageable pageable) {
         projectAccess.require(projectId, user, ProjectPermission.VIEW_WORK);
@@ -167,18 +168,22 @@ public class TaskApiService {
                 .map(Task::getId).toList());
         var blockers = blockedState.openBlockers(page.getContent().stream().map(Task::getId).toList());
         var pullRequests = pullRequestsOf(page.getContent().stream().map(Task::getId).toList());
+        var riskLevels = page.isEmpty() ? Map.<Long, team.sprintory_backend.ai.models.InsightSeverity>of()
+                : taskRisks.taskRiskLevels(user, projectId);
         return PageResponse.from(page.map(task -> {
             int[] counts = progress.getOrDefault(task.getId(), new int[]{0, 0});
             return TaskResponse.from(task).withProgress(counts[0], counts[1])
                     .withBlockers(blockers.getOrDefault(task.getId(), List.of()))
-                    .withPullRequest(pullRequests.get(task.getId()));
+                    .withPullRequest(pullRequests.get(task.getId()))
+                    .withRiskLevel(riskLevels.get(task.getId()));
         }));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public TaskResponse get(User user, Long projectId, Long taskId) {
         projectAccess.require(projectId, user, ProjectPermission.VIEW_WORK);
-        return responseWithProgress(requireTask(projectId, taskId));
+        return responseWithProgress(requireTask(projectId, taskId))
+                .withRiskLevel(taskRisks.taskRiskLevels(user, projectId).get(taskId));
     }
 
     /**

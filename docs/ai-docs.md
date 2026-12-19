@@ -1,6 +1,6 @@
 # Sprintory — AI Assistant API contract (R32–R37)
 
-**Status:** Shared contract. Insight foundation (PMP-192) implemented; agent foundation (PMP-196: tools, proposal model, limits, budget, workspace setting) specified in §6, §7 and §11; suggested priorities (PMP-197, the first production rule) specified in §12; risk and bottleneck rules, chat and applying proposals belong to later stories.
+**Status:** Shared contract. Insight foundation (PMP-192) implemented; agent foundation (PMP-196: tools, proposal model, limits, budget, workspace setting) specified in §6, §7 and §11; suggested priorities (PMP-197, the first production rule) specified in §12; delay risks and bottlenecks (PMP-198) specified in §13; chat and applying proposals belong to later stories.
 **Scope of the foundation story:** shared insight model, rule interface, insight list and personal dismissals, Overview Assistant card, Assistant page shell and shared Why? panel. This backend PR does not implement the frontend. The actual rules, chat and proposal execution belong to later stories; the agent and its tools are PMP-196 (§6, §7, §11).
 **Related:** [Requirements](./requirements.md) R32–R37, [API conventions](./api-conventions.md), [Roles](./roles-docs.md), [Tasks](./tasks-docs.md), [Dependencies](./dependencies-docs.md), [Schedule](./schedule-docs.md), [Workload](./workload-docs.md), [Burndown](./burndown-docs.md), [Milestones](./milestones-docs.md), [Audit log](./audit-log-docs.md).
 
@@ -63,7 +63,7 @@ The sample score and hash are mock data. The rule story defines real factor valu
 | `severity` | `INFO`, `WARNING`, `CRITICAL` |
 | `score` | Integer 0–100 inclusive; higher means stronger priority/risk/bottleneck within the rule's semantics, not a probability |
 | `title` | Non-empty plain text |
-| `subject` | `{type, id, label}`; type `TASK`, `PERSON`, `SPRINT`, `COLUMN`; numeric positive ID; label plain text |
+| `subject` | `{type, id, label}`; type `TASK`, `PERSON`, `SPRINT`, `COLUMN`, `MILESTONE`; numeric positive ID; label plain text |
 | `explanation` | Non-null object (§2.3) |
 | `suggestedActions` | Array, possibly empty; permission-filtered (§2.4) |
 | `dismissed` | Boolean for current caller and exact key; response metadata only |
@@ -95,7 +95,7 @@ The service must return at most one insight per key. Different rules producing t
 }
 ```
 
-`label` is plain text; `type` is a registered action identifier; `parameters` is a typed JSON object specific to the action; `requiredPermission` is an existing `ProjectPermission` enum value (not a role or newly invented permission). Action types: `SET_PRIORITY` (`EDIT_TASKS`) and `REPRIORITIZE_TASK` (`MANAGE_BACKLOG`, a place in the Scrum backlog, not the priority field) are used by §12; `REASSIGN_TASK` and `RESCHEDULE_TASK` (`EDIT_TASKS`) are reserved for later rules. The proposals story finalizes supported types and validates their complete parameters. A suggestion may name a task without choosing new values; it is not an executable command. Unknown or unauthorized actions are omitted by the server. Include only actions the current user can perform under the existing project, permission and lifecycle rules, including additional action-specific checks. Do not expose hidden target data through parameters. No arbitrary URLs, SQL, tool calls or free-form method names as actions. This foundation renders suggestions as advisory text only; no Apply button or mutation endpoint.
+`label` is plain text; `type` is a registered action identifier; `parameters` is a typed JSON object specific to the action; `requiredPermission` is an existing `ProjectPermission` enum value (not a role or newly invented permission). Action types: `SET_PRIORITY` (`EDIT_TASKS`) and `REPRIORITIZE_TASK` (`MANAGE_BACKLOG`, a place in the Scrum backlog, not the priority field) are used by §12; `REASSIGN_TASK` and `RESCHEDULE_TASK` (`EDIT_TASKS`) are used by §13; the remaining risk actions and their permissions are listed there. The proposals story finalizes supported types and validates their complete parameters. A suggestion may name a task without choosing new values; it is not an executable command. Unknown or unauthorized actions are omitted by the server. Include only actions the current user can perform under the existing project, permission and lifecycle rules, including additional action-specific checks. Do not expose hidden target data through parameters. No arbitrary URLs, SQL, tool calls or free-form method names as actions. This foundation renders suggestions as advisory text only; no Apply button or mutation endpoint.
 
 ## 3. Foundation endpoints
 
@@ -125,7 +125,7 @@ Invalid enum or boolean returns 400. Response:
 }
 ```
 
-With rules registered, `insights` contains objects from §2.1. `today` is the server date used by every rule in this request (same date convention as existing calculators). Sort by severity `CRITICAL`, `WARNING`, `INFO`, then score descending, then key ascending as a deterministic tie-breaker. Filter by type and dismissal before returning. No pagination in foundation; later rule stories should bound their candidate sets and document any limits, not silently drop results in the service. The Overview uses the first three undismissed insights in server order. The only production rule so far is `priority-v1` (§12), which returns at most one insight per open task. An empty array is a successful response, not an error. Completed/archived projects return the same empty shape for either dismissal filter, after authorization.
+With rules registered, `insights` contains objects from §2.1. `today` is the server date used by every rule in this request (same date convention as existing calculators). Sort by severity `CRITICAL`, `WARNING`, `INFO`, then score descending, then key ascending as a deterministic tie-breaker. Filter by type and dismissal before returning. No pagination in foundation; later rule stories should bound their candidate sets and document any limits, not silently drop results in the service. The Overview uses the first three undismissed insights in server order. Production rules are `priority-v1` (§12), `delay-risk-v1` and `bottleneck-v1` (§13). An empty array is a successful response, not an error. Completed/archived projects return the same empty shape for either dismissal filter, after authorization.
 
 ### 3.2 Dismiss and undo
 
@@ -257,7 +257,7 @@ Error codes: `INVALID_INPUT`, `NOT_FOUND`, `ACCESS_DENIED`, `TOOL_FAILED` (anyth
 
 ### 6.4 Read tools
 
-The catalogue is in §11.9. Later stories add their own tools on the same interface: "suggested priorities" (PMP-197, in the catalogue as `get_suggested_priorities`), "risks and bottlenecks" (PMP-198), and the write tools of PMP-200 and PMP-201.
+The catalogue is in §11.9. Later stories add their own tools on the same interface: "suggested priorities" (PMP-197, in the catalogue as `get_suggested_priorities`), "risks and bottlenecks" (PMP-198, `risks_and_bottlenecks`, §13), and the write tools of PMP-200 and PMP-201.
 
 ## 7. Proposals (model in PMP-196; apply in PMP-200)
 
@@ -336,7 +336,7 @@ Response (`200`):
 | AC | Verification |
 | --- | --- |
 | 1 | Contract contains insight, explanation, sources, action, tool, proposal and chat formats; later features marked explicitly |
-| 2 | Test-only pure rule returns insight through GET with factors, sources and rule version; empty production registry returns empty list |
+| 2 | Test-only pure rule returns insight through GET with factors, sources and rule version; empty production registry returns empty list (foundation milestone; production rules now registered) |
 | 3 | Forbidden actions removed while visible insight remains; Viewer and restricted workload cases tested |
 | 4 | PUT hides exact key for caller only; another member sees it; dismissed filter lists it |
 | 5 | Relevant fact change yields new key; identical/unrelated inputs keep key; order-independent canonicalization |
@@ -555,6 +555,7 @@ Both lists are sorted by `totalTokens`, highest first. Projects deleted since sh
 | `get_time_report` | optional `from`, `to`, `userId`, `taskId`, `sprintId` | `VIEW_WORK` | `TimeReportService.forProject` | totals by person, task and day, never single entries or their notes; everyone's time for `TIME_VIEW_ALL` (PM, PO, SM), only the caller's otherwise |
 | `list_insights` | optional `type` | `VIEW_WORK` | `InsightService.list` | the caller's current undismissed insights, most severe first, in a short form to save tokens: type, severity, score, title, subject, the factors that changed the score (without weights) and the labels of the allowed actions. One source per insight, its subject. Workload insights only for PM, PO, SM |
 | `get_suggested_priorities` | optional `mismatchesOnly`, `page` | `VIEW_WORK` | `InsightService.priorities` | open tasks in suggested order with score, current and suggested priority, blocked hint and the factors that added points (§12.8) |
+| `risks_and_bottlenecks` | none | `VIEW_WORK` | `InsightService.list` | compact delay-risk and bottleneck rows, subject citations (§13.5) |
 
 Each result follows §6.3 (sources, 50 items, project-bound ids). The sources link to the existing pages: task, sprint, milestone, board, reports, workload.
 
@@ -796,3 +797,131 @@ The days since creation are **not** one of these facts. They grow every day, so 
 | Tests | Done 19 Dec 2026 (`PriorityRuleTest`, `PriorityIntegrationTest` with 1,000 open tasks, `DependencyGraphTest`, `AgentIntegrationTest`) |
 | Frontend (§12.9) | To do |
 | Applying the actions | PMP-200 |
+
+## 13. Delay risks and bottlenecks (PMP-198)
+
+The merged backend is the source of truth for the agent contract above. PMP-198 adds
+`DelayRiskRule` and `BottleneckRule`, pure calculations over one caller-scoped snapshot.
+Both versions end in `-v1`. No new persistence or migration is needed. No LLM is required.
+The existing insights list, personal dismissal and undo endpoints stay unchanged.
+Use `type=DELAY_RISK` or `type=BOTTLENECK`. Milestones extend the subject vocabulary
+with `MILESTONE`; their source type already exists.
+
+### 13.1 Task delay score (delay-risk-v1)
+
+Only live, open top-level tasks with a due date are eligible. Dates use the server-local LocalDate.now(), like priorities. All assignees are equal.
+Weighted contributions sum and round to the nearest integer; clamp 0–100. WARNING starts at 40,
+CRITICAL at 70. Below 40 is omitted. No redistribution of a hidden factor's weight.
+
+| Factor | Weight | Normalized value (0–100) |
+| --- | ---: | --- |
+| Time left | 30% | overdue 100; TODO due in 0–2 days 90; TODO due in 3–5 days 60; TODO thereafter max(0, 60−10×(days−5)); IN_PROGRESS max(0, 60−10×days) |
+| Blocked | 25% | no open direct blocker 0; open blocker 70; any open blocker due later than task 100 |
+| Subtasks | 10% | 100 × open live subtasks / all live subtasks; 0 if none |
+| Workload | 15% | 100 if any assignee has peak workload >100% from today through due date (today for overdue work); otherwise 0; absent without ALL workload scope |
+| Unassigned | 10% | 100 if no assignee and due within 7 days (including overdue); otherwise 0 |
+| Carried over | 10% | 50 per earlier sprint, capped at 100 |
+
+Acceptance criterion 1 is corrected by agreement: a TODO task due in two days blocked
+by a later-due task receives 27+25=52 (WARNING), assuming other factors are zero.
+No arbitrary critical-risk override. If an open overdue task would score below 40,
+add an explicit overdue minimum adjustment to bring it to 40 (WARNING). All six weights stay unchanged. Source links include the task, open blockers and permitted workload.
+
+### 13.2 Sprint and milestone delays
+
+- Scrum active sprint: use the points/working-days burndown response and its BEHIND
+  status. Daily rate = done points divided by elapsed working days (inclusive, at least
+  one, capped at sprint end; calendar days for a weekend-only sprint).
+  Projected missed points = max(0, remaining − rate × daysLeft), rounded for display.
+  Score = 40 + 60 × projected missed / max(1, remaining), clamped. A BEHIND sprint
+  always appears, even if the current projection suggests recovery.
+- Milestones: live linked top-level tasks, existing MilestoneProgress and MilestoneStatus.
+  Exclude EMPTY and REACHED; evaluate target dates within 14 days including overdue.
+  Expected progress = elapsed calendar-day share from earliest known linked start to target
+  (clamped to 0–100; no expected value if no linked start is available).
+  Trigger on actual progress below expected or a linked CRITICAL task.
+  Score = max(40, expected−actual, 70 if a CRITICAL task exists), capped at 100.
+  The Why? panel shows actual and expected progress, the gap in percentage points,
+  and the number of critically risky linked tasks separately. The gap contributes at least 40
+  when positive; high-risk linked work adds any points needed to reach 70.
+  Example: 20% actual, 60% expected → 40 WARNING. Milestone sources include the milestone
+  and critically risky linked tasks when relevant.
+
+### 13.3 Bottlenecks (bottleneck-v1)
+
+All qualifying findings have a minimum score of 40; clamp and round to 100. Count-based rules
+use top-level live tasks (the same counting semantics as the board). Multiple assignees each
+receive credit for their own in-progress tasks. Threshold and severity constants are shared
+in RiskScoring.
+
+| Detector | Trigger | Score before clamp |
+| --- | --- | --- |
+| Overloaded person | permitted workload peak >100% over today + 13 days | 40 + peak−100 |
+| Too much in progress | person has >3 IN_PROGRESS tasks | 40+10×(count−4) |
+| Stuck column | observed mean residence >2× pooled mean for other IN_PROGRESS columns, >=3 current tasks, positive peer mean | 40+20×(ratio−2) |
+| WIP exceeded | Kanban only; more than the current limit continuously present for >48 hours | 40+10×(continuousCount−limit−1) |
+| Blocking hub | open task blocks >=3 distinct open top-level tasks | 40+10×(count−3) |
+| Unassigned sprint work | Scrum active sprint with open unassigned top-level tasks and <5 calendar days to end (including overdue) | 40+10×(count−1) |
+
+History is bulk-read for the preceding 14×24 hours. Reconstruct residence backwards from
+live tasks and their status moves, clip to the window and creation or restore, include
+ongoing intervals as observed durations, and require an identifiable column. History stores
+names rather than immutable column IDs; stop at mismatches, and never reconstruct before the
+column's last edit (the limit/name/category might have changed). For WIP, a sufficient but
+not necessary condition is used: more than the limit of current tasks individually present
+throughout >48 hours. This deliberately misses sustained excess with occupant turnover,
+deleted tasks or recent column edits. No new historical tracking is introduced by agreement.
+
+### 13.4 Corrective actions and permission filtering
+
+All actions are advisory; callers must make the edits manually until proposals support them.
+Parameter IDs are project-scoped; the frontend opens the relevant existing page, not an
+arbitrary URL. `REASSIGN_TASK {taskId, assigneeId}` is suggested only to callers with ALL
+workload scope; choose an assignable member not already assigned with minimum peak workload
+for the task period, breaking ties by ID (must improve an overloaded task).
+Manual reassignment must choose which existing assignee(s) to replace, if there are several.
+Never apply a change automatically.
+
+| Action | Permission | Parameters |
+| --- | --- | --- |
+| REASSIGN_TASK | EDIT_TASKS | taskId, assigneeId |
+| RESCHEDULE_TASK | EDIT_TASKS | taskId |
+| RAISE_TASK_PRIORITY | EDIT_TASKS | taskId (or blocker taskId) |
+| SPLIT_TASK | EDIT_TASKS | taskId |
+| REVIEW_ASSIGNMENT | EDIT_TASKS | taskId |
+| MOVE_OUT_OF_SPRINT | MANAGE_SPRINTS | taskId |
+| REVIEW_SPRINT_SCOPE | MANAGE_SPRINTS | sprintId |
+| RESCHEDULE_MILESTONE | MILESTONE_MANAGE | milestoneId |
+| ADJUST_ALLOCATION | ALLOCATION_MANAGE | userId |
+
+The foundation's REPRIORITIZE_TASK (MANAGE_BACKLOG) remains unchanged; raising a task's priority
+field uses EDIT_TASKS. WorkloadService.scope is reused, not workspace-admin status alone.
+No hidden workload factors, person overload findings or workload-derived person suggestions
+for other users. Public in-progress counts are still visible. No cross-project details are
+returned; workload percentages match the workload page's combined allocation totals.
+
+### 13.5 API, UI and tool integration
+
+- Task list (board cards) and task detail responses add nullable `riskLevel`: WARNING,
+  CRITICAL or null. It uses the same task-risk calculation and personal dismissals. No
+  additional call per card. Mutation response markers are null; refresh the read views.
+- For the Why? panel fetch DELAY_RISK insights once and match TASK subject id.
+  Sprint banner: match SPRINT subject id. Milestone and column/person findings appear in
+  the Risks tabs. Overview continues using top three from the common sorted insights list.
+- The agent's `risks_and_bottlenecks` read tool returns both types from the same
+  caller-visible undismissed insights, with at most 50 records and a truncated flag.
+  Uses the same compact rows as list_insights; milestone progress context is retained even
+  when it contributes zero points. The subject is the first source (including PERSON for
+  person bottlenecks), and the tool returns only subject citations. No separate risk calculation.
+- Fingerprints contain stable underlying facts and severity, not derived durations, days left,
+  score contributions or display labels. Task keys include due date, category, assignees,
+  sprint, carry-over, blocker IDs/dates, subtasks and overloaded status; milestone keys
+  include target, start, actual progress, linked task IDs and critical task IDs. Sprint keys
+  use scope/done totals and sprint dates, not days left. Column and hub keys use task IDs
+  (WIP also includes the limit); person overload keys use overload state and severity.
+  Dismissals remain stable as time passes within the same severity and facts.
+- All snapshot data are loaded in bulk, in the existing REPEATABLE_READ read transaction.
+  TaskRiskService is independent of InsightService to avoid a circular dependency. The
+  marker fast path skips sprint, milestone and history data. Direct blockers are derived
+  from bulk open tasks and project dependency links. Allocation peaks are memoized per
+  due date. A PostgreSQL integration test asserts the 1,000-task service target (<2s).

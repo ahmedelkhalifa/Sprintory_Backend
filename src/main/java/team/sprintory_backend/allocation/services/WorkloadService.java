@@ -147,6 +147,32 @@ public class WorkloadService {
 
     private List<PersonDays> days(ProjectAccessResult checked, List<User> people, LocalDate from, LocalDate to) {
         if (people.isEmpty()) return List.of();
+        Map<Long, Shares> byUser = spans(checked, people, from, to);
+        return people.stream().map(user -> {
+            Shares shares = byUser.getOrDefault(user.getId(), new Shares());
+            return new PersonDays(user, AllocationLoad.daily(shares.here(), shares.other(), from, to));
+        }).toList();
+    }
+
+    /** Caller-scoped allocation spans for the risk engine; the same query and arithmetic as workload. */
+    public record PersonSpans(long id, String name, List<AllocationLoad.Span> here, List<AllocationLoad.Span> other) {
+        public PersonSpans { here = List.copyOf(here); other = List.copyOf(other); }
+    }
+
+    public List<PersonSpans> riskPeople(
+            ProjectAccessResult checked, User actor, LocalDate from, LocalDate to) {
+        if (scope(checked) != AllocationScope.ALL) return List.of();
+        List<User> people = people(checked, actor, AllocationScope.ALL);
+        Map<Long, Shares> byUser = spans(checked, people, from, to);
+        return people.stream().sorted(Comparator.comparing(User::getId)).map(user -> {
+            Shares shares = byUser.getOrDefault(user.getId(), new Shares());
+            return new PersonSpans(user.getId(),
+                    AuditTarget.displayName(user), shares.here(), shares.other());
+        }).toList();
+    }
+
+    private Map<Long, Shares> spans(ProjectAccessResult checked, List<User> people, LocalDate from, LocalDate to) {
+        if (people.isEmpty()) return Map.of();
         Long projectId = checked.project().getId();
         Map<Long, Shares> byUser = new HashMap<>();
         for (Object[] row : allocations.findWorkloadSpans(checked.project().getWorkspace().getId(), ids(people),
@@ -155,10 +181,7 @@ public class WorkloadService {
             AllocationLoad.Span span = new AllocationLoad.Span((LocalDate) row[2], (LocalDate) row[3], ((Number) row[4]).intValue());
             (projectId.equals(((Number) row[1]).longValue()) ? shares.here() : shares.other()).add(span);
         }
-        return people.stream().map(user -> {
-            Shares shares = byUser.getOrDefault(user.getId(), new Shares());
-            return new PersonDays(user, AllocationLoad.daily(shares.here(), shares.other(), from, to));
-        }).toList();
+        return byUser;
     }
 
     private static int peak(Person person) {

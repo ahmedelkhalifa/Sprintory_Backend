@@ -239,6 +239,25 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void risksToolReturnsTheSameScoreInCompactFormWithSubjectCitation() {
+        var due = LocalDate.now().minusDays(20);
+        long taskId = tasks.create(owner, projectId, new CreateTaskRequest("Overdue", TaskType.BUG,
+                TaskPriority.MEDIUM, owner.getId(), null, null, null, due.minusDays(1), due)).id();
+        var risk = insights.list(viewer, projectId,
+                team.sprintory_backend.ai.models.InsightType.DELAY_RISK, false).insights().get(0);
+        fake.callTool("risks_and_bottlenecks", "{}", 1, 1);
+        fake.reply("AGT-1 is overdue.", 1, 1);
+        AgentAnswer answer = agent.answer(viewer, projectId, List.of(), "What is at risk?");
+        String results = toolResults(fake.prompts().get(1));
+        assertTrue(results.contains("\"score\":" + risk.score()), results);
+        assertTrue(results.contains("Overdue minimum warning adjustment"), results);
+        assertFalse(results.contains("\"ruleVersion\""), results);
+        assertFalse(results.contains("\"weight\""), results);
+        assertFalse(results.contains("\"parameters\""), results);
+        assertEquals(List.of(taskId), answer.sources().stream().map(source -> source.id()).toList());
+    }
+
+    @Test
     void inputIsReadStrictlyAndInvalidInputGoesBackToTheModel() {
         fake.callTool("get_task", "{\"unknown\":1}", 1, 1);
         fake.callTool("get_progress_report", "{\"from\":\"2026-12-01\",\"to\":\"2026-12-18\"}", 1, 1);

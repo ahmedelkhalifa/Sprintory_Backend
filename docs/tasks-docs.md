@@ -94,6 +94,7 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
   "startDate": null, "dueDate": null,
   "createdAt": "2026-10-26T09:30:00Z", "updatedAt": "2026-10-26T09:30:00Z",
   "wipWarning": null,
+  "riskLevel": "WARNING",
   "parentTaskId": null, "estimateMinutes": null,
   "subtaskTotal": 0, "subtaskDone": 0, "carriedOverCount": 0,
   "blocked": false, "openBlockers": [],
@@ -111,6 +112,7 @@ A `{taskId}` is always looked up **inside** `{projectId}`: a task of another pro
 - `confirmOpenSubtasks` is an optional boolean on `PATCH /{taskId}` and `PUT /{taskId}/position`. A transition of a parent with open subtasks to a `DONE`-category column returns `409 OPEN_SUBTASKS_CONFIRMATION_REQUIRED` unless explicitly confirmed.
 - The board positions and backlog ranks are internal and never sent; lists come back already sorted (§3.2).
 - `pullRequest` (R28) is the task's most recently changed linked GitHub pull request (`state`: `OPEN` / `CLOSED` / `MERGED`), or `null`; the board card shows it as a badge. See [integrations-docs.md §3.7](./integrations-docs.md#37-the-pr-badge-taskresponsepullrequest). A merged PR can move a task to Done by itself ([§4.5](./integrations-docs.md#45-auto-move-on-merge)).
+- `riskLevel` (PMP-198) is `WARNING`, `CRITICAL` or null on task list and detail reads. It respects caller visibility and personal dismissals. Mutation responses have null; refresh reads after changes. See [ai-docs.md §13](./ai-docs.md#13-delay-risks-and-bottlenecks-pmp-198).
 - `wipWarning` is `null` normally. On a move into a Kanban column above its WIP limit, the *move succeeds* and `wipWarning` contains `{ "columnId", "count", "limit", "message" }`. See [board-docs §3.6](./board-docs.md#36-soft-wip-warning-on-task-move).
 
 ---

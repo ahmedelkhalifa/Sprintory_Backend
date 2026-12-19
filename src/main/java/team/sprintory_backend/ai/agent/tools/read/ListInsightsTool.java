@@ -7,7 +7,9 @@ import team.sprintory_backend.ai.agent.tools.AiTool;
 import team.sprintory_backend.ai.agent.tools.AiToolContext;
 import team.sprintory_backend.ai.agent.tools.ToolKind;
 import team.sprintory_backend.ai.agent.tools.ToolResult;
+import team.sprintory_backend.ai.dto.InsightResponse;
 import team.sprintory_backend.ai.models.InsightSeverity;
+import team.sprintory_backend.ai.models.SubjectType;
 import team.sprintory_backend.ai.models.InsightSubject;
 import team.sprintory_backend.ai.models.InsightType;
 import team.sprintory_backend.ai.models.SuggestedAction;
@@ -46,9 +48,14 @@ public class ListInsightsTool implements AiTool<ListInsightsTool.Input> {
     @Override
     public ToolResult execute(AiToolContext context, Input input) {
         var all = insights.list(context.user(), context.projectId(), input.type(), false).insights();
+        return compact(all);
+    }
+
+    static ToolResult compact(List<InsightResponse> all) {
         var list = all.stream().limit(ToolResult.MAX_ITEMS).toList();
         List<Row> rows = list.stream().map(i -> new Row(i.type(), i.severity(), i.score(), i.title(), i.subject(),
-                i.explanation().factors().stream().filter(f -> f.contribution() != 0)
+                i.explanation().factors().stream().filter(f -> f.contribution() != 0
+                                || (i.type() == InsightType.DELAY_RISK && i.subject().type() == SubjectType.MILESTONE))
                         .map(f -> new Reason(f.label(), f.value(), f.contribution())).toList(),
                 i.suggestedActions().stream().map(SuggestedAction::label).toList())).toList();
         // The first source of an insight is its subject (docs/ai-docs.md §2.3).
