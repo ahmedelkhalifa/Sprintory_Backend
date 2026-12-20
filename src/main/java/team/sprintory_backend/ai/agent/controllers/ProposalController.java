@@ -23,7 +23,7 @@ import team.sprintory_backend.security.userdetails.AppUserDetails;
 
 import java.util.UUID;
 
-/** The assistant's proposals (PMP-200, docs/ai-docs.md §14). */
+/** The assistant's proposals (PMP-200, docs/ai-docs.md §15). */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/ai/proposals")
 @Tag(name = "Assistant")

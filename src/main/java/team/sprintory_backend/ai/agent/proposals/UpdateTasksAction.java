@@ -23,7 +23,7 @@ import java.util.Set;
 
 /**
  * Changes to existing tasks and subtasks: edit, assign, prioritize, move on the board, sprint and milestone
- * (docs/ai-docs.md §14.4). A null field stays unchanged.
+ * (docs/ai-docs.md §15.4). A null field stays unchanged.
  */
 @Component
 @RequiredArgsConstructor

@@ -88,7 +88,7 @@ public class AuditLogEntry {
     @Column(name = "project_name", updatable = false, length = 100)
     private String projectName;
 
-    /** Null for a normal change; ASSISTANT when an assistant proposal was applied (V40). */
+    /** Null for a normal change; ASSISTANT when an assistant proposal was applied (V41). */
     @Enumerated(EnumType.STRING)
     @Column(updatable = false, length = 20)
     private ChangeSource source;

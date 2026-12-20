@@ -428,7 +428,7 @@ Contract: `docs/ai-docs.md` §6 (tools), §7 (proposals) and §11 (agent, limits
 
 ## Applying proposals (PMP-200)
 
-**`docs/ai-docs.md` §14 is the contract** (endpoints, the four task actions, confirmations, insight actions, errors, frontend flows, decisions). Change the code and that section in the same PR. Everything lives in `ai/agent/proposals/`; schema in `V40__ai_proposal_apply.sql`.
+**`docs/ai-docs.md` §15 is the contract** (endpoints, the four task actions, confirmations, insight actions, errors, frontend flows, decisions). Change the code and that section in the same PR. Everything lives in `ai/agent/proposals/`; schema in `V41__ai_proposal_apply.sql`.
 
 - **A new action is one `ProposalAction` bean** (unique `type`) plus a WRITE tool that calls `ProposalService.create`. It only translates an item into calls of existing services as the asking user: no repository writes and no rules of its own. Services do not run Bean Validation, so build the normal request DTO and check it with `TaskProposals.valid`.
 - **Creating is a dry run**: the real services run in a transaction that is always rolled back, so wrong values and needed confirmations (`ConfirmationType`) are found without repeating a rule. Anything an action calls must therefore have no effect outside the transaction (no HTTP call, no file, pushes only after commit).

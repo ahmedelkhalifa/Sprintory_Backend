@@ -1,7 +1,7 @@
 package team.sprintory_backend.audit;
 
 /**
- * How a change was made, when not by hand (docs/ai-docs.md §14.7). Stored on task history and audit
+ * How a change was made, when not by hand (docs/ai-docs.md §15.7). Stored on task history and audit
  * entries. Their two writers read {@link #current()}, so the services in between pass nothing.
  */
 public enum ChangeSource {

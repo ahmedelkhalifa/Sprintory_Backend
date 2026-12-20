@@ -15,7 +15,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
-/** New top-level tasks, optionally in a sprint or milestone (docs/ai-docs.md §14.4). */
+/** New top-level tasks, optionally in a sprint or milestone (docs/ai-docs.md §15.4). */
 @Component
 @RequiredArgsConstructor
 public class CreateTasksAction implements ProposalAction<CreateTasksAction.Item> {

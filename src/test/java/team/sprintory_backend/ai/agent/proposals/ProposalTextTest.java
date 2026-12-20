@@ -12,7 +12,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The model's plain text becomes the rich text of docs/mentions-docs.md §2 (docs/ai-docs.md §14.4). */
+/** The model's plain text becomes the rich text of docs/mentions-docs.md §2 (docs/ai-docs.md §15.4). */
 class ProposalTextTest {
 
     private final ObjectMapper mapper = JsonMapper.builder().build();

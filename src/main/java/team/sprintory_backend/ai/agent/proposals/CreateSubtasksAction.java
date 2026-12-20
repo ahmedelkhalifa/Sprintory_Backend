@@ -13,7 +13,7 @@ import team.sprintory_backend.task.services.SubtaskService;
 import java.util.List;
 import java.util.Set;
 
-/** New subtasks of an existing task (docs/ai-docs.md §14.4). */
+/** New subtasks of an existing task (docs/ai-docs.md §15.4). */
 @Component
 @RequiredArgsConstructor
 public class CreateSubtasksAction implements ProposalAction<CreateSubtasksAction.Item> {

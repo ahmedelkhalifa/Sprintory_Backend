@@ -19,7 +19,7 @@ public interface AiProposalRepository extends JpaRepository<AiProposal, UUID> {
 
     /**
      * The same, locked until the transaction ends, so a proposal is applied or cancelled once. Take the
-     * project row lock first when both are needed (docs/ai-docs.md §14.8).
+     * project row lock first when both are needed (docs/ai-docs.md §15.8).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from AiProposal p where p.id = :id and p.projectId = :projectId and p.userId = :userId")

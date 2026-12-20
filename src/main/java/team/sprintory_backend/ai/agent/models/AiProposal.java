@@ -19,7 +19,7 @@ import java.util.UUID;
 
 /**
  * A draft of one action by one member in one project (docs/ai-docs.md §7), applied only when that
- * member clicks Apply (§14). The row hangs off the membership, so leaving deletes it (V39).
+ * member clicks Apply (§15). The row hangs off the membership, so leaving deletes it (V39).
  */
 @Entity
 @Table(name = "ai_proposals")
@@ -77,7 +77,7 @@ public class AiProposal {
     @Column(name = "failure_reason", length = 500)
     private String failureReason;
 
-    /** JSON array of what was created or changed (§14.2), "[]" unless applied. */
+    /** JSON array of what was created or changed (§15.2), "[]" unless applied. */
     @Builder.Default
     @Column(nullable = false, columnDefinition = "text")
     private String results = "[]";

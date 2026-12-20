@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * One kind of change a proposal can make (docs/ai-docs.md §14.8). Register it as a bean;
+ * One kind of change a proposal can make (docs/ai-docs.md §15.8). Register it as a bean;
  * {@link ProposalService} does the rest. It only translates an item into calls of existing services as
  * {@code context.user()}: no repository writes and no rules of its own.
  *

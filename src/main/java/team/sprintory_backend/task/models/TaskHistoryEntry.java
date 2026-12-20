@@ -76,7 +76,7 @@ public class TaskHistoryEntry {
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 
-    /** Null for a normal change; ASSISTANT when an assistant proposal was applied (V40). */
+    /** Null for a normal change; ASSISTANT when an assistant proposal was applied (V41). */
     @Enumerated(EnumType.STRING)
     @Column(updatable = false, length = 20)
     private ChangeSource source;

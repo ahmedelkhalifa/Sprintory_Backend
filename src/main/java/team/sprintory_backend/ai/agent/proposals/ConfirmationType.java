@@ -5,7 +5,7 @@ import team.sprintory_backend.exceptionHandler.ErrorCode;
 import team.sprintory_backend.schedule.exceptions.ScheduleConflictConfirmationException;
 import team.sprintory_backend.task.exceptions.OpenSubtasksConfirmationRequiredException;
 
-/** A warning the user must tick on the card before Apply (docs/ai-docs.md §14.3). */
+/** A warning the user must tick on the card before Apply (docs/ai-docs.md §15.3). */
 public enum ConfirmationType {
 
     OPEN_SUBTASKS("Some subtasks are still open. Complete the parent task anyway."),

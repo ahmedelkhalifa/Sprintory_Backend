@@ -13,7 +13,7 @@ import team.sprintory_backend.task.models.Task;
 import java.util.List;
 import java.util.Set;
 
-/** A comment by the user on a task or subtask, mentions included (docs/ai-docs.md §14.4). */
+/** A comment by the user on a task or subtask, mentions included (docs/ai-docs.md §15.4). */
 @Component
 @RequiredArgsConstructor
 public class AddCommentAction implements ProposalAction<AddCommentAction.Item> {

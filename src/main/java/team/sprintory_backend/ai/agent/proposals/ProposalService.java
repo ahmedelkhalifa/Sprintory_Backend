@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Creates, applies and cancels the assistant's proposals (docs/ai-docs.md §14). The changes themselves
+ * Creates, applies and cancels the assistant's proposals (docs/ai-docs.md §15). The changes themselves
  * belong to the {@link ProposalAction}s, which call the normal services.
  *
  * <p>Not {@code @Transactional}: creating needs a transaction that is always rolled back, and a refused
@@ -77,7 +77,7 @@ public class ProposalService {
     }
 
     /**
-     * Stores a proposal and changes nothing else (§14.5). Wrong input fails here with the service's own
+     * Stores a proposal and changes nothing else (§15.5). Wrong input fails here with the service's own
      * exception. The caller has already checked that the user is a project member.
      */
     public <I> ProposalResponse create(AiToolContext context, ProposalAction<I> action, List<I> items) {
@@ -117,7 +117,7 @@ public class ProposalService {
     }
 
     /**
-     * Applies the ticked items, all or none (§14.2). A refusal is stored as FAILED and returned like any other
+     * Applies the ticked items, all or none (§15.2). A refusal is stored as FAILED and returned like any other
      * final state. A missing confirmation, wrong typed text or an unexpected error leaves it PENDING.
      */
     public ProposalResponse apply(User user, Long projectId, UUID proposalId, ApplyProposalRequest request) {

@@ -63,7 +63,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Creating and applying proposals on real services and PostgreSQL (docs/ai-docs.md §14). Not @Transactional:
+ * Creating and applying proposals on real services and PostgreSQL (docs/ai-docs.md §15). Not @Transactional:
  * the dry run, the apply and the stored failure are transactions of their own, so the workspace is deleted after.
  */
 @TestPropertySource(properties = "spring.ai.model.chat=fake")

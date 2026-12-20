@@ -18,7 +18,7 @@ import team.sprintory_backend.user.models.User;
 import java.util.List;
 
 /**
- * Turns an insight's suggested action into a proposal, without the LLM (docs/ai-docs.md §14.6). Only actions
+ * Turns an insight's suggested action into a proposal, without the LLM (docs/ai-docs.md §15.6). Only actions
  * that say exactly what to change on a task are possible; the others open their page.
  */
 @Service

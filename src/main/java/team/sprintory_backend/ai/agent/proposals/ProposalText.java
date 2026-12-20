@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Turns the model's plain text into the rich text of descriptions and comments (docs/ai-docs.md §14.4):
+ * Turns the model's plain text into the rich text of descriptions and comments (docs/ai-docs.md §15.4):
  * one paragraph per line, and {@code @[7]} mentions person 7. The model never writes TipTap JSON itself.
  */
 @Component

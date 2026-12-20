@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * A proposal's change was refused for the reason in the message, which the user reads on the card.
  *
- * <p>{@link #isRefusal} is the one list of service exceptions that mean "refused" (docs/ai-docs.md §14.8).
+ * <p>{@link #isRefusal} is the one list of service exceptions that mean "refused" (docs/ai-docs.md §15.8).
  * Anything else is a fault of ours: the proposal stays PENDING and the details go to the log only. Add an
  * exception here when an action calls a service that throws a new one with a user-safe message.
  */
