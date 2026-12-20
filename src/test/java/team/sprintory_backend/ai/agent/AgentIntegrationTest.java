@@ -101,7 +101,7 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
             });
         }
 
-        /** The only WRITE tool until PMP-201: stores a PENDING proposal and changes nothing else. */
+        /** A WRITE tool without a real action: stores a PENDING proposal and changes nothing else. */
         @Bean AiTool<NoInput> testWriteTool(AiProposalRepository proposals) {
             return tool("test_write", ToolKind.WRITE, ProjectPermission.EDIT_TASKS, (context, run) -> {
                 AiProposal proposal = proposals.save(proposal(context.projectId(), context.user().getId()));

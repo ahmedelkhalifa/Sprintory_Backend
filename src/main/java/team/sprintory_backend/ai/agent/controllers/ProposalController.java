@@ -1,8 +1,12 @@
 package team.sprintory_backend.ai.agent.controllers;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,7 +15,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import team.sprintory_backend.ai.agent.dto.ApplyProposalRequest;
+import team.sprintory_backend.ai.agent.dto.CreateProposalRequest;
 import team.sprintory_backend.ai.agent.dto.ProposalResponse;
+import team.sprintory_backend.ai.agent.proposals.InsightProposals;
 import team.sprintory_backend.ai.agent.proposals.ProposalService;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
 
@@ -25,6 +31,17 @@ import java.util.UUID;
 public class ProposalController {
 
     private final ProposalService proposals;
+    private final InsightProposals insightProposals;
+
+    @PostMapping
+    @Operation(summary = "Turn an insight's suggested action into a proposal [EDIT_TASKS]")
+    @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
+    public ResponseEntity<ProposalResponse> create(@PathVariable Long projectId,
+                                                   @Valid @RequestBody CreateProposalRequest request,
+                                                   @AuthenticationPrincipal AppUserDetails principal) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(insightProposals.create(principal.getUser(), projectId, request));
+    }
 
     @GetMapping("/{proposalId}")
     @Operation(summary = "Get one of your own proposals [its user]")

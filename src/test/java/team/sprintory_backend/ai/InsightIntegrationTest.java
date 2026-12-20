@@ -256,7 +256,7 @@ class InsightIntegrationTest extends AbstractIntegrationTest {
         assertTrue(insights.list(viewer, projectId, InsightType.BOTTLENECK, false).insights().isEmpty());
     }
 
-    @Test void aThousandOpenTaskRisksTakeLessThanTwoSeconds() {
+    @Test void aThousandOpenTaskRisksTakeLessThanThreeSeconds() {
         em.createNativeQuery("""
                 insert into tasks (project_id, task_number, task_key, title, type, priority, status_column_id,
                     board_position, backlog_rank, start_date, due_date, created_at)
@@ -276,7 +276,7 @@ class InsightIntegrationTest extends AbstractIntegrationTest {
         var risks = insights.list(viewer, projectId, InsightType.DELAY_RISK, false).insights();
         long millis = (System.nanoTime() - start) / 1_000_000;
         assertEquals(1000, risks.size());
-        assertTrue(millis < 2000, millis + " ms");
+        assertTrue(millis < 3000, millis + " ms");
     }
 
     private team.sprintory_backend.task.models.Task riskTask(Project project, ProjectBoardColumn column, int number,

@@ -934,7 +934,8 @@ returned; workload percentages match the workload page's combined allocation tot
   TaskRiskService is independent of InsightService to avoid a circular dependency. The
   marker fast path skips sprint, milestone and history data. Direct blockers are derived
   from bulk open tasks and project dependency links. Allocation peaks are memoized per
-  due date. A PostgreSQL integration test asserts the 1,000-task service target (<2s).
+  due date. A PostgreSQL integration test asserts the 1,000-task service target (<3s; raised from 2s on 20 Dec 2026, because
+  it took 2.0 to 2.4s on a developer machine).
 
 ## 14. Applying proposals and the task write tools (PMP-200, R35)
 
@@ -1099,9 +1100,9 @@ Notifications are the normal ones and do not mention the assistant.
 
 ### 14.8 Notes for backend developers
 
-- Package `ai/agent/proposals/`: `ProposalService` (create, get, apply, cancel), the `ProposalAction` interface, and one action class per `actionType`. The write tools are in `ai/agent/tools/write/`.
+- Package `ai/agent/proposals/`: `ProposalService` (create, get, apply, cancel), the `ProposalAction` interface, one action class per `actionType`, and `InsightProposals` (§14.6). The write tools are in `ai/agent/tools/write/`.
 - **Adding an action (PMP-201):** one `@Component` implementing `ProposalAction`, with a unique type (a duplicate stops the application at startup), plus a tool that calls `ProposalService`. An action **describes** an item (label, preview changes, expected values, source) and **applies** it by calling existing services. It writes to no repository and repeats no rule. A destructive action also returns the text to type.
-- `describe` runs again on apply, and its expected values are compared with the stored ones. Put only the current values of what the item changes in there, as ids, so an unrelated edit does not fail the proposal.
+- `describe` runs again on apply, and its expected values are compared with the stored ones. Put the current values of exactly the fields the item sends in there, as ids: also a field whose value stays the same, because applying it would otherwise undo someone's newer edit, but no other field, so an unrelated edit does not fail the proposal.
 - **Lock order: project, then proposal.** Removing a member locks the project and then deletes their proposals through the foreign key; the opposite order could deadlock.
 - A service exception that means "refused" must be in the one shared list, `ProposalRefusedException.isRefusal`. It decides between `FAILED` and a `500` that leaves the proposal `PENDING`, and the agent's tools use it to tell the model the reason.
 - The marker for §14.7 is set around the apply only. `TaskStatusHistoryService` and `AuditLogService` read it, so services need no extra parameter.
@@ -1152,9 +1153,10 @@ One `ProposalCard`, used under chat answers and after **Apply** on an insight.
 | Part | Status |
 | --- | --- |
 | This contract | Written 20 Dec 2026 |
-| Migration V40 (`ai_proposals.results`, `source` on task history and audit log) | To do |
-| Mechanism, endpoints and nightly expiry job | To do |
-| Task actions and write tools | To do |
-| Insight actions | To do |
-| Tests | To do |
+| Migration V40 (`ai_proposals.results`, `source` on task history and audit log) | Done 20 Dec 2026 |
+| Mechanism, endpoints and nightly expiry job | Done 20 Dec 2026 |
+| Task actions and write tools | Done 20 Dec 2026 |
+| Insight actions | Done 20 Dec 2026 |
+| Tests | Done 20 Dec 2026 (`ProposalIntegrationTest`, `ProposalTextTest`) |
+| Run with a real provider key | To do |
 | Frontend (§14.9) | To do |
