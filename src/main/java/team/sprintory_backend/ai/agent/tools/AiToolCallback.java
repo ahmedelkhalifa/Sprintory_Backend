@@ -8,7 +8,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
 import org.springframework.security.access.AccessDeniedException;
-import team.sprintory_backend.exceptionHandler.BadRequestException;
+import team.sprintory_backend.ai.agent.proposals.ProposalRefusedException;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -80,13 +80,14 @@ final class AiToolCallback<I> implements ToolCallback {
             return tool.execute(context, input);
         } catch (JacksonException e) {
             return ToolResult.error("INVALID_INPUT", "The input does not match the tool's schema.");
-        } catch (BadRequestException e) {
-            return ToolResult.error("INVALID_INPUT", e.getMessage());
         } catch (ResourceNotFoundException e) {
             return ToolResult.error("NOT_FOUND", e.getMessage());
         } catch (AccessDeniedException e) {
             return ToolResult.error("ACCESS_DENIED", "You do not have permission for this.");
         } catch (RuntimeException e) {
+            if (ProposalRefusedException.isRefusal(e)) {
+                return ToolResult.error("INVALID_INPUT", e.getMessage());
+            }
             log.warn("Assistant tool {} failed: {}", tool.name(), e.getClass().getName());
             return ToolResult.error("TOOL_FAILED", "This tool failed. Try another way.");
         }

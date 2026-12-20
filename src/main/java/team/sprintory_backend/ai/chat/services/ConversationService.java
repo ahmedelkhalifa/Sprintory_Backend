@@ -5,9 +5,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import team.sprintory_backend.ai.agent.dto.AgentAnswer;
 import team.sprintory_backend.ai.agent.dto.AgentMessage;
+import team.sprintory_backend.ai.agent.dto.ProposalResponse;
 import team.sprintory_backend.ai.agent.exceptions.AiException;
-import team.sprintory_backend.ai.agent.models.AiProposal;
-import team.sprintory_backend.ai.agent.models.ProposalStatus;
+import team.sprintory_backend.ai.agent.proposals.ProposalService;
 import team.sprintory_backend.ai.agent.repositories.AiProposalRepository;
 import team.sprintory_backend.ai.agent.services.AgentService;
 import team.sprintory_backend.ai.chat.dto.ChatDtos.*;
@@ -15,11 +15,10 @@ import team.sprintory_backend.ai.chat.repositories.ConversationStore;
 import team.sprintory_backend.ai.chat.repositories.ConversationStore.SavedMessage;
 import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
-import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
 import team.sprintory_backend.project.models.ProjectPermission;
+import team.sprintory_backend.project.repositories.ProjectRepository;
 import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.user.models.User;
-import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,18 +30,21 @@ public class ConversationService {
     private final ConversationStore store;
     private final ProjectAccess access;
     private final AgentService agent;
+    private final ProposalService proposalService;
     private final AiProposalRepository proposals;
-    private final ObjectMapper json;
+    private final ProjectRepository projects;
     private final AssistantTransactions tx;
     private final Duration lease;
 
     public ConversationService(ConversationStore store, ProjectAccess access, AgentService agent,
-                               AiProposalRepository proposals, ObjectMapper json, AssistantTransactions tx, @Value("${app.ai.answer-timeout}") Duration timeout) {
+                               ProposalService proposalService, AiProposalRepository proposals, ProjectRepository projects,
+                               AssistantTransactions tx, @Value("${app.ai.answer-timeout}") Duration timeout) {
         this.store=store;
         this.access=access;
         this.agent=agent;
+        this.proposalService=proposalService;
         this.proposals=proposals;
-        this.json=json;
+        this.projects=projects;
         this.tx=tx;
         this.lease=timeout.plusSeconds(30);
     }
@@ -82,7 +84,10 @@ public class ConversationService {
     public void delete(User user,long project,UUID id) {
         tx.write(() -> {
             scope(user,project);
+            // Project, conversation, proposals: removing a member locks the project first too, then deletes both.
+            projects.lockById(project);
             store.require(project,user.getId(),id,Instant.now(),true);
+            proposals.expireOfConversation(id);
             store.delete(id);
         });
     }
@@ -100,7 +105,7 @@ public class ConversationService {
     public ChatTurnResponse ask(User user,long project,UUID id,String raw) {
         String question=validate(raw,2000);
         UUID token=UUID.randomUUID();
-        record Prepared(Set<String> scope,List<AgentMessage> history) {}
+        record Prepared(Set<String> scope,List<AgentMessage> history,List<String> proposals) {}
         Prepared prepared=tx.write(() -> {
             Set<String> scope=scope(user,project);
             Instant now=Instant.now();
@@ -108,13 +113,13 @@ public class ConversationService {
             if(c.reservation()!=null && c.reservedUntil().isAfter(now)) throw AiException.busy("A question is already being answered.");
             List<SavedMessage> saved=new ArrayList<>(store.messages(id,20,0));
             Collections.reverse(saved);
-            List<AgentMessage> history=saved.stream().filter(m -> scope.containsAll(m.visibility()))
-                    .map(m -> new AgentMessage(m.role(),m.text())).toList();
+            List<SavedMessage> visible=saved.stream().filter(m -> scope.containsAll(m.visibility())).toList();
             store.reserve(id,token,now.plus(lease));
-            return new Prepared(scope,history);
+            return new Prepared(scope,visible.stream().map(m -> new AgentMessage(m.role(),m.text())).toList(),
+                    cards(user,project,visible).stream().map(ConversationService::statusLine).toList());
         });
         try {
-            AgentAnswer answer=agent.answer(user,project,prepared.history(),question,prepared.scope());
+            AgentAnswer answer=agent.answer(user,project,prepared.history(),question,prepared.proposals(),prepared.scope());
             if(answer.text()==null || answer.text().isBlank()) throw AiException.unavailable();
             return tx.write(() -> {
                 Set<String> current=scope(user,project);
@@ -140,18 +145,9 @@ public class ConversationService {
     }
 
     private List<MessageResponse> responses(User user,long project,Set<String> scope,List<SavedMessage> messages) {
-        Set<UUID> ids=messages.stream().filter(m -> scope.containsAll(m.visibility()))
-                .flatMap(m -> m.proposalIds().stream()).collect(Collectors.toSet());
-        Map<UUID,ProposalResponse> cards=new HashMap<>();
-        if(!ids.isEmpty()) for(AiProposal p:proposals.findAllById(ids)) {
-            if(p.getProjectId().equals(project) && p.getUserId().equals(user.getId())) {
-                ProposalStatus status=p.getStatus()==ProposalStatus.PENDING && !p.getExpiresAt().isAfter(Instant.now())
-                        ? ProposalStatus.EXPIRED : p.getStatus();
-                cards.put(p.getId(),new ProposalResponse(p.getId(),project,status,p.getActionType(),
-                        json.readTree(p.getParameters()),json.readTree(p.getPreview()),p.isDestructive(),p.getConfirmationText(),
-                        json.readTree(p.getConfirmations()),json.readTree(p.getSources()),p.getFailureReason(),p.getCreatedAt(),p.getExpiresAt()));
-            }
-        }
+        Map<UUID,ProposalResponse> cards=cards(user,project,
+                messages.stream().filter(m -> scope.containsAll(m.visibility())).toList()).stream()
+                .collect(Collectors.toMap(ProposalResponse::id,card -> card));
         return messages.stream().map(m -> {
             if(!scope.containsAll(m.visibility())) return new MessageResponse(m.id(),m.conversationId(),m.role(),
                     "This message is no longer available with your current permissions.",List.of(),List.of(),List.of(),List.of(),m.stopReason(),m.createdAt());
@@ -161,6 +157,22 @@ public class ConversationService {
         }).toList();
     }
 
+    /** All proposals of these messages, oldest first, in one query. */
+    private List<ProposalResponse> cards(User user,long project,List<SavedMessage> messages) {
+        return proposalService.getAll(user,project,messages.stream().flatMap(m -> m.proposalIds().stream()).toList());
+    }
+
+    /** What became of a proposal, for the model: "Create 2 tasks: APPLIED (MOB-57 Login crash, MOB-58 Logout)". */
+    private static String statusLine(ProposalResponse p) {
+        String detail=switch(p.status()) {
+            case APPLIED -> p.results().stream().map(r -> r.source().label()).collect(Collectors.joining(", "));
+            case FAILED -> p.failureReason();
+            default -> null;
+        };
+        return p.preview().summary()+": "+p.status()+(detail==null?"":" ("+detail+")");
+    }
+
+    /** Needs nothing for proposals: they expire after 7 days, long before their conversation is removed here. */
     @Scheduled(cron="0 20 4 * * *")
     public void cleanup() {
         tx.write(() -> { store.purge(Instant.now()); });

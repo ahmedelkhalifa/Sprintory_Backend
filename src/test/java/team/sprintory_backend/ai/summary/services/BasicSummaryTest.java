@@ -27,4 +27,11 @@ class BasicSummaryTest {
         assertFalse(SummaryModel.usable("The report contains 99 tasks. ".repeat(20),facts));
         assertTrue(SummaryModel.usable("The report contains 3 tasks. ".repeat(20),facts));
     }
+
+    @Test
+    void acceptsADateInWordsButNoInventedNumber() {
+        String facts="The sprint ends on 2027-01-05.";
+        assertTrue(SummaryModel.usable("The sprint ends on January 5, 2027. ".repeat(10),facts));
+        assertFalse(SummaryModel.usable("The sprint ends on January 6, 2027. ".repeat(10),facts));
+    }
 }

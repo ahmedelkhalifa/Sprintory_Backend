@@ -63,6 +63,8 @@ Reading needs `VIEW_WORK`.
   }
   ```
 
+- **`source`** (since 20 Dec 2026, PMP-200; left out of the example above): every entry also has `"source": null` or `"source": "ASSISTANT"`. `ASSISTANT` means the change was made by applying one of the assistant's proposals ([ai-docs.md §15.7](./ai-docs.md#157-via-assistant)). The actor is the person who applied it; show "via assistant" next to the time.
+
 - **Errors:**
 
   | Status | Code | When |
@@ -207,7 +209,7 @@ Rules:
 
 | Table | Columns | Constraints |
 | --- | --- | --- |
-| `task_history` | `id`, `task_id`, `type`, `field` (nullable), `old_value` (`text`, nullable), `new_value` (`text`, nullable), `ref_id` (nullable), `actor_id`, `actor_name`, `occurred_at` | check constraints on `type` and `field`; index on (`task_id`, `occurred_at`, `id`) |
+| `task_history` | `id`, `task_id`, `type`, `field` (nullable), `old_value` (`text`, nullable), `new_value` (`text`, nullable), `ref_id` (nullable), `actor_id`, `actor_name`, `occurred_at`, `source` (nullable, V41) | check constraints on `type`, `field` and `source`; index on (`task_id`, `occurred_at`, `id`) |
 
 - **Foreign keys:** `task_id` → `tasks`, `ON DELETE CASCADE`. A soft-deleted task keeps its history; deleting the project or workspace removes it. `actor_id` has **no** foreign key on purpose, so entries outlive their author, as in the audit log. It is nullable since V31 (GitHub moves of unassigned tasks); `actor_name` is never null.
 - **Append-only:** `TaskHistoryEntry` is `@Immutable`, and the repository offers no update or delete.
@@ -269,6 +271,7 @@ As of 6 Nov 2026 (merged to `main`; the subtask description and label entries co
 | 4 Nov 2026 | Values and the actor's name are snapshots, stored as display text. `actor_id` has no foreign key. |
 | 4 Nov 2026 | `GET /history` is paginated, oldest first, and carries the actor's name. |
 | 7 Nov 2026 | The feed is newest first by default, and `?order=oldest` gives the old order. It uses `order`, like the task list, rather than Spring's `?sort=`, which every list in the API ignores so an unknown property cannot fail a request. Comments stay oldest first, because they read as a conversation. |
+| 20 Dec 2026 | (PMP-200) Entries made by applying an assistant proposal carry `source: ASSISTANT` (V41). The actor stays the person who applied it. The writer reads the marker itself, so callers pass nothing. |
 
 ## Dependency history (PMP-45)
 

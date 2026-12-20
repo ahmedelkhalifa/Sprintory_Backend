@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import team.sprintory_backend.audit.ChangeSource;
 import team.sprintory_backend.audit.models.AuditTarget;
 import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
@@ -252,6 +253,7 @@ public class TaskStatusHistoryService {
                 .actorId(actorId)
                 .actorName(actorName)
                 .occurredAt(Instant.now())
+                .source(ChangeSource.current())
                 .build());
     }
 }

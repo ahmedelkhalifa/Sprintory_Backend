@@ -76,6 +76,8 @@ public class SecurityConfig {
                     config.setAllowCredentials(true);
                     // Lets a fetch() of an attachment download read the file name (attachments-docs §3.4)
                     config.addExposedHeader("Content-Disposition");
+                    // Lets the summaries show how long their cooldown lasts (ai-docs §14.11)
+                    config.addExposedHeader("Retry-After");
                     return config;
                 }))
                 .sessionManagement(s ->

@@ -96,7 +96,7 @@ public class SummaryPackLoader {
                 amount(numbers,facts,"removedTasks","Removed tasks",report.removed());
                 if(report.live()) amount(numbers,facts,"remainingTasks","Remaining tasks",report.notDone());
                 else amount(numbers,facts,"carriedOverTasks","Carried-over tasks",report.carriedOver());
-                facts.add("Burndown status: "+burndown.status()+".");
+                if(burndown.status()!=null) facts.add("Burndown status: "+burndown.status()+".");
                 if(burndown.summary().remaining()!=null) facts.add("Burndown remaining: "+burndown.summary().remaining()+" points.");
                 if(!report.live()) facts.add("Any live risk findings below describe current context, not conditions at sprint close.");
             }

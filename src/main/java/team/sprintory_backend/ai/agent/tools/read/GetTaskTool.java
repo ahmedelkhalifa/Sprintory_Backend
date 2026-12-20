@@ -11,7 +11,6 @@ import team.sprintory_backend.ai.agent.tools.AiTool;
 import team.sprintory_backend.ai.agent.tools.AiToolContext;
 import team.sprintory_backend.ai.agent.tools.ToolKind;
 import team.sprintory_backend.ai.agent.tools.ToolResult;
-import team.sprintory_backend.common.richtext.InvalidRichTextException;
 import team.sprintory_backend.common.richtext.RichTextParser;
 import team.sprintory_backend.dependency.dto.DependencyTaskSummary;
 import team.sprintory_backend.exceptionHandler.ResourceNotFoundException;
@@ -76,11 +75,11 @@ public class GetTaskTool implements AiTool<GetTaskTool.Input> {
     }
 
     /**
-     * The id of a task given as an id or a key (shared with get_task_dependencies). A key is found through
-     * universal search in this project, exact match only; the caller's TaskApiService.get still checks the
-     * id belongs to the project.
+     * The id of a task given as an id or a key (shared with the other tools). A key is found through
+     * universal search in this project, exact match only; the service the caller uses next still checks that
+     * the id belongs to the project.
      */
-    static Long taskId(UniversalSearchService search, AiToolContext context, String task) {
+    public static Long taskId(UniversalSearchService search, AiToolContext context, String task) {
         String value = task.trim();
         if (value.matches("\\d{1,18}")) return Long.valueOf(value);
         var filters = new UniversalSearchFilters(value, Set.of(SearchResultType.TASK), null, context.projectId());
@@ -88,18 +87,11 @@ public class GetTaskTool implements AiTool<GetTaskTool.Input> {
                 .filter(hit -> value.equalsIgnoreCase(hit.taskKey()))
                 .map(UniversalSearchResult::id)
                 .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Task not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Task " + value + " not found."));
     }
 
-    /** TipTap JSON as plain text; descriptions saved before 4 Nov 2026 may already be plain text. */
     private String plainText(String description) {
-        if (description == null || description.isBlank()) return null;
-        String text;
-        try {
-            text = richText.parse(description).plainText();
-        } catch (InvalidRichTextException e) {
-            text = description;
-        }
-        return text.length() <= MAX_DESCRIPTION ? text : text.substring(0, MAX_DESCRIPTION) + " …";
+        String text = richText.plainTextOf(description);
+        return text == null || text.length() <= MAX_DESCRIPTION ? text : text.substring(0, MAX_DESCRIPTION) + " …";
     }
 }

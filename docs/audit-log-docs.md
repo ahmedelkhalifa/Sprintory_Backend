@@ -73,7 +73,8 @@ Any other method on these paths (`POST`, `PUT`, `PATCH`, `DELETE`) answers `405`
   },
   "changes": [                                 // may be empty, never null; in a fixed order per action
     { "field": "roles", "oldValue": "MEMBER", "newValue": "PROJECT_MANAGER, MEMBER" }
-  ]
+  ],
+  "source": null                               // "ASSISTANT" when made by applying an assistant proposal
 }
 
 // AuditActorResponse
@@ -282,6 +283,7 @@ These actions write **no** audit entry (by decision, see [§13](#13-decisions)):
 | `project` | object | yes | Set for `PROJECT` and `TASK` area actions only. |
 | `project.id`, `project.name` | number, string | never (when `project` is set) | Snapshot name. |
 | `changes` | array | never (may be `[]`) | [§4](#4-action-catalogue) lists the fields per action. |
+| `source` | string enum | yes | `ASSISTANT` when the actor made the change by applying one of the assistant's proposals ([ai-docs.md §15.7](./ai-docs.md#157-via-assistant)); show "via assistant". `null` for everything else. |
 
 ---
 
@@ -345,7 +347,7 @@ What the endpoints reveal, and to whom:
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `audit_log_entries` | `id`, `workspace_id`, `occurred_at` (timestamptz), `action`, `actor_id`, `actor_name`, `actor_email`, `target_type`, `target_id`, `target_name`, `project_id`, `project_name` | `workspace_id` → `workspaces` **on delete cascade** (a permanently deleted workspace takes its log with it). `actor_id` and `project_id` have **no foreign key** on purpose, so entries outlive the people and projects they mention. Check constraints on `action` and `target_type`. Indexes on `(workspace_id, occurred_at desc, id desc)`, `(workspace_id, actor_id)`, `(workspace_id, project_id)`. |
+| `audit_log_entries` | `id`, `workspace_id`, `occurred_at` (timestamptz), `action`, `actor_id`, `actor_name`, `actor_email`, `target_type`, `target_id`, `target_name`, `project_id`, `project_name`, `source` (nullable, V41) | `workspace_id` → `workspaces` **on delete cascade** (a permanently deleted workspace takes its log with it). `actor_id` and `project_id` have **no foreign key** on purpose, so entries outlive the people and projects they mention. Check constraints on `action` and `target_type`. Indexes on `(workspace_id, occurred_at desc, id desc)`, `(workspace_id, actor_id)`, `(workspace_id, project_id)`. |
 | `audit_log_changes` | `entry_id`, `sort_order`, `field`, `old_value`, `new_value` | Primary key `(entry_id, sort_order)`; `entry_id` → `audit_log_entries` on delete cascade. |
 
 - **Migration:** `V8__audit_log.sql`. Adding an `action` value later needs a new migration that changes the check constraint.
@@ -446,5 +448,7 @@ Every service test also checks that a refused or no-op action writes no entry (a
 16 Dec 2026: `GITHUB_BRANCH_COMMITS_CHANGED` (V34), in the `PROJECT` area, written when the project setting that links commits by their branch is switched ([integrations-docs.md §3.5](./integrations-docs.md#35-switch-auto-move-and-branch-commits-on-or-off)).
 
 17 Dec 2026: `AI_SETTINGS_UPDATED` (PMP-196, V39), in the `WORKSPACE` area, written when a workspace admin turns the assistant on or off or changes its monthly token limit ([ai-docs.md §11.8](./ai-docs.md#118-workspace-assistant-settings-and-usage)). Questions to the assistant and its token usage are not logged here; usage has its own table without text.
+
+20 Dec 2026: entries made by applying an assistant proposal carry `source: ASSISTANT` (PMP-200, V41). The actor stays the person who applied it. `AuditLogService` reads the marker itself, so callers of `record` pass nothing. Creating, cancelling or failing a proposal is not logged.
 
 PMP-186 adds `PROJECT_LIFECYCLE_CHANGED` (project status and optional archive reason); see [lifecycle API](project-lifecycle-docs.md).

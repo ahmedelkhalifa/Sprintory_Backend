@@ -10,6 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import team.sprintory_backend.audit.ChangeSource;
 import team.sprintory_backend.audit.dto.AuditActorResponse;
 import team.sprintory_backend.audit.dto.AuditLogEntryResponse;
 import team.sprintory_backend.audit.dto.AuditLogFilters;
@@ -109,6 +110,7 @@ public class AuditLogService {
                 .targetName(target.name())
                 .projectId(project == null ? null : project.getId())
                 .projectName(project == null ? null : project.getName())
+                .source(ChangeSource.current())
                 .changes(new ArrayList<>(List.of(changes)))
                 .build();
     }
