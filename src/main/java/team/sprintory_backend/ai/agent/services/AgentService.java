@@ -15,6 +15,7 @@ import org.springframework.security.concurrent.DelegatingSecurityContextExecutor
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import team.sprintory_backend.ai.agent.dto.AgentAnswer;
+import team.sprintory_backend.ai.chat.services.ChatVisibility;
 import team.sprintory_backend.ai.agent.dto.AgentAnswer.StopReason;
 import team.sprintory_backend.ai.agent.dto.AgentMessage;
 import team.sprintory_backend.ai.agent.exceptions.AiException;
@@ -39,6 +40,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -99,11 +101,17 @@ public class AgentService {
 
     /** Answers one question about one project. Throws 404/403, then {@link AiException} 409/503/429. */
     public AgentAnswer answer(User user, long projectId, List<AgentMessage> history, String question) {
+        return answer(user, projectId, history, question, null);
+    }
+
+    /** Saved history is only passed to the model if the caller still has the scope it was read under. */
+    public AgentAnswer answer(User user, long projectId, List<AgentMessage> history, String question,
+                              Set<String> historyScope) {
         AgentRun run = new AgentRun();
         Instant deadline = Instant.now().plus(answerTimeout);
         Executor asCaller = new DelegatingSecurityContextExecutor(executor, SecurityContextHolder.getContext());
         CompletableFuture<AgentAnswer> answer = CompletableFuture.supplyAsync(
-                () -> answerNow(user, projectId, history, question, run, deadline), asCaller);
+                () -> answerNow(user, projectId, history, question, run, deadline, historyScope), asCaller);
         try {
             return answer.get(answerTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
@@ -119,8 +127,10 @@ public class AgentService {
     }
 
     private AgentAnswer answerNow(User user, long projectId, List<AgentMessage> history, String question,
-                                  AgentRun run, Instant deadline) {
+                                  AgentRun run, Instant deadline, Set<String> historyScope) {
         ProjectAccessResult caller = access.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
+        if (historyScope != null && !ChatVisibility.snapshot(caller).equals(historyScope))
+            throw AiException.busy("Your project permissions changed. Try again.");
         Workspace workspace = caller.project().getWorkspace();
         if (!workspace.isAiEnabled()) throw AiException.disabled();
         if (!settings.available()) throw AiException.unavailable();

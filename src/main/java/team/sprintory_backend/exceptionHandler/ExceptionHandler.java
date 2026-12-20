@@ -96,7 +96,10 @@ public class ExceptionHandler {
     /** The assistant's 503, 409 and 429 refusals (docs/ai-docs.md §11.6). */
     @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.ai.agent.exceptions.AiException.class)
     public ResponseEntity<ErrorResponse> handleAi(team.sprintory_backend.ai.agent.exceptions.AiException e, HttpServletRequest request) {
-        return body(e.status(), e.code(), e.getMessage(), request);
+        ResponseEntity<ErrorResponse> response = body(e.status(), e.code(), e.getMessage(), request);
+        if (e.retryAfter() == 0) return response;
+        return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders())
+                .header("Retry-After", String.valueOf(e.retryAfter())).body(response.getBody());
     }
 
     /** Every GitHub 400, 409 and 502 carries its own status and code (docs/integrations-docs.md §3). */

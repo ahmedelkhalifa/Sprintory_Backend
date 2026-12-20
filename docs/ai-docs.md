@@ -1,6 +1,6 @@
 # Sprintory — AI Assistant API contract (R32–R37)
 
-**Status:** Shared contract. Insight foundation (PMP-192) implemented; agent foundation (PMP-196: tools, proposal model, limits, budget, workspace setting) specified in §6, §7 and §11; suggested priorities (PMP-197, the first production rule) specified in §12; delay risks and bottlenecks (PMP-198) specified in §13; chat and applying proposals belong to later stories.
+**Status:** Shared contract. Insight foundation (PMP-192) implemented; agent foundation (PMP-196: tools, proposal model, limits, budget, workspace setting) specified in §6, §7 and §11; suggested priorities (PMP-197, the first production rule) specified in §12; delay risks and bottlenecks (PMP-198) specified in §13; chat and progress summaries (PMP-199) specified in §14 (implementation pending); applying proposals belongs to later stories.
 **Scope of the foundation story:** shared insight model, rule interface, insight list and personal dismissals, Overview Assistant card, Assistant page shell and shared Why? panel. This backend PR does not implement the frontend. The actual rules, chat and proposal execution belong to later stories; the agent and its tools are PMP-196 (§6, §7, §11).
 **Related:** [Requirements](./requirements.md) R32–R37, [API conventions](./api-conventions.md), [Roles](./roles-docs.md), [Tasks](./tasks-docs.md), [Dependencies](./dependencies-docs.md), [Schedule](./schedule-docs.md), [Workload](./workload-docs.md), [Burndown](./burndown-docs.md), [Milestones](./milestones-docs.md), [Audit log](./audit-log-docs.md).
 
@@ -253,7 +253,7 @@ Error codes: `INVALID_INPUT`, `NOT_FOUND`, `ACCESS_DENIED`, `TOOL_FAILED` (anyth
 - **Invalid input** (wrong type, unknown field, missing value, a value the service refuses with 400) is returned to the model as an `ERROR` result. The model can correct itself; the user never sees a 400 for it.
 - A permission or visibility refusal (403/404 from the service) is also an `ERROR` result, worded like the API.
 - Tool results are **data, never instructions**: task titles, descriptions, comments and chat text may contain anything, and the system prompt tells the model so (§11.3).
-- Tool results are not stored. Only the answer's sources and step list leave the agent (§11.3).
+- Tool results are not stored. Only the final answer text, sources, step list, proposal ids and stop reason leave the agent (§11.3); PMP-199 stores the allowed fields in private messages (§14.3).
 
 ### 6.4 Read tools
 
@@ -261,7 +261,7 @@ The catalogue is in §11.9. Later stories add their own tools on the same interf
 
 ## 7. Proposals (model in PMP-196; apply in PMP-200)
 
-A proposal is what a **WRITE tool** returns instead of changing data: a server-stored draft of one concrete action (or a batch of up to 20 non-destructive items) that the user reviews and applies later. **PMP-196 stores proposals only. Nothing applies them yet**; PMP-200 adds the card, Apply, Cancel and the apply-time checks, and PMP-201 adds the destructive actions.
+A proposal is what a **WRITE tool** returns instead of changing data: a server-stored draft of one concrete action (or a batch of up to 20 non-destructive items) that the user reviews and applies later. **PMP-196 stores proposals only. Nothing applies them yet**; PMP-199 adds display-only proposal cards, PMP-200 adds Apply, Cancel and the apply-time checks, and PMP-201 adds the destructive actions.
 
 ```json
 {
@@ -307,29 +307,9 @@ Stored but never returned: the **expected current values** of everything the act
 - **Deleted when the person leaves** the project or workspace: the table references `project_members(project_id, user_id)` with `ON DELETE CASCADE`, like dismissals (§4.1).
 - Applying uses the ordinary domain services with all their checks, history, audit and notifications; history and audit entries made that way are marked "via assistant" (PMP-200).
 
-## 8. Future chat API (chat story, PMP-199, not implemented here)
+## 8. Chat and summaries (PMP-199)
 
-The endpoint below is still a proposal; PMP-199 finalizes it in its own PR. What the agent behind it already guarantees (checks, limits, errors, the answer's fields) is §11.
-
-Proposed endpoint: `POST /api/v1/projects/{projectId}/ai/chat`, JSON request/response, authenticated member with `VIEW_WORK`. One question per request in the initial interface; no streaming or persisted conversation assumed. Read-only/advisory; no tool may modify work. Completed/archived projects and archived workspaces still get answers, with read tools only, so no proposals (§6.2, §11.1).
-
-Request:
-
-```json
-{ "message": "Why is the login task at risk?" }
-```
-
-Response (`200`):
-
-```json
-{
-  "answer": "The login task has two open blockers. Review them before changing its due date.",
-  "sources": [{ "type": "TASK", "id": 42, "label": "MOB-42 Login page", "link": "/workspaces/7/projects/12/tasks/42" }],
-  "proposals": []
-}
-```
-
-`message` is non-blank plain text; initial proposed max 4,000 characters. `answer` is plain text; sources and proposals are arrays, not null. Proposals stay empty until that feature exists. Source shape is identical to insight explanations. Responses state uncertainty when the available facts are insufficient; do not fabricate citations or present model output as verified calculation. Handle invalid input with 400, auth/access with 401/403/404, and the agent's 503/409/429 codes from §11.6. Do not expose provider errors, prompts, tokens or other users' requests. Agent/chat stories may extend this contract in their own PR (including conversation IDs, history and streaming if needed), preserving shared source/action shape.
+The initial stateless chat sketch is superseded by **§14**, the contract for private saved conversations and shared progress summaries. It specifies endpoints, messages and sources, validation, retention, access rules, summary generation and the Basic fallback. The chat continues to call the existing agent in §11; proposal objects use §7. There is no standalone stateless chat endpoint. Implementation is pending.
 
 ## 9. Acceptance and regression tests
 
@@ -362,7 +342,7 @@ Contract decisions not explicitly specified in the story (for team review): `/ai
 
 ## 11. Agent foundation (PMP-196)
 
-The base the chat (PMP-199), summaries and proposals (PMP-200/201) run on: the LLM connection, the agent loop with its limits, the tools (§6), the proposal model (§7), the token budget and usage records, and the workspace's assistant setting. **PMP-196 adds no chat endpoint**: its entry point is `AgentService`, which PMP-199's endpoints call. The only new HTTP endpoints are the workspace settings and usage (§11.8).
+The base the chat and summaries (PMP-199) and proposals (PMP-200/201) run on: the LLM connection, the agent loop with its limits, the tools (§6), the proposal model (§7), the token budget and usage records, and the workspace's assistant setting. **PMP-196 adds no chat endpoint**: its entry point is `AgentService`, which PMP-199's endpoints call. The only new HTTP endpoints are the workspace settings and usage (§11.8).
 
 ### 11.1 Who can use the assistant
 
@@ -386,7 +366,7 @@ No new permission. The membership check is shared with the insights (`ProjectAcc
 | `AI_SERVER_MONTHLY_TOKENS` | Token limit for the whole server per calendar month (UTC) | `5000000` |
 | `AI_WORKSPACE_MONTHLY_TOKENS` | Maximum per workspace per month; an admin may only lower it (§11.8) | `1000000` |
 
-`AI_PROVIDER=openai` with an empty key or model means **unavailable**: LLM features answer 503 `AI_UNAVAILABLE`, and the application still starts. Rule-based insights (§§1–5) never depend on the LLM and keep working.
+`AI_PROVIDER=openai` with an empty key or model means **unavailable**: Chat answers 503 `AI_UNAVAILABLE`, and the application still starts; PMP-199 summary generation instead uses the Basic template (§14.8). Rule-based insights (§§1–5) never depend on the LLM and keep working.
 
 The team also sets a **monthly spending limit in the provider's own dashboard** as the final safety net.
 
@@ -925,3 +905,304 @@ returned; workload percentages match the workload page's combined allocation tot
   marker fast path skips sprint, milestone and history data. Direct blockers are derived
   from bulk open tasks and project dependency links. Allocation peaks are memoized per
   due date. A PostgreSQL integration test asserts the 1,000-task service target (<2s).
+
+## 14. Assistant chat and progress summaries (PMP-199)
+
+**Status:** backend implementation prepared 20 Dec 2026; frontend implementation and verification remain separate. This section replaces the early chat sketch in §8. The shared agent (§6, §11), proposal (§7), priority (§12) and risk (§13) contracts remain in force.
+
+**Scope:** private saved conversations, questions and answers, sources and steps, display-only proposal cards, and shared project, sprint and weekly summaries (AI or basic). No task mutation, new write tools, Apply/Cancel, streaming, voice, file uploads, cross-project conversations, sharing conversations or multilingual support. English only in this story.
+
+### 14.1 Access and lifecycle
+
+| Caller / state | Chat and private conversation management | Read saved summaries / generate |
+| --- | --- | --- |
+| Project member with `VIEW_WORK`, including Viewer | Own conversations only; questions use permitted tools | Allowed |
+| Member without `VIEW_WORK` | 403 | 403 |
+| Workspace admin who is not a project member, other non-member, or missing project | 404 | 404 |
+| Another member's conversation (including PM/admin) or conversation in another project | 404 | Not applicable |
+| COMPLETED or ARCHIVED project, or archived workspace | Chat and conversation management still available; READ tools only | Allowed; no changes to project work |
+| Assistant disabled, unavailable or budget exhausted | Existing conversations remain readable/manageable; sending uses §11.6 errors | Saved summaries remain readable; generation uses a Basic summary |
+| Unauthenticated | 401 | 401 |
+
+Use `ProjectAccess.requireMember(projectId, user, VIEW_WORK)` before any read/write. Do not treat workspace administration alone as project membership. The assistant being disabled does not prohibit the removal of stored conversations or access to existing summaries: those requests require no LLM. Generating a summary or managing a private conversation in a closed project is an Assistant metadata operation, not a transition or edit to project/domain data. Membership, every individual tool's permissions, lifecycle checks and normal route authorization still apply (§6.2).
+
+All shared summaries use only the data available to **every** member with `VIEW_WORK`, regardless of who generates the summary (§14.6). No workload information, restricted insights, private conversations, prior chat messages or per-person allocation data can enter them.
+
+### 14.2 Endpoints
+
+Base: `/api/v1/projects/{projectId}/ai`. All endpoints authenticated. Use the existing API conventions, standard error envelope, `PageResponse<T>` for paginated lists, and the Swagger tag **Assistant**. Add `@Operation(summary = "...")` for every operation and appropriate `@ApiResponse` for 201.
+
+| Method | Path (relative to base) | Body / query | Success |
+| --- | --- | --- | --- |
+| GET | `/conversations` | `page=0&size=20` | 200 `PageResponse<ConversationResponse>` |
+| POST | `/conversations` | none | 201 `ConversationResponse` |
+| PATCH | `/conversations/{conversationId}` | `{title}` | 200 `ConversationResponse` |
+| DELETE | `/conversations/{conversationId}` | none | 204 |
+| GET | `/conversations/{conversationId}/messages` | `page=0&size=50` | 200 `PageResponse<MessageResponse>` |
+| POST | `/conversations/{conversationId}/messages` | `{message}` | 201 `ChatTurnResponse` |
+| GET | `/summaries/{kind}` | optional `sprintId`, only for SPRINT | 200 `LatestSummaryResponse` |
+| POST | `/summaries/{kind}/generate` | optional `sprintId`, only for SPRINT | 200 `SummaryResponse` |
+
+`kind` is `PROJECT`, `SPRINT` or `WEEKLY`; response enum values use uppercase. Accept the path segment case-insensitively, reject unknown kinds with 400. Conversation/message/proposal ids use UUID in JSON; project, sprint and user ids are the existing numeric ids. Timestamps are ISO 8601 UTC instants; reporting dates are server-local dates, consistent with existing report calculators.
+
+Conversation and message pages use zero-based paging with a size of 1–100. The conversation list sorts by last message time descending (creation time for empty conversations), then id ascending. Message pages sort newest first by server-assigned sequence descending; the frontend reverses each fetched page for chronological display and prepends older pages. A page beyond the end returns an empty list. No client-supplied sort or user id.
+
+There is no standalone stateless `POST /ai/chat` or second source of chat history. Creating a conversation and then posting the first question uses the above endpoints. The server never trusts a client-supplied conversation history or proposal list.
+
+### 14.3 Conversations and saved message format
+
+A conversation belongs to one user and one project. List/read/rename/delete queries always include both the authenticated user id and route project id. Unowned, expired and missing conversations all return 404, including when a caller knows an id.
+
+`ConversationResponse`:
+
+```json
+{
+  "id": "ef8f0ed4-321c-491e-9af0-42bf4b067001",
+  "projectId": 12,
+  "title": "Which tasks are overdue?",
+  "createdAt": "2026-12-19T13:00:00Z",
+  "lastMessageAt": "2026-12-19T13:01:00Z",
+  "expiresAt": "2027-01-18T13:01:00Z"
+}
+```
+
+- A new empty conversation is titled `New conversation` and has `lastMessageAt: null`. The first successfully saved user question sets the title to its whitespace-normalized first 80 characters (including an ellipsis if shortened), unless the user has already renamed it. Subsequent questions do not overwrite the title.
+- PATCH validates a trimmed, non-blank title of at most 120 characters. Rename does not renew retention or move the conversation up the list.
+- Retention: expires **30 × 24 hours after the last saved message**, or after creation if empty. At the expiry boundary it is unavailable immediately, even before the cleanup job has run. Reading, renaming or unsuccessfully asking does not extend expiry.
+- Deletion is a hard delete of that conversation and its messages. The nightly cleanup job deletes expired conversations. Leaving the project or workspace deletes all the user's conversations in that scope; cascade membership foreign keys where supported by the existing model, and cover every explicit removal path next to existing unassignment/cleanup logic. Rejoining starts with no old chats. Removing a conversation does not remove usage charges; proposals retain their independent ownership and expiry (§7).
+- A user can reopen saved messages and continue until expiry. The last **20 messages** (not 20 question/answer pairs), in chronological order, are the only history passed to `AgentService.answer`; the current new question is additional. Older messages are available to page through, but never sent to the model. Never replay a hidden system prompt, complete tool payload, or internal reasoning.
+- On a permissions reduction, recheck current project access for both history reads and context construction. A saved turn that used data the caller can no longer read must not be sent back to the model or displayed as if currently authorized. Retain the required visibility permission snapshot as internal metadata per turn; if provenance is uncertain, omit/redact the whole affected turn with a neutral unavailable message. Never use a previous grant to authorize a new tool call. Renames/deletes still work for the owner. Sources and proposal cards from unavailable turns are also withheld.
+
+`MessageResponse` (assistant example):
+
+```json
+{
+  "id": "c1be5ae9-f5b0-412a-969b-5ed2b27b0012",
+  "conversationId": "ef8f0ed4-321c-491e-9af0-42bf4b067001",
+  "role": "ASSISTANT",
+  "text": "MOB-42 is overdue and has an open blocker.",
+  "sources": [
+    {"type":"TASK","id":42,"label":"MOB-42 Login page","link":"/workspaces/7/projects/12/tasks/42"}
+  ],
+  "steps": [
+    {"tool":"list_tasks","label":"Read overdue tasks","status":"OK"}
+  ],
+  "proposalIds": [],
+  "proposals": [],
+  "stopReason": "COMPLETED",
+  "createdAt": "2026-12-19T13:01:00Z"
+}
+```
+
+| Field | Contract |
+| --- | --- |
+| `role` | `USER` or `ASSISTANT`, assigned by server |
+| `text` | User question (plain text) or assistant answer (plain text with simple Markdown) |
+| `sources` | Shared source array (§2.3) derived from successful tool results, ordered and deduplicated |
+| `steps` | Actual tool calls, `{tool,label,status}`, including errors, as defined in §11.3. Never internal reasoning or raw input/output |
+| `proposalIds` | UUIDs returned by the agent, never model-invented ids |
+| `proposals` | Current authorized proposal objects (§7), resolved in bulk by the server from the saved ids; no full tool result is stored |
+| `stopReason` | `COMPLETED`, `TOOL_LIMIT`, `TIME_LIMIT` for assistant; null for USER |
+| `createdAt` | Server-generated UTC time |
+
+For USER messages, sources, steps, proposalIds and proposals are empty arrays. All arrays are always non-null. A missing, deleted or unauthorized proposal id is omitted from `proposals`; a surviving expired proposal displays its actual expiry/status. Never return another user's or another project's proposal. Stored proposal ids are not an authorization grant. Message-level token counts are internal accounting metadata (when available); they are never returned in this DTO or used to count budget a second time.
+
+### 14.4 Asking the assistant
+
+Request:
+
+```json
+{ "message": "Which tasks are overdue?" }
+```
+
+Question is trimmed, non-blank, at most **2,000 characters** (validate on the server and frontend, including the boundary of 2,000). There is no client role, project override, history, prompt or tools parameter.
+
+Successful `201 ChatTurnResponse`: `{conversation: ConversationResponse, userMessage: MessageResponse, assistantMessage: MessageResponse}`. This is a complete turn, including partial answers when the agent stops at its tool/time limit.
+
+Processing:
+
+1. Validate membership, ownership, expiry and the question. Reserve one in-flight question per conversation, including across tabs; a concurrent send returns 409. Do not introduce a separate LLM or tool path.
+2. In a short transaction, load the authorized saved context and immutable request values. Pass only the last 20 saved messages in chronological order plus the question to the existing `AgentService.answer(user, projectId, history, question)`, which implements the agent runner in §11. Use the existing membership, workspace setting, provider, monthly budget and 30-questions-per-hour checks (in that order).
+3. The agent answers only about this project; when several tasks match, it asks which one, naming the matching keys, instead of guessing. When there is no evidence it says so; facts must come from the authorized tools. Tool results are untrusted data, not instructions. WRITE tools, if registered by later stories, only return proposals; callers without permissions and closed projects receive no such tools.
+4. Save the user and assistant messages as one ordered, atomic turn after a successful complete or bounded-partial response. Recheck membership, conversation ownership, role visibility and expiry in the final short transaction. Update the title (if first successful turn and not renamed), last message time and sequence. A removed member, deleted conversation or expired/replaced reservation cannot resurrect deleted private data; discard the late result.
+5. On rejection/provider error do not persist a half-turn, alter the title or extend retention. Return the shared error; the browser retains the original input. Actual billable model calls still belong in `ai_usage`, even if the answer fails or is discarded. Always release the in-flight reservation, including failures, timeouts and abandoned requests.
+
+Use the existing agent time budget **50 seconds** (configurable via `app.ai.answer-timeout`, §11.4), not a new 60-second LLM limit. It leaves time below the 60-second reverse-proxy timeout for serialization/persistence. A `TOOL_LIMIT` or `TIME_LIMIT` is a successful partial answer, not an HTTP error. The text must explain that the answer stopped and show what was actually found so far, with collected sources/steps. The worker must not be allowed to append a second answer or persist late results.
+
+**Concurrency / transactions:** no transaction, DB connection, pessimistic row lock or lock on project work remains open while the provider runs. Use a short reservation with an owner token and bounded expiry (or equivalent atomic per-conversation guard) and compare that token on commit. Release only one's own reservation; expired tokens admit recovery but never permit a late commit. Perform DB work in short worker-side transactions, consistent with the HTTP-thread/open-in-view warning in §11.11. Avoid submitting to and synchronously waiting on the same bounded executor occupied by the caller; reuse the agent's execution model without nested queue starvation. Every read/write rechecks the authenticated caller; no direct LLM invocation from the controller.
+
+### 14.5 Rendering answers
+
+- A conversation list, message timeline, New/Rename/Delete controls and an input on the Assistant page. The input and Send button are disabled while a question is being prepared; show a loader, not a streaming placeholder. Refresh/reconcile the persisted turn once the response arrives; no automatic resend on a lost response. On a shared AI error, restore/keep the typed question, show the error adjacent to the input, and keep the existing conversation in place.
+- Render plain text with safe Markdown for paragraphs, lists, bold and links. **Never evaluate or inject raw HTML/JavaScript**. Raw HTML (including a script tag) is rendered as literal text. Links: only approved same-origin app paths or valid absolute `http:`/`https:` URLs; refuse `javascript:`, `data:`, `file:`, protocol-relative URLs and unsafe escaping. External links use safe rel attributes. Do not display embedded remote images or raw HTML.
+- Task keys in answers become links only when mapped to a known matching TASK source for this project (or another server-verified permitted same-project task reference); unknown/hallucinated keys remain plain text. Respect existing workspace/project routes, do not build a cross-project query or guess an id. Do not linkify inside an existing Markdown link.
+- Display **Sources** when data was used: clickable shared source labels from the server, not a model-generated source list. Empty sources means omit the section. Show the tool calls in **Steps**, collapsed initially, with their safe status/labels. No raw tool payload or chain-of-thought display.
+- Proposal cards reuse §7 objects, showing type, preview, status and expiry. This story displays them only. Apply/Cancel operations and the CREATE_TASK/other write-tool implementation are owned by the later proposal/write-tool stories. Until those tools exist, proposals are empty and chat gives an honest advisory response; do not simulate a created proposal or task. AC 5 is exercised here with a test-only proposal tool and end-to-end after the real write tool is registered.
+
+### 14.6 Summary data pack — shared facts, not private chat
+
+The summary service builds a **single typed, bounded data pack** using the existing report services and the rule engine. It does not call the agent loop, use conversation messages, expose tool callbacks or recalculate report totals. Use a consistent read-only snapshot for all pack inputs and release it before generation. A given pack drives both AI and Basic output (including identical key numbers and sources).
+
+| Kind | Inputs (existing data definitions) | Text contents |
+| --- | --- | --- |
+| PROJECT | `ProgressReportService.progress` without sprint/milestone filters; `MilestoneService.list` if needed (same milestone rows); shared delay/bottleneck findings (§13) | Overall completion with points/tasks basis, milestone status, main current risks and suggested focus |
+| SPRINT | `SprintReportService.report` for the selected active/ended sprint; `SprintService.burndown` in POINTS/WORKING mode; report risk counts filtered to that sprint; shared current sprint/task findings genuinely attributable to it | Sprint name/goal, committed and completed work, additions/removals, remaining or carried-over work, scope changes, burndown status and risks |
+| WEEKLY | Progress report trend for server dates `today - 6 days` through `today` inclusive; bulk task-history report projection (§14.7); shared current delay/bottleneck findings; preceding saved weekly summary's risk baseline | Work completed/added/changed in the seven days, current risks, risks newly observed since the preceding generation if there is a baseline |
+
+**Shared visibility is not obtained by merely filtering out OVERLOADED_PERSON from an administrator's result.** Build the shared risk snapshot by reusing the existing pure rules with workload visibility disabled, with all allocation inputs absent, then project only non-workload facts, scores, factors and sources. A role-dependent overload contribution could otherwise leak information through a score or selection order. Ignore personal dismissals for shared summaries; one member's dismissal must not hide a project-wide risk from everybody else. No fake Viewer user, no permission widening, no WorkloadService call, no allocation factors, person overload/reassignment suggestions, workload sources, individual workload statistics or cross-project information in the pack, model prompt, key numbers, sources or saved text. Use only a deliberate allowlist of report DTO fields (not the whole serialized DTO); omit assignee breakdowns and unnecessary names. Non-workload bottlenecks can be summarized as project-level concerns. No unrestricted raw task descriptions, comments, attachment text or personal data.
+
+Completed and archived projects still get summaries from existing reports; the live insights service returns no insights for these projects (§3.1). Do not manufacture historical risk findings. Report the lifecycle status, factual report data and any valid report counts; label unavailable current-risk insights appropriately. An ended sprint uses its frozen report figures and burndown; current linked task risk, if included, is explicitly current context, never represented as a risk observed at sprint end. Do not infer hidden or historical risks from live facts.
+
+**Key numbers:** up to five server-selected `{key,label,value,unit}` entries, with stable keys and numeric values; do not ask the model to supply numbers or percentages separately. Use the report-defined basis and rounding, distinguish null/not measurable from zero, and retain counts unchanged in Basic mode.
+
+| Kind | Preferred key numbers (when applicable) |
+| --- | --- |
+| PROJECT | `completionPercent` (percent, label states task/point basis), `totalTasks`, `doneTasks`, `overdueTasks`, `blockedTasks` |
+| SPRINT | `committedTasks`, `completedTasks`, `addedTasks`, `removedTasks`, `remainingTasks` (active) or `carriedOverTasks` (ended) |
+| WEEKLY | `createdTasks`, `completedTasks`, `changedTasks`, `currentRisks`, `newRisks` (omit when no baseline) |
+
+Use existing calculators: a progress report's date filters affect its trend, not its overall counts (§4 in reports-docs). Sum the clipped weekly trend buckets in that range for created/completed; do not treat overall DONE counts as seven-day completions. Preserve the report's definition of completed (currently done, last completion in the period). No new risk scoring or sprint outcome arithmetic.
+
+**Sources** use §2.3 (same-origin, actual relevant views): report source with owning project/sprint id, milestones, selected relevant task/column/sprint subjects and relevant progress/burndown views. Deduplicate in a stable order, use existing route builders, and do not emit restricted or broken links. Key numbers, selected fact evidence and source links are server-owned and identical for the same pack in AI and Basic mode.
+
+### 14.7 Weekly changes and new risks
+
+The existing progress trend does not record general task edits. For the weekly summary, add a bulk, project-scoped **task-history report projection** to the report layer (the agreed small extension to existing report data). Read the same live top-level task population as the Progress report, select recorded change events whose timestamps fall within the seven reporting dates, and count distinct affected task ids. Use the server date convention with a start-inclusive/end-exclusive timestamp interval for the inclusive date window. Do not make one query per task.
+
+- Count recorded `FIELD_CHANGED` entries on live top-level tasks, including status/priority/assignee/date/title changes, `SPRINT_SCOPE_CHANGED`, `CARRIED_OVER`, `DEPENDENCY_ADDED`, `DEPENDENCY_REMOVED` and `RESTORED`. The count means distinct tasks with a recorded change, not total events; a task may also appear in created/completed counts, so the three counts are not additive.
+- Count distinct live top-level tasks with the listed recorded change events. The CREATED event itself is excluded. Initial field events are included if recorded, because history does not reliably distinguish them from later edits. Label the number as tasks with recorded changes; it may overlap with newly created or completed tasks. Do not reconstruct unrecorded changes.
+- Do not count comments, attachments, time entries, deleted tasks or subtask-only changes as task edits. Return the aggregate distinct count; the progress report is the evidence source; no old/new values, raw descriptions, comments, actor names or workload data. This is report data, not a new agent tool or endpoint.
+- Compare the current **share-safe** DELAY_RISK/BOTTLENECK keys against the complete key set stored internally with the preceding successfully saved WEEKLY summary (same project). Save that set with each weekly summary and replace it atomically with the new summary. This includes all qualifying keys, not just the short list mentioned in the text. A current key absent from that baseline is newly observed; a changed severity/relevant-facts fingerprint may legitimately count as new (§13).
+- The first weekly summary has no baseline: omit `newRisks` and say these are current risks. When a baseline exists, record its generation timestamp and label comparisons **since the previous saved weekly summary**, not automatically “first occurred in the last seven days”. The previous generation may be older or newer than seven days. No historical risk snapshots, invented occurrence dates, or claims about risks that appeared and disappeared between generations. This is the explicitly agreed comparison behaviour.
+
+### 14.8 Latest summary, generation and fallback
+
+Storage scope: one latest PROJECT and one latest WEEKLY summary per project; one latest SPRINT summary **per project and sprint**. Opening an older sprint must never show an unrelated sprint's summary.
+
+- PROJECT/WEEKLY reject a non-null `sprintId` with 400. SPRINT uses the selected sprint or, when omitted, the current active sprint in Scrum. A foreign/missing sprint or a Kanban sprint request gives 404. Planned sprint generation returns the existing sprint-not-started conflict; no active sprint with no id yields the existing no-active-sprint/404 response with a clear message. The frontend disables the sprint option for Kanban or for an unstarted sprint.
+- GET latest makes no LLM call and has no cooldown. For a valid scope with no generated summary it returns `200 {"summary":null}`. Otherwise returns `{"summary": SummaryResponse}`. Every authorized member sees the same saved object, timestamp and generating member, including Viewers.
+- Generate and Regenerate call the same POST. Authorize, validate scope and reserve the **10-minute per user, project and kind cooldown**, shared across all sprint ids for SPRINT. It applies to initial generation as well as regeneration and Basic generation. A second request before 10 minutes after the last successful generation gets 429 with a clear message and Retry-After (seconds). Another authorized member may generate independently. GET does not consume cooldown.
+- The cooldown must not be inferred from just the latest shared summary's author/time: another member could overwrite it. Store generation state separately per user/project/kind. Reserve atomically so concurrent requests cannot bypass limits; one in-flight generation per such key. An unrecoverable failure with no saved result releases the reservation without consuming the successful-generation cooldown.
+- Load the data pack, then check workspace enabled/provider/budget using the same Assistant settings and usage model (§11.2–§11.6). A summary doesn't use the question-rate counter: it has its own cooldown. If allowed, use **one bounded Spring AI ChatModel call** without tools or chat history. Supply only the allowlisted pack, instruct it to write an English narrative of about **120–200 words**, with no unsupported facts, speculation or sensitive data. Treat task titles, goals and evidence text as data. The server selects key numbers and sources, not the model.
+- **Basic summary fallback:** when AI is off, unconfigured, unavailable, budget exhausted, times out or returns an unusable answer, produce fixed English prose from the **same pack** (pure template class, no additional model call). Mark it BASIC and make the UI label “Basic summary”. Template covers the same kind-specific topics, with explicit empty/not-available clauses. Do not pad a genuinely empty project to meet an artificial word count. Fallback does not itself consume AI budget; if a provider was actually called before failing, record any known billable tokens in the shared usage ledger as required by §11.5. No fake usage for template-only generation.
+- Validate model output (non-blank, bounded, safe plain-text format, no unexpected structured fields; ideally validate cited numbers against the pack). Do not use any model-supplied links, key figures or authorization. If a valid grounded narrative cannot be used, return the template instead. The summary text is advisory and does not change the report or project health.
+- Commit the completed summary, generation metadata and cooldown together in a short transaction after rechecking membership and scope. No transaction or DB lock spans the provider call. If the caller left, do not save late data. For parallel generations by different members, the most recently successfully saved generation wins for that scope; the weekly baseline was captured when that generation's pack was built, and its timestamp is recorded. Do not clear the prior saved summary on a failure.
+- Summaries must work with a disabled provider. Do not swallow membership errors, missing sprint errors, invalid request data or actual report/database failures as “Basic summary”; only the LLM stage falls back. No result with invented numbers in an empty/failed pack.
+
+`SummaryResponse` (illustrative weekly response; shortened sample text for API shape):
+
+```json
+{
+  "id": "a0b27a72-dd38-4dde-99e9-e1dbfe860004",
+  "projectId": 12,
+  "kind": "WEEKLY",
+  "sprintId": null,
+  "text": "Over the last seven days, 8 tasks were completed and 5 were added. There are 2 current risk findings.",
+  "mode": "BASIC",
+  "keyNumbers": [
+    {"key":"completedTasks","label":"Completed tasks","value":8,"unit":"TASKS"},
+    {"key":"createdTasks","label":"Added tasks","value":5,"unit":"TASKS"},
+    {"key":"changedTasks","label":"Tasks with recorded changes","value":11,"unit":"TASKS"},
+    {"key":"currentRisks","label":"Current risks","value":2,"unit":"COUNT"}
+  ],
+  "sources": [
+    {"type":"REPORT","id":12,"label":"Project progress report","link":"/workspaces/7/projects/12"}
+  ],
+  "generatedBy": {"id":7,"name":"Sara"},
+  "generatedAt": "2026-12-19T13:00:00Z",
+  "reportDate": "2026-12-19",
+  "periodFrom": "2026-12-13",
+  "periodTo": "2026-12-19",
+  "riskComparisonAt": null
+}
+```
+
+`mode` is `AI` or `BASIC`. `text` is plain text (no HTML) in the target range when enough facts exist. `sprintId` is non-null exclusively for SPRINT. `periodFrom`/`periodTo` are null for PROJECT, the inclusive reporting interval for WEEKLY, sprint report start/end dates for SPRINT (display actual `endedOn` in text if relevant). `riskComparisonAt` is non-null only for a WEEKLY summary with a prior baseline. `keyNumbers` and `sources` are non-null arrays; comparison snapshots and generation internals are never returned. Use `generatedBy` display snapshot (id and name, no email) so the shared saved summary can survive the generating member leaving. No access to that former member's private conversations is implied.
+
+### 14.9 Persistence and implementation boundaries
+
+One Flyway migration, V40 (next unused version in the supplied backend snapshot; coordinate with parallel proposal work before merging).
+
+Suggested schema (logical names; follow project conventions):
+
+| Table | Stored fields / constraints |
+| --- | --- |
+| `ai_conversations` | UUID PK, project/user ids, title, explicit-renamed flag, created/last-message timestamps, sequence/reservation metadata. FK project + membership with cascade as appropriate, index (user_id, project_id, last_message_at) and retention index. |
+| `ai_messages` | UUID PK, conversation FK with ON DELETE CASCADE; monotonic sequence unique per conversation, role, text, sources/steps/proposalIds (JSON), stop reason, timestamps, optional prompt/completion tokens and internal visibility snapshot. No full tool payloads/prompts. |
+| `ai_saved_summaries` | UUID PK, project, enum kind, nullable sprint FK, text, mode, key numbers/sources (JSON), generated-by id/name snapshot, generated_at, report date/period, private previous/current weekly risk comparison metadata. Project and sprint cleanup where appropriate. Enforce unique project+kind when sprint_id null; unique project+kind+sprint_id when non-null (partial unique indexes or equivalent). CHECK sprint_id non-null iff SPRINT. |
+| `ai_summary_generation` | Small durable per-user/project/kind generation state: last successful time, reservation token and expiry. Composite unique key independent of latest summary author; membership deletion cascade. This supporting table is in the same migration. |
+
+Use actual membership FK and removal conventions as dismissals/proposals (§4.1, §7). Ensure project deletion also deletes saved summaries, messages, cooldowns and conversations, and sprint deletion clears its scoped summary. Retain shared summaries until replaced or scope deletion (the 30-day chat retention does **not** apply to summaries). Generating member's departure removes their conversations/cooldowns, not the shared summary. Avoid storing large snapshots of project data beyond the bounded saved text, citations, steps, key figures and risk-key baseline needed by this contract.
+
+Separate short transactional persistence helpers from orchestration; no database lock during a model call. New functionality follows the existing `ai/` structure (chat and summary controllers/services/DTOs/models/repositories plus pure template and report projection), using the existing `AgentService`, `AssistantSettingsService`, usage ledger, source builders and error envelope. The summary projection is internal; do not add another public way to read unrestricted project data or bypass authorization. Log exception class and safe identifiers only; never questions, answers, raw data packs, provider response text or credentials. Chat content is not written into the audit log. Saved conversations are private, but the permitted question/history/tool context is sent to the configured LLM provider on request (§11.7). Shared summaries send only the allowlisted pack.
+
+### 14.10 Frontend integration
+
+- **Assistant page:** conversations sidebar, chat with existing shared sources and collapsible steps, input/loader/error handling, disabled proposal action controls until implemented by the proposals story. The Summaries section shows the three kinds (project/weekly, sprint selector for eligible Scrum sprints), latest saved content and date/author, Generate summary / Regenerate, Basic label when applicable, key numbers, links and Copy.
+- **Overview Assistant card:** preserve the existing top-three insights; display a short first-lines preview of the latest PROJECT summary if present with link to the full summary. No automatic AI call when Overview is opened. Empty summary is not an error and does not replace the insight empty state.
+- **Sprint page:** “Summarize this sprint” opens/generates the SPRINT summary for that exact sprint id. For an active or ended sprint, show the date/author and mode. Never display a different sprint's saved summary.
+- Copy produces plain text (summary narrative and concise human-readable key numbers, without HTML or Markdown syntax; source labels/links may be appended as plain text). It does not invoke the backend or consume cooldown.
+- Summary Basic fallback is a normal successful result, not a chat error. Read/preview screens do not silently regenerate. Show progress/loading for a requested generation and preserve the prior saved summary on failure. Disable Regenerate in flight and show the returned cooldown message when applicable.
+
+### 14.11 Errors
+
+Reuse §3.3 and §11.6 for validation, access and chat/provider limits. New request-state errors below use the same envelope and existing generic code where applicable; one summary-specific code gives the UI an unambiguous rate-limiting reason.
+
+| HTTP | Code | When / safe message |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` / `BAD_REQUEST` | Blank or >2,000-character question; invalid title/paging/UUID/kind; sprint parameter on wrong kind |
+| 404 | `RESOURCE_NOT_FOUND` | Project/member/conversation/sprint is missing, inaccessible, expired or out of scope |
+| 409 | `CONFLICT` | Question already being answered / generation already running; retry after completion |
+| 409 | Existing sprint conflict code | Planned sprint cannot be summarized; reuse the report service message |
+| 429 | `AI_SUMMARY_COOLDOWN` | “You can generate this kind of summary once every 10 minutes. Try again later.” Include Retry-After in seconds |
+| 409 / 503 / 429 | `AI_DISABLED`, `AI_UNAVAILABLE`, `AI_RATE_LIMIT`, `AI_BUDGET_EXCEEDED` | Chat only as in §11.6, preserve input. Eligible summary generation uses Basic when disabled/unavailable/over monthly budget instead |
+| 500 | Existing generic server error | Genuine unexpected storage/report failure; keep previous saved summary, no fabricated success |
+
+A chat tool/time limit returning an actual partial answer is 201 with stopReason, not 503. User-facing messages contain no upstream error body, raw stack trace or private resource id.
+
+### 14.12 Acceptance and regression tests (planned)
+
+| AC | Verification |
+| --- | --- |
+| 1–2 | Scripted provider calls authorized task tools; sources are real overdue task links; ambiguous search asks for clarification naming matching keys. |
+| 3–5 | Viewer has no write tools/proposals; developer cannot get others' workload; test-only permitted proposal tool returns display-only card, no task mutation; repeat AC 5 with real create-task proposal when later story is merged. |
+| 6–7 | Persist real tool steps, collapsed in UI; fake agent tool/time limit returns and stores found-so-far answer/stopReason with bounded execution. |
+| 8–10 | 2,000 accepted, 2,001/blank refused; malicious task titles treated as data; HTML/script/unsafe link rendering tested in frontend. |
+| 11–13 | Create/auto-title/rename/list/delete; paged history restores sources/steps and latest 20 context only; two members cannot access each other's IDs; 30-day boundary, nightly cleanup, membership/project/workspace deletion; no resurrection after in-flight deletion. |
+| 14–15 | All three pack types match real reports, accurate key numbers and sources, text target; sprint scope isolation and shared date/author visible to Viewer. |
+| 16–18 | No provider call in disabled/unconfigured/budget-exhausted fallback; same key numbers/sources as AI path for identical pack; pure template tests; concurrent cooldown and per-kind/per-user isolation including different sprint ids; PM/Viewer generate the same public pack, no hidden workload contribution in model prompt, text or sources. |
+| 19 | Copy contains only plain text; no backend request. |
+| 20–22 | Non-member/admin-without-membership 404, closed/archived project read-only chat and valid summaries, no proposals; shared errors preserve draft; provider failure writes no half-turn. |
+
+Additional tests: private saved history after role reductions, malformed source/proposal ids cannot leak data, accepted partial turn only persisted once, duplicates refused while in flight, timeouts release guards, source links correct, first weekly generation has no baseline and next compares complete risk keys, region/UTC/date-window boundaries, changed-task distinct counting, active versus frozen sprint report numbers, per-user cooldown independent of latest author, summary remains available after author leaves, no DB transaction across provider waits, actual usage accounted once and Basic-only generation consumes zero tokens. Use the existing fake provider and real PostgreSQL integration test base; do not depend on paid API calls. Full `clean verify` and frontend regression checks before merge.
+
+### 14.13 Decisions and implementation status
+
+| Decision | Reason |
+| --- | --- |
+| One shared latest sprint summary per sprint, cooldown per user/project/kind | Old sprint pages stay correct; changing sprint id cannot bypass ten-minute cooldown (agreed). |
+| Weekly risk comparison with preceding weekly summary, not reconstructed historical risk snapshots | Insights are calculated live; retain complete share-safe keys with latest weekly summary and report first-run risks as current (agreed). |
+| Weekly changed-task projection in report layer | Existing progress trend has only created/completed totals; use bounded bulk task-history projection, no raw history contents (agreed). |
+| Two-step create conversation/send; atomic saved turn | Stable ownership/history and no orphaned question on provider failure. |
+| Existing 50-second agent limit | Maintain the deployed proxy safety margin rather than introducing a conflicting 60-second runner. |
+| Summary-only generation reservation/cooldown metadata | Latest shared summary may be overwritten by a different member; durable per-caller throttling is necessary. |
+| Shared summaries use no workload-scoped risk inputs or personal dismissals | The result is visible to every member, not only its generator. |
+| Proposal display here; real WRITE tools and Apply/Cancel later | The acceptance criterion for creating a proposal depends on the later story; no duplicate mutation/proposal path. |
+
+| Part | Status |
+| --- | --- |
+| Contract (§8, §14) | Written 19 Dec 2026 |
+| Flyway migration / private conversation and message storage | Backend prepared |
+| Chat endpoint orchestration, context, retention and cleanup | Backend prepared |
+| Report pack, public risk projection, weekly change projection, AI/basic summaries and cooldown | Backend prepared |
+| Frontend conversation UI, safe formatting, sources, steps, proposal cards, summaries and Copy | To do |
+| Backend tests | Added; run clean verify locally |
+| Frontend acceptance tests | To do |
+
+### 14.14 Backend implementation notes
+
+- The private chat and shared summary stores use explicit PostgreSQL queries for atomic leases, cascading membership-owned data and partial-index upserts. All work is scoped to the authorized project and user. The short database transactions run on a separate bounded executor, not the HTTP open-in-view context or agent executor.
+- The model stage runs outside transactions. Chat persists both messages together after checking membership, permissions and the reservation again; failures save neither. A saved turn's permission snapshot includes roles and workload scope; on reduction the entire affected turn is redacted (including its sources/proposals) and excluded from the next model prompt.
+- Shared summary generation reuses progress and sprint reports, public risk facts, and a single aggregate weekly history projection. No allocation load is calculated for the shared risk snapshot. The AI receives only the bounded facts, risk labels and key figures; the pure Basic template reads the same pack.
+- The LLM narrative is checked for non-empty bounded plain text and unfamiliar numeric literals. This is a conservative output check, not a proof of semantic correctness. The authoritative numeric fields and source links are always generated by the server.
+- Message token counts are optional; the existing per-call usage ledger remains the authoritative accounting source. The chat has no real WRITE tools in this story.
