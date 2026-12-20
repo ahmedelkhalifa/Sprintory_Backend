@@ -6,6 +6,7 @@ import team.sprintory_backend.exceptionHandler.ErrorCode;
 public final class AiException extends RuntimeException {
     private final int status;
     private final ErrorCode code;
+    private long retryAfter;
 
     private AiException(int status, ErrorCode code, String message) {
         super(message);
@@ -19,6 +20,19 @@ public final class AiException extends RuntimeException {
 
     public ErrorCode code() {
         return code;
+    }
+
+    public long retryAfter() { return retryAfter; }
+
+    public static AiException busy(String message) {
+        return new AiException(409, ErrorCode.CONFLICT, message);
+    }
+
+    public static AiException summaryCooldown(long seconds) {
+        AiException error = new AiException(429, ErrorCode.AI_SUMMARY_COOLDOWN,
+                "You can generate this kind of summary once every 10 minutes. Try again later.");
+        error.retryAfter = Math.max(1, seconds);
+        return error;
     }
 
     public static AiException unavailable() {

@@ -40,6 +40,11 @@ public class RiskFactsLoader {
     @Value("${app.integrations.calendar.milestone-path}") private String milestonePath;
 
     public RiskFacts load(ProjectAccessResult access, User user, LocalDate today, boolean full) {
+        return load(access, user, today, full, true);
+    }
+
+    /** Shared summaries must not load or score any allocation data, regardless of the caller. */
+    public RiskFacts load(ProjectAccessResult access, User user, LocalDate today, boolean full, boolean allowWorkload) {
         long id = access.project().getId();
         Instant now = Instant.now();
         var rows = tasks.findRiskTasks(id);
@@ -68,7 +73,7 @@ public class RiskFactsLoader {
             }
         }
         blockers.replaceAll((key, values) -> values.stream().distinct().sorted().toList());
-        boolean visible = WorkloadService.scope(access) == AllocationScope.ALL;
+        boolean visible = allowWorkload && WorkloadService.scope(access) == AllocationScope.ALL;
         LocalDate until = work.stream().filter(t -> t.open() && t.topLevel() && t.due() != null)
                 .map(RiskFacts.Work::due).max(Comparator.naturalOrder()).orElse(today);
         if (until.isBefore(today.plusDays(13))) until = today.plusDays(13);
