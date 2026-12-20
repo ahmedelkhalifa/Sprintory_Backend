@@ -18,8 +18,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A write tool's draft of one action by one member in one project (docs/ai-docs.md §7). PMP-196 only
- * stores it; PMP-200 applies it. The row hangs off the membership, so leaving deletes it (V39).
+ * A draft of one action by one member in one project (docs/ai-docs.md §7), applied only when that
+ * member clicks Apply (§14). The row hangs off the membership, so leaving deletes it (V39).
  */
 @Entity
 @Table(name = "ai_proposals")
@@ -56,7 +56,7 @@ public class AiProposal {
     @Column(nullable = false, updatable = false, columnDefinition = "text")
     private String preview;
 
-    /** Never returned: PMP-200 compares it with the live data before applying. */
+    /** JSON, never returned: compared with the live data before applying. */
     @Column(name = "expected_values", nullable = false, updatable = false, columnDefinition = "text")
     private String expectedValues;
 
@@ -66,7 +66,7 @@ public class AiProposal {
     @Column(name = "confirmation_text", updatable = false)
     private String confirmationText;
 
-    /** JSON array of required confirmation flags, "[]" when none. */
+    /** JSON array of required confirmations {type, message}, "[]" when none. */
     @Column(nullable = false, updatable = false, columnDefinition = "text")
     private String confirmations;
 
@@ -76,6 +76,11 @@ public class AiProposal {
 
     @Column(name = "failure_reason", length = 500)
     private String failureReason;
+
+    /** JSON array of what was created or changed (§14.2), "[]" unless applied. */
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "text")
+    private String results = "[]";
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

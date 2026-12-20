@@ -270,7 +270,7 @@ class AuditLogServiceTest {
                 new AuditLogEntryResponse.Actor(17L, "Ada Lovelace", "ada@example.com"),
                 new AuditLogEntryResponse.Target(AuditTargetType.USER, 23L, "Linus Torvalds"),
                 new AuditLogEntryResponse.ProjectRef(15L, "Mobile App"),
-                List.of(new AuditLogEntryResponse.Change("roles", "MEMBER", "PROJECT_MANAGER, MEMBER"))),
+                List.of(new AuditLogEntryResponse.Change("roles", "MEMBER", "PROJECT_MANAGER, MEMBER")), null),
                 page.content().get(0));
     }
 

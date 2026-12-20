@@ -2,6 +2,7 @@ package team.sprintory_backend.audit.dto;
 
 import java.time.Instant;
 import java.util.List;
+import team.sprintory_backend.audit.ChangeSource;
 import team.sprintory_backend.audit.models.AuditAction;
 import team.sprintory_backend.audit.models.AuditArea;
 import team.sprintory_backend.audit.models.AuditLogEntry;
@@ -12,7 +13,8 @@ import team.sprintory_backend.audit.models.AuditTargetType;
  * null when the system acted, {@code project} for non-project actions; {@code changes} is never null.
  */
 public record AuditLogEntryResponse(Long id, Instant occurredAt, AuditAction action, AuditArea area,
-                                    Actor actor, Target target, ProjectRef project, List<Change> changes) {
+                                    Actor actor, Target target, ProjectRef project, List<Change> changes,
+                                    ChangeSource source) {
 
     public record Actor(Long id, String name, String email) {
     }
@@ -38,6 +40,7 @@ public record AuditLogEntryResponse(Long id, Instant occurredAt, AuditAction act
                 entry.getProjectId() == null ? null : new ProjectRef(entry.getProjectId(), entry.getProjectName()),
                 entry.getChanges().stream()
                         .map(change -> new Change(change.getField(), change.getOldValue(), change.getNewValue()))
-                        .toList());
+                        .toList(),
+                entry.getSource());
     }
 }

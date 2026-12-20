@@ -26,7 +26,7 @@ public final class AgentRun {
         if (result.status() == ToolResult.Status.OK) sources.addAll(result.sources());
     }
 
-    /** Called by WRITE tools after storing their proposal. */
+    /** Called by ProposalService for every proposal it stores. */
     public synchronized void addProposal(UUID proposalId) {
         proposalIds.add(proposalId);
     }

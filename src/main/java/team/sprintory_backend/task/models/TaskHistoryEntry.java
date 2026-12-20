@@ -19,6 +19,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import team.sprintory_backend.audit.ChangeSource;
 
 import java.time.Instant;
 
@@ -74,4 +75,9 @@ public class TaskHistoryEntry {
 
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
+
+    /** Null for a normal change; ASSISTANT when an assistant proposal was applied (V40). */
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false, length = 20)
+    private ChangeSource source;
 }

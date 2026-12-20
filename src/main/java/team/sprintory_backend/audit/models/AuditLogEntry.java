@@ -26,6 +26,7 @@ import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import team.sprintory_backend.audit.ChangeSource;
 import team.sprintory_backend.workspace.models.Workspace;
 
 /**
@@ -86,6 +87,11 @@ public class AuditLogEntry {
 
     @Column(name = "project_name", updatable = false, length = 100)
     private String projectName;
+
+    /** Null for a normal change; ASSISTANT when an assistant proposal was applied (V40). */
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false, length = 20)
+    private ChangeSource source;
 
     /** Batch-loaded: a page of entries reads all their changes in one extra query. */
     @Builder.Default
