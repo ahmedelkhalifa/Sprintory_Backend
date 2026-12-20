@@ -97,6 +97,21 @@ public class RichTextParser {
         return new RichTextDocument(normalized, objectMapper.writeValueAsString(normalized), mentions);
     }
 
+    /**
+     * A stored description as plain text, null for none. Descriptions saved before 4 Nov 2026 may already
+     * be plain text.
+     */
+    public String plainTextOf(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return null;
+        }
+        try {
+            return parse(stored).plainText();
+        } catch (InvalidRichTextException e) {
+            return stored;
+        }
+    }
+
     /** Rebuilds one node with only what is allowed; {@code inCode} is true inside a code block. */
     private ObjectNode normalize(JsonNode node, int depth, boolean inCode, Set<RichTextMention> mentions) {
         if (depth > MAX_DEPTH) {

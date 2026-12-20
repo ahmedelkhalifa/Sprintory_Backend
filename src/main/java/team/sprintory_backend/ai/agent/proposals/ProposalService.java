@@ -1,5 +1,6 @@
 package team.sprintory_backend.ai.agent.proposals;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -138,6 +139,12 @@ public class ProposalService {
             }
             return response(proposal);
         });
+    }
+
+    /** Reads and apply check the time themselves, so this only tidies the stored status. */
+    @Scheduled(cron = "0 0 4 * * *")
+    public void expireOld() {
+        transactions.executeWithoutResult(status -> proposals.expire(Instant.now()));
     }
 
     private ProposalResponse applyLocked(User user, Long projectId, UUID proposalId, ApplyProposalRequest request) {

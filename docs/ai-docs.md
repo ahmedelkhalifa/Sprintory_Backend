@@ -1048,8 +1048,9 @@ A sprint in `CREATE_TASKS` or `UPDATE_TASKS` also needs `MANAGE_SPRINTS` (the Sc
 | `ADD_COMMENT` | `taskId` and `body` (required) |
 
 - **`assigneeIds` is the complete new list**, as in the task API: `[7]` assigns only person 7, `[]` unassigns everyone. The preview shows the current and the new names, so a replaced person is visible.
-- **`clear`** lists fields to empty: `DESCRIPTION`, `ESTIMATE`, `DATES`, `SPRINT` (back to the backlog), `MILESTONE`. A field cannot be set and cleared together.
-- **Moving a task** is `statusId`, a board column. The task goes last in that column.
+- **`clear`** lists fields to empty: `DESCRIPTION`, `ESTIMATE` (a task's story points, a subtask's time estimate), `DATES`, `SPRINT` (back to the backlog), `MILESTONE`. A field cannot be set and cleared together.
+- **Moving a task** is `statusId`, a board column. The task goes last in that column. `sprintId` also puts it last in the sprint, so a batch keeps its order.
+- **`field` in the preview** is one of `title`, `type`, `priority`, `status`, `description`, `assignees`, `estimate`, `estimateMinutes`, `labels`, `startDate`, `dueDate`, `sprint`, `milestone`, `parent` (new subtasks) or `comment`. `type` and `priority` are enum values and dates are ISO dates, so translate them for display; people, columns, sprints and milestones are names.
 - **Subtasks** in `UPDATE_TASKS` accept only `title`, `statusId`, `description`, `assigneeIds`, `estimateMinutes` and `labels`. `estimateMinutes` is for subtasks only. Anything else is refused.
 - **An item that changes nothing is refused** ("MOB-42 already has these values."), so a card never offers an empty change.
 - `startDate` and `dueDate` are set together, as in the form.
@@ -1109,7 +1110,7 @@ Notifications are the normal ones and do not mention the assistant.
 
 One `ProposalCard`, used under chat answers and after **Apply** on an insight.
 
-1. **Pending:** the summary and one block per preview item. With `current` values show "Medium → High"; for new things show only the proposed values. Buttons **Apply**, **Cancel** and, for a proposal with one item, **Open in form**.
+1. **Pending:** the summary and one block per preview item. With `current` values show "Medium → High"; for new things show only the proposed values. The preview cuts a long description or comment at 500 characters, so for those render the full rich text from `parameters.items` (`description`, `body`): the user must be able to read everything they apply. Buttons **Apply**, **Cancel** and, for a proposal with one item, **Open in form**.
 2. **Batch** (more than one item): a checkbox per item, all ticked. Send the ticked positions as `items`. Nothing ticked: Apply disabled.
 3. **Confirmations:** one checkbox per entry with its `message`. Apply stays disabled until all are ticked. On a `409` of §14.3, add or highlight that checkbox.
 4. **Destructive** (PMP-201): red warning and a text field; Apply is enabled when the text matches `confirmationText`.
