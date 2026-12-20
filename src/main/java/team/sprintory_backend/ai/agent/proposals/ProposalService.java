@@ -32,7 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,7 +50,8 @@ import java.util.stream.IntStream;
  * belong to the {@link ProposalAction}s, which call the normal services.
  *
  * <p>Not {@code @Transactional}: creating needs a transaction that is always rolled back, and a refused
- * apply needs a second one to store the reason. Never call it inside another transaction.
+ * apply needs a second one to store the reason. Never call it inside another transaction, except
+ * {@link #getAll}.
  */
 @Service
 public class ProposalService {
@@ -114,6 +117,15 @@ public class ProposalService {
         projectAccess.requireMember(projectId, user, ProjectPermission.VIEW_WORK);
         return response(proposals.findByIdAndProjectIdAndUserId(proposalId, projectId, user.getId())
                 .orElseThrow(ProposalService::notFound));
+    }
+
+    /**
+     * The user's own proposals among these ids, oldest first, in one query. The chat calls it inside its
+     * transaction, after checking access: that is fine here, because it only reads and opens none of its own.
+     */
+    public List<ProposalResponse> getAll(User user, Long projectId, Collection<UUID> proposalIds) {
+        return proposals.findByIdInAndProjectIdAndUserIdOrderByCreatedAt(proposalIds, projectId, user.getId())
+                .stream().map(this::response).toList();
     }
 
     /**
@@ -199,8 +211,15 @@ public class ProposalService {
             try {
                 return transactions.execute(status -> {
                     List<DescribedItem> described = new ArrayList<>();
+                    Set<String> changed = new HashSet<>();
                     for (int i = 0; i < items.size(); i++) {
-                        described.add(describeNew(context, action, items, i));
+                        DescribedItem item = describeNew(context, action, items, i);
+                        // Two edits of one task: the last would silently win. New subtasks have no values.
+                        if (!item.expected().values().isEmpty() && !changed.add(item.expected().subject())) {
+                            throw new BadRequestException(item.expected().subject()
+                                    + " is in this proposal twice. Put all its changes in one item.");
+                        }
+                        described.add(item);
                     }
                     for (int i = 0; i < items.size(); i++) {
                         applyItem(context, action, items, i, described.get(i).preview().label(), needed);
@@ -253,7 +272,7 @@ public class ProposalService {
 
     private static <I> void requireUnchanged(AiToolContext context, ProposalAction<I> action, I item,
                                              DescribedItem.Expected expected) {
-        if (expected.values().isEmpty()) return;
+        if (expected.subject() == null) return;
         boolean unchanged;
         try {
             unchanged = action.describe(context, item).expected().equals(expected);

@@ -19,6 +19,8 @@ public record DescribedItem(ProposalResponse.PreviewItem preview, Expected expec
      * and compared on apply, so they are text: a number could come back from JSON as another type.
      *
      * @param subject the short name in "MOB-42 changed since this proposal."
+     * @param values  empty when the item only adds something to the subject (a subtask, a comment): then the
+     *                subject must still exist, but its other edits do not matter
      */
     public record Expected(String subject, Map<String, String> values) {
 

@@ -11,6 +11,7 @@ import team.sprintory_backend.comment.services.CommentService;
 import team.sprintory_backend.task.models.Task;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** A comment by the user on a task or subtask, mentions included (docs/ai-docs.md §15.4). */
@@ -36,21 +37,21 @@ public class AddCommentAction implements ProposalAction<AddCommentAction.Item> {
     @Override
     public DescribedItem describe(AiToolContext context, Item item) {
         CommentRequest request = support.valid(new CommentRequest(item.body()));
-        InsightSource task = source(context, item);
+        Task task = support.task(context, item.taskId());
+        InsightSource source = source(context, task);
         FieldChanges fields = new FieldChanges();
         fields.add("comment", null, support.plainText(request.body()));
-        return new DescribedItem(new PreviewItem("Comment on " + task.label(), fields.changes()),
-                DescribedItem.Expected.NOTHING, task, null);
+        return new DescribedItem(new PreviewItem("Comment on " + source.label(), fields.changes()),
+                new DescribedItem.Expected(task.getKey(), Map.of()), source, null);
     }
 
     @Override
     public Applied apply(AiToolContext context, Item item, Set<ConfirmationType> confirmed) {
         comments.create(context.user(), context.projectId(), item.taskId(), new CommentRequest(item.body()));
-        return new Applied(source(context, item), null);
+        return new Applied(source(context, support.task(context, item.taskId())), null);
     }
 
-    private InsightSource source(AiToolContext context, Item item) {
-        Task task = support.task(context, item.taskId());
+    private InsightSource source(AiToolContext context, Task task) {
         return sources.task(context, task.getId(), task.getKey() + " " + task.getTitle());
     }
 }

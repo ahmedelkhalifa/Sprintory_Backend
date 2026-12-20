@@ -11,6 +11,7 @@ import team.sprintory_backend.task.models.Task;
 import team.sprintory_backend.task.services.SubtaskService;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** New subtasks of an existing task (docs/ai-docs.md §15.4). */
@@ -50,7 +51,8 @@ public class CreateSubtasksAction implements ProposalAction<CreateSubtasksAction
         fields.add("estimateMinutes", null, request.estimateMinutes());
         fields.add("labels", null, TaskProposals.joined(request.labels()));
         return new DescribedItem(new PreviewItem(request.title().strip(), fields.changes()),
-                DescribedItem.Expected.NOTHING, sources.task(context, parent.getId(), parentLabel), null);
+                new DescribedItem.Expected(parent.getKey(), Map.of()),
+                sources.task(context, parent.getId(), parentLabel), null);
     }
 
     @Override

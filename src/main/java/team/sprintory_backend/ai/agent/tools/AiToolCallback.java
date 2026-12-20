@@ -88,7 +88,7 @@ final class AiToolCallback<I> implements ToolCallback {
             if (ProposalRefusedException.isRefusal(e)) {
                 return ToolResult.error("INVALID_INPUT", e.getMessage());
             }
-            log.warn("Assistant tool {} failed", tool.name(), e);
+            log.warn("Assistant tool {} failed: {}", tool.name(), e.getClass().getName());
             return ToolResult.error("TOOL_FAILED", "This tool failed. Try another way.");
         }
     }

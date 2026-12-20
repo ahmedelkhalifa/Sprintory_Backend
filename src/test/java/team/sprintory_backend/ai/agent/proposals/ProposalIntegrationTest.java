@@ -237,6 +237,29 @@ class ProposalIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theSameTaskTwiceInOneProposalIsRefused() {
+        long taskId = task("Task").id();
+        var twice = assertThrows(BadRequestException.class, () -> create(updateTasks,
+                priority(taskId, TaskPriority.HIGH), priority(taskId, TaskPriority.LOW)));
+        assertEquals("PRP-1 is in this proposal twice. Put all its changes in one item.", twice.getMessage());
+    }
+
+    @Test
+    void newSubtasksAndCommentsNeedTheirTaskButNotItsOldValues() {
+        long taskId = task("Parent").id();
+        String comment = "{\"task\":\"PRP-1\",\"body\":\"Hello\"}";
+        ProposalResponse first = ask("add_comment", comment);
+        ProposalResponse second = ask("add_comment", comment);
+        ProposalResponse subtask = ask("create_subtasks", "{\"parent\":\"PRP-1\",\"subtasks\":[{\"title\":\"Design\"}]}");
+
+        jdbc.update("update tasks set title = 'Renamed' where id = ?", taskId);
+        apply(first);
+        tasks.delete(owner, projectId, taskId);
+        assertFailed(second, "PRP-1 changed since this proposal. Ask the assistant again.");
+        assertFailed(subtask, "PRP-1 changed since this proposal. Ask the assistant again.");
+    }
+
+    @Test
     void warningsAreConfirmedOnTheCardAndWipLimitsOnlyWarn() {
         TaskResponse blocker = tasks.create(owner, projectId,
                 new CreateTaskRequest("Blocker", null, null, null, null, null, null, DAY, DAY));

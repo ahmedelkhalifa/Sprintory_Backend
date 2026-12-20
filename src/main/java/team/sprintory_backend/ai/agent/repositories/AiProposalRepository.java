@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import team.sprintory_backend.ai.agent.models.AiProposal;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +27,24 @@ public interface AiProposalRepository extends JpaRepository<AiProposal, UUID> {
     @Query("select p from AiProposal p where p.id = :id and p.projectId = :projectId and p.userId = :userId")
     Optional<AiProposal> lockByIdAndProjectIdAndUserId(@Param("id") UUID id, @Param("projectId") Long projectId,
                                                        @Param("userId") Long userId);
+
+    /** The proposals behind several chat messages, oldest first; other people's ids are left out. */
+    List<AiProposal> findByIdInAndProjectIdAndUserIdOrderByCreatedAt(Collection<UUID> ids, Long projectId,
+                                                                     Long userId);
+
+    /**
+     * Expires what a conversation's messages proposed, before it is deleted (docs/ai-docs.md §14.3). One
+     * statement, so a proposal applied or cancelled at the same time keeps that status.
+     */
+    @Modifying
+    @Query(value = """
+            update ai_proposals set status = 'EXPIRED'
+            where status = 'PENDING' and id in (
+                select cast(proposal.id as uuid) from ai_messages m
+                cross join lateral jsonb_array_elements_text(cast(m.proposal_ids as jsonb)) as proposal(id)
+                where m.conversation_id = :conversationId)
+            """, nativeQuery = true)
+    int expireOfConversation(@Param("conversationId") UUID conversationId);
 
     /** Stores the status that reads already show for proposals past their seven days. */
     @Modifying

@@ -19,6 +19,17 @@ import java.util.List;
  */
 public interface ProgressReportRepository extends Repository<Task, Long> {
 
+    /** Distinct live top-level tasks with recorded work changes, not raw history text. */
+    @Query(value = """
+            select count(distinct t.id) from tasks t join task_history h on h.task_id=t.id
+            where t.project_id=:projectId and t.parent_task_id is null and t.deleted_at is null
+              and h.occurred_at>=:fromAt and h.occurred_at<:toAt
+              and h.type in ('FIELD_CHANGED','SPRINT_SCOPE_CHANGED','CARRIED_OVER',
+                             'DEPENDENCY_ADDED','DEPENDENCY_REMOVED','RESTORED')
+            """, nativeQuery = true)
+    long changedTasks(@Param("projectId") Long projectId, @Param("fromAt") java.time.Instant fromAt,
+                      @Param("toAt") java.time.Instant toAt);
+
     @Query("""
             select new team.sprintory_backend.report.dto.ProgressGroupRow(
                 t.type, t.priority, a.id, concat(a.firstName, ' ', a.lastName), c.category,
