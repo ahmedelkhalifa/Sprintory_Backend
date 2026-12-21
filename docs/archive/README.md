@@ -1,0 +1,3 @@
+# Historical documentation archive
+
+These files were moved here from the previous documentation layout at source revision 14e14822c67fe06fd5b8be4847a615ff77b76944. They include original feature proposals, decisions, historical implementation notes, requirements, project-specific examples and the former root CLAUDE.md. They are preserved for provenance, not updated developer contracts. Some contain stale statements, section references or links based on the old directory location. Do not use their commands or example host values without rechecking the current source and deployment. Use the [canonical guide index](../README.md) instead.
