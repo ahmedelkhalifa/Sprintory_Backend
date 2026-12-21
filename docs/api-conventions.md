@@ -1,126 +1,34 @@
-# Sprintory — API and Git Conventions
+# Backend API and development conventions
 
-**Status:** Draft for team review  
-**Applies to:** Spring Boot REST backend and both GitHub repositories
+## 1. HTTP and resource identifiers
+REST controllers use /api/v1 with plural lower-case resource names; OAuth browser redirects, STOMP and framework Swagger routes are separate. Use the actual path and HTTP method from the [REST catalog](reference/README.md), including exact parameter names and conditional mappings. IDs are server-generated numeric identifiers in most resources; jobs, AI proposals and conversations may use UUIDs. A key, slug, UUID or token-like resource ID is not a substitute for authorization.
 
-This document defines a small, consistent set of conventions for our university project. Keep the implementation simple; only add rules when we actually need them.
+Typical success: 200 for reads/updates, 201 for creates, 202 for queued/accepted work, 204 for no body. Some endpoints intentionally return 200 with a domain result (e.g. proposal FAILED). Inspect each controller before assuming a status. Auth and downloads have special cookie/header behavior. Binary responses can return JSON errors—check status and media type first.
 
-## 1. API URLs and HTTP methods
+## 2. DTOs and paging
+Use request/response DTOs, camelCase fields, ISO timestamps (Instant) and ISO calendar dates (LocalDate); dates without times are not UTC instants. Jackson 3 uses tools.jackson.databind; Jackson annotations remain com.fasterxml.jackson.annotation. Request primitives cannot express omitted/null values: use wrapper types and default/validate in constructors. Validate at the controller with @Valid; when calling services from tools or internal code, validate the same DTO manually. PATCH request fields and explicit clear flags are operation-specific. Never expose database entities or secrets.
 
-- All backend endpoints start with `/api/v1` so future breaking changes can use another version.
-- Use plural resource names and lowercase, hyphenated URLs: `/api/v1/projects`, `/api/v1/projects/{projectId}/tasks`.
-- Use database-generated numeric IDs. Clients must not choose resource IDs.
-- Use HTTP methods according to their purpose:
+Pageable uses zero-based page, size default 20 and maximum 100; generic sort is removed by Pageables.withoutSort on standard lists. Endpoint-specific order/filter fields define order. Return the existing PageResponse, not arbitrary Spring Page serialization. API and DTO catalogs link the exact declarations. Swagger UI at /swagger-ui.html and JSON /v3/api-docs in development; disabled in production. Log in using the auth endpoint in Swagger (same-origin cookie), not a bearer header. New handlers need @Operation and @Tag from OpenApiConfig; declare explicit 201/202 for ResponseEntity and binary content where relevant. OpenApiDocsIntegrationTest validates docs wiring.
 
-| Method | Purpose | Example |
-| --- | --- | --- |
-| `GET` | Read resources | `GET /api/v1/projects/12` |
-| `POST` | Create a resource | `POST /api/v1/projects` |
-| `PUT` | Replace an entire resource (only when needed) | `PUT /api/v1/projects/12` |
-| `PATCH` | Update selected fields | `PATCH /api/v1/projects/12` |
-| `DELETE` | Delete a resource | `DELETE /api/v1/projects/12` |
-
-Typical success responses: `200 OK` for a read/update, `201 Created` for creation, and `204 No Content` for successful deletion. Do not return `200 OK` for a resource that does not exist.
-
-## 2. DTOs and JSON
-
-- Use separate DTOs for request and response bodies, for example `CreateProjectRequest`, `UpdateProjectRequest`, and `ProjectResponse`.
-- Controllers accept request DTOs, call services, and return response DTOs. Business rules belong in services.
-- Do not expose database entities directly through the public API.
-- Use `camelCase` JSON property names, for example `projectId` and `createdAt`.
-- Return timestamps in ISO 8601 format with a timezone (prefer UTC), for example `2026-10-19T12:30:00Z`.
-- Do not return passwords, password hashes, tokens, or internal-only fields in response DTOs.
-
-### Generated API documentation
-
-With the backend running locally, http://localhost:8080/swagger-ui.html lists every endpoint (not in production). It is generated from the controllers, so when you add one:
-
-- Give every endpoint a one-line `@Operation(summary = "...")`.
-- Give every controller a `@Tag(name = "...")` with a group from `OpenApiConfig`.
-- Add `@ApiResponse(responseCode = "201", useReturnTypeSchema = true)` when it answers `201` (or `202`) through `ResponseEntity`.
-
-A test fails when a summary or group is missing. Rules, permissions and error codes still belong in the feature's `docs/*-docs.md`.
-
-## 3. Input validation
-
-- Validate incoming request DTOs using Jakarta Bean Validation (`@Valid`, `@NotBlank`, `@NotNull`, etc.).
-- Reject invalid input with `400 Bad Request` and a useful, consistent error response.
-- Validate business rules in services as well; for example, reject assigning a task to someone without the necessary project access.
-- Never rely on frontend validation alone. The backend is responsible for enforcing the rules.
+## 3. Input validation, confirmation and transactions
+Services enforce tenant ownership, permissions and lifecycle, not UI controls. Use the existing service and calculators for imports, integration workers and assistant proposals. Reject malformed or cross-project identifiers before write. Use existing row/advisory locks for concurrency and database constraints as a backstop. Explicit domain confirmations are server-validated 409 responses; inspect details and ask the user before retry, preserving flags already confirmed. Do not retry blindly or introduce an alternate write path. Publish events transactionally and deliver after commit.
 
 ## 4. Standard error responses
-
-Use the same JSON shape across endpoints:
-
-```json
+Example JSON (validation):
+~~~json
 {
-  "timestamp": "2026-10-19T12:30:00Z",
+  "timestamp": "2026-12-21T12:00:00Z",
   "status": 400,
   "code": "VALIDATION_ERROR",
-  "message": "Request validation failed",
+  "message": "Request validation failed.",
   "path": "/api/v1/projects",
-  "fieldErrors": {
-    "name": "must not be blank"
-  }
+  "fieldErrors": {"name": "must not be blank"}
 }
-```
+~~~
+The envelope has timestamp, status, code, message, path; fieldErrors, cyclePath, openBlockers and conflicts appear when applicable. [ErrorResponse](../src/main/java/team/sprintory_backend/exceptionHandler/ErrorResponse.java), [ExceptionHandler](../src/main/java/team/sprintory_backend/exceptionHandler/ExceptionHandler.java) and the [error catalog](reference/errors.md) define the actual mappings. Use stable codes, not translated text for program logic. Status categories include 400 invalid input, 401 missing/failed authentication, 403 forbidden, 404 missing/invisible, 409 conflict/confirmation, 413 too large, 429 rate/budget, 500 unexpected, 503 unavailable. Do not disclose nested exception data or secrets. STOMP errors use the same shape and are sent to the sending session's error queue.
 
-`fieldErrors` is optional and appears only for field-specific validation failures. The rest of the fields should be present for every API error. Use stable machine-readable `code` values and safe human-readable messages. Do not expose stack traces or sensitive internal details to clients.
+## 5. Private projects and authentication
+Cookie authentication, credentialed CORS from exactly FRONTEND_URL, SameSite=Lax, Secure in production. For public invitation lookup/webhook/iCal, the purpose-specific access checks still apply. Workspace admins may manage projects outside membership but do not inherit VIEW_WORK; some sensitive features deliberately require actual membership and return 404. See [roles](roles-docs.md) and [authentication](auth-endpoints.md).
 
-| Status | When to use |
-| --- | --- |
-| `400 Bad Request` | Invalid JSON, invalid values, or validation failure |
-| `401 Unauthorized` | Request requires authentication and user is not authenticated |
-| `403 Forbidden` | Authenticated project member lacks permission for this operation |
-| `404 Not Found` | Resource does not exist **or is private and not visible to this user** |
-| `409 Conflict` | Request conflicts with existing data or state, such as a duplicate unique value |
-| `500 Internal Server Error` | Unexpected backend error (generic public message; details go to server logs) |
-
-## 5. Private projects and access control
-
-**All projects are private by default. There are no public/shared projects in the initial scope.**
-
-- Unauthenticated request to a protected endpoint → `401`.
-- Authenticated user requests a project they **do not belong to** → `404`, even if that project exists.
-- Authenticated project member tries an action prohibited by their role → `403`.
-- Missing project and inaccessible project must receive the same generic `404` response (for example, `RESOURCE_NOT_FOUND`, `Project not found`).
-- Enforce this consistently for project details, tasks, sprints, files, reports, and other nested resources. Collection/search endpoints must only return items the user may see.
-- Access checks must happen in the backend; hiding buttons or routes in React is not authorization.
-
-Example:
-
-```http
-GET /api/v1/projects/42
-```
-
-If project `42` does not exist **or** the authenticated user is not a member, return `404` in either case. Do not reveal in the error message whether the project exists.
-
-## 6. Git branches, Pull Requests, and scope
-
-Keep the frontend and backend in their **existing separate repositories**. `main` is the shared stable branch; do not develop directly on it.
-
-Before starting a task, update local `main` and create a new branch from it:
-
-```bash
-git checkout main
-git pull --ff-only origin main
-git switch -c pages/login_page  # frontend page example
-```
-
-Use the team's current naming scheme:
-
-| Work | Example branch |
-| --- | --- |
-| Frontend page | `pages/login_page` |
-| Backend feature | `features/auth_login` |
-| Bug fix | `fix/login_error` |
-| Documentation | `docs/api-conventions` |
-| CI configuration | `ci/backend-actions` |
-
-- One branch/PR per focused task where practical; reference the related Jira ticket in the PR description.
-- Push the branch and open a Pull Request against `main`.
-- Wait for GitHub Actions checks and the required teammate review before merging.
-- Do **not** fix unrelated bugs inside an assigned feature branch. Report them separately to avoid unrelated changes and merge conflicts.
-- Update documentation and tests when the change requires it.
-
-**Review note:** URL patterns, error JSON shape, additional branch prefixes, and DTO naming above are proposed conventions to confirm with team before treating them as final team standards.
+## 6. Changes and PRs
+Use a clean branch from latest main, feature/fix/docs-oriented prefix and related ticket, separate backend/frontend PRs. Update affected canonical docs in the same PR; record migration and test changes. Never edit a deployed migration. Run clean verify before review; keep production secrets out of screenshots, logs and commits. No formatter/linter plugin configured; readable code and small focused changes remain required.
