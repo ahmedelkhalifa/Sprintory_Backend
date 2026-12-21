@@ -13,6 +13,16 @@ public class ChatEventBroadcaster {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void afterCommit(ChatChanged changed) {
-        messaging.convertAndSend("/topic/projects/" + changed.projectId() + "/chat", changed);
+        String base = "/topic/projects/" + changed.projectId() + "/chat";
+        messaging.convertAndSend(base + "/channels/" + changed.channelId(), changed);
+        if (changed.defaultChannel()) messaging.convertAndSend(base, changed);
+        if (!"EDITED".equals(changed.type())) {
+            broadcastChannel(new ChatChannelChanged(changed.projectId(), changed.channelId()));
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void broadcastChannel(ChatChannelChanged changed) {
+        messaging.convertAndSend("/topic/projects/" + changed.projectId() + "/chat/channels", changed);
     }
 }

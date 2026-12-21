@@ -54,6 +54,24 @@ public class ChatStompController {
         chatService.delete(caller(principal).getUser(), projectId, request.messageId());
     }
 
+    @MessageMapping("/projects/{projectId}/chat/channels/{channelId}.send")
+    public void sendChannel(@DestinationVariable Long projectId, @DestinationVariable Long channelId,
+                            ChatMessageRequest request, Principal principal) {
+        chatService.send(caller(principal).getUser(), projectId, channelId, request.content());
+    }
+
+    @MessageMapping("/projects/{projectId}/chat/channels/{channelId}.edit")
+    public void editChannel(@DestinationVariable Long projectId, @DestinationVariable Long channelId,
+                            ChatEditRequest request, Principal principal) {
+        chatService.edit(caller(principal).getUser(), projectId, channelId, request.messageId(), request.content());
+    }
+
+    @MessageMapping("/projects/{projectId}/chat/channels/{channelId}.delete")
+    public void deleteChannel(@DestinationVariable Long projectId, @DestinationVariable Long channelId,
+                              ChatMessageIdRequest request, Principal principal) {
+        chatService.delete(caller(principal).getUser(), projectId, channelId, request.messageId());
+    }
+
     /**
      * Sends the refusal to {@code /user/queue/errors} of the sending session only, in the same
      * shape and with the same codes as the REST API (docs/api-conventions.md §4). Without this the
@@ -87,6 +105,9 @@ public class ChatStompController {
             return body(HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND, e.getMessage(), destination);
         }
         if (e instanceof team.sprintory_backend.project.exceptions.ProjectLifecycleConflictException) {
+            return body(HttpStatus.CONFLICT, ErrorCode.CONFLICT, e.getMessage(), destination);
+        }
+        if (e instanceof team.sprintory_backend.chat.exceptions.ChatChannelConflictException) {
             return body(HttpStatus.CONFLICT, ErrorCode.CONFLICT, e.getMessage(), destination);
         }
         if (e instanceof WorkspaceArchivedException) {

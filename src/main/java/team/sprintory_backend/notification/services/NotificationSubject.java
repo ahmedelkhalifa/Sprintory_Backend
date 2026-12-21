@@ -10,7 +10,16 @@ import team.sprintory_backend.workspace.models.Workspace;
  * What a notification is about and who caused it. Any part may be null: security notifications
  * have neither a workspace nor an actor. The snapshots stored on the notification come from here.
  */
-public record NotificationSubject(Workspace workspace, Project project, Task task, Sprint sprint, User actor) {
+public record NotificationSubject(Workspace workspace, Project project, Task task, Sprint sprint, User actor,
+                                  Long channelId, String channelName, Long messageId) {
+
+    public NotificationSubject(Workspace workspace, Project project, Task task, Sprint sprint, User actor) {
+        this(workspace, project, task, sprint, actor, null, null, null);
+    }
+
+    public static NotificationSubject chat(Project project, User actor, Long channelId, String channelName, Long messageId) {
+        return new NotificationSubject(project.getWorkspace(), project, null, null, actor, channelId, channelName, messageId);
+    }
 
     public static NotificationSubject task(Task task, User actor) {
         return new NotificationSubject(task.getProject().getWorkspace(), task.getProject(), task, null, actor);

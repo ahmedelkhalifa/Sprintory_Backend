@@ -52,6 +52,7 @@ public class NotificationService {
     private final ProjectAccess projectAccess;
     private final TaskRepository taskRepository;
     private final ApplicationEventPublisher events;
+    private final team.sprintory_backend.chat.repositories.ProjectChatMessageRepository chatMessages;
 
     // Not final: @Value on a final field with @RequiredArgsConstructor fails at startup.
     @Value("${app.notifications.retention-days}")
@@ -85,6 +86,10 @@ public class NotificationService {
         }
         if (subject.sprint() != null) {
             notification.sprintId(subject.sprint().getId()).sprintName(subject.sprint().getName());
+        }
+        if (subject.channelId() != null) {
+            notification.chatChannelId(subject.channelId()).chatChannelName(subject.channelName())
+                    .chatMessageId(subject.messageId());
         }
         if (subject.actor() != null) {
             notification.actorId(subject.actor().getId())
@@ -137,6 +142,18 @@ public class NotificationService {
         if (notification.getSprintId() != null) {
             projectAccess.requireVisible(notification.getProjectId(), user);
             return NotificationTargetResponse.sprint(workspaceId, notification.getProjectId(), notification.getSprintId());
+        }
+        if (notification.getChatChannelId() != null) {
+            try {
+                projectAccess.requireMember(notification.getProjectId(), user, ProjectPermission.VIEW_WORK);
+            } catch (AccessDeniedException e) {
+                throw new ResourceNotFoundException("Chat message not found.");
+            }
+            chatMessages.findByIdAndProjectIdAndChannelId(notification.getChatMessageId(),
+                    notification.getProjectId(), notification.getChatChannelId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Chat message not found."));
+            return NotificationTargetResponse.chat(workspaceId, notification.getProjectId(),
+                    notification.getChatChannelId(), notification.getChatMessageId());
         }
         if (notification.getProjectId() != null) {
             projectAccess.requireVisible(notification.getProjectId(), user);

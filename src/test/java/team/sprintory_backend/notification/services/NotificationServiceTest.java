@@ -72,7 +72,8 @@ class NotificationServiceTest {
         projectAccess = mock(ProjectAccess.class);
         taskRepository = mock(TaskRepository.class);
         events = mock(ApplicationEventPublisher.class);
-        service = new NotificationService(repository, userRepository, projectAccess, taskRepository, events);
+        service = new NotificationService(repository, userRepository, projectAccess, taskRepository, events,
+                mock(team.sprintory_backend.chat.repositories.ProjectChatMessageRepository.class));
         when(userRepository.getReferenceById(17L)).thenReturn(recipient);
         when(repository.save(any(Notification.class))).thenAnswer(call -> call.getArgument(0));
 

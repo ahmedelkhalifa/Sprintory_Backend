@@ -56,6 +56,7 @@ class NotificationEmailsTest {
         ReflectionTestUtils.setField(emails, "frontendUrl", "http://front");
         ReflectionTestUtils.setField(emails, "taskPath", "/w/{workspaceId}/projects/{projectId}/tasks/{taskKey}");
         ReflectionTestUtils.setField(emails, "projectPath", "/projects/{projectId}");
+        ReflectionTestUtils.setField(emails, "chatPath", "/workspaces/{workspaceId}/projects/{projectId}/chat?channelId={channelId}&messageId={messageId}");
         ReflectionTestUtils.setField(emails, "preferencesPath", "/settings/notifications");
         when(users.findById(17L)).thenReturn(Optional.of(ada));
 
@@ -142,6 +143,18 @@ class NotificationEmailsTest {
 
         verify(users).findById(99L);
         verifyNoInteractions(outbox);
+    }
+
+    @Test
+    void aChannelMentionEmailLinksToItsMessage() {
+        emails.queue(17L, NotificationType.MENTIONED,
+                NotificationSubject.chat(project, damir, 9L, "Development", 123L),
+                "Mentioned in #Development", "Standup?");
+        RenderedEmail email = queued();
+        assertEquals("[Sprintory] You were mentioned in #Development in Mobile App", email.subject());
+        assertTrue(email.plainText().contains("http://front/workspaces/4/projects/15/chat?channelId=9&messageId=123"),
+                email.plainText());
+        assertTrue(email.html().contains("Open chat"));
     }
 
     @Test

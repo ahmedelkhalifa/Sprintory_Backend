@@ -132,8 +132,14 @@ public class NotificationListener {
     /** A chat has no task: the notification is about the project and opens it. */
     @EventListener
     public void on(ProjectChatMentioned event) {
-        deliver(NotificationType.MENTIONED, NotificationSubject.project(event.project(), event.actor()),
-                event.userIds(), NotificationMessages.mentionedInChat(event.actor(), event.project()),
+        NotificationSubject subject = event.channelId() == null
+                ? NotificationSubject.project(event.project(), event.actor())
+                : NotificationSubject.chat(event.project(), event.actor(), event.channelId(),
+                        event.channelName(), event.messageId());
+        String text = event.channelId() == null
+                ? NotificationMessages.mentionedInChat(event.actor(), event.project())
+                : NotificationMessages.mentionedInChat(event.actor(), event.project(), event.channelName());
+        deliver(NotificationType.MENTIONED, subject, event.userIds(), text,
                 NotificationMessages.excerpt(event.plainText()));
     }
 

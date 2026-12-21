@@ -32,6 +32,9 @@ public class NotificationEmails {
     private String frontendUrl;
     @Value("${app.notifications.task-path}")
     private String taskPath;
+    @Value("${app.notifications.chat-path}")
+    private String chatPath;
+
     @Value("${app.notifications.project-path}")
     private String projectPath;
     @Value("${app.notifications.preferences-path}")
@@ -78,6 +81,8 @@ public class NotificationEmails {
             // A retro card mention (PMP-44) has a sprint; a chat mention (PMP-137) only a project.
             case MENTIONED -> subject.task() != null ? task(subject) + ": you were mentioned"
                     : subject.sprint() != null ? "You were mentioned in a retrospective in " + subject.project().getName()
+                    : subject.channelId() != null ? "You were mentioned in #" + subject.channelName()
+                    + " in " + subject.project().getName()
                     : "You were mentioned in the " + subject.project().getName() + " chat";
             case PROJECT_MEMBER_ADDED -> "You were added to " + subject.project().getName();
             case PROJECT_HANDOVER_READY -> "Handover export ready: " + subject.project().getName();
@@ -111,6 +116,7 @@ public class NotificationEmails {
 
     private static String actionLabel(NotificationSubject subject) {
         if (subject.task() != null) return "Open task";
+        if (subject.channelId() != null) return "Open chat";
         if (subject.project() != null) return "Open project";
         return "Open Sprintory";
     }
@@ -121,6 +127,11 @@ public class NotificationEmails {
             return frontendUrl + fill(taskPath, subject)
                     .replace("{taskId}", String.valueOf(subject.task().getId()))
                     .replace("{taskKey}", subject.task().getKey());
+        }
+        if (subject.channelId() != null) {
+            return frontendUrl + fill(chatPath, subject)
+                    .replace("{channelId}", String.valueOf(subject.channelId()))
+                    .replace("{messageId}", String.valueOf(subject.messageId()));
         }
         if (subject.project() != null) {
             return frontendUrl + fill(projectPath, subject);
