@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import team.sprintory_backend.ai.agent.dto.CreateProposalRequest;
 import team.sprintory_backend.ai.agent.dto.CreateProposalRequest.Parameters;
 import team.sprintory_backend.ai.agent.dto.ProposalResponse;
+import team.sprintory_backend.ai.agent.proposals.management.ReorderBacklogAction;
 import team.sprintory_backend.ai.agent.tools.AgentRun;
 import team.sprintory_backend.ai.agent.tools.AiToolContext;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
@@ -29,8 +30,17 @@ public class InsightProposals {
     private final TaskApiService tasks;
     private final ProposalService proposals;
     private final UpdateTasksAction updateTasks;
+    private final ReorderBacklogAction reorderBacklog;
 
     public ProposalResponse create(User user, Long projectId, CreateProposalRequest request) {
+        if ("REPRIORITIZE_TASK".equals(request.type())) {
+            AiToolContext context = new AiToolContext(user,
+                    projectAccess.requireMember(projectId, user, ProjectPermission.MANAGE_BACKLOG), new AgentRun());
+            Parameters parameters = request.parameters();
+            if (!"TOP".equals(parameters.position())) throw new BadRequestException("Only TOP is a suggested backlog position.");
+            return proposals.create(context, reorderBacklog, List.of(new ReorderBacklogAction.Item(
+                    required(parameters.taskId(), "taskId"), ReorderBacklogAction.Position.TOP, null)));
+        }
         AiToolContext context = new AiToolContext(user,
                 projectAccess.requireMember(projectId, user, ProjectPermission.EDIT_TASKS), new AgentRun());
         Parameters parameters = request.parameters();

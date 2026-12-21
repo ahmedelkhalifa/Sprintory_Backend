@@ -448,3 +448,13 @@ Contract: `docs/ai-docs.md` §6 (tools), §7 (proposals) and §11 (agent, limits
 - The stored JSON uses the records in `ProposalResponse` and the actions' `Item`s: renaming a field breaks proposals that are still pending.
 - The model writes plain text; only `ProposalText` turns it into TipTap JSON (`@[7]` is a mention).
 - `InsightProposals` applies only `SET_PRIORITY`, `RAISE_TASK_PRIORITY` and `REASSIGN_TASK`. Applying and insight actions use no LLM and work with the assistant turned off.
+
+
+## Project planning and management proposals (PMP-201)
+
+**`docs/ai-docs.md` §16 is the contract.** Typed management handlers/tools live in `ai/agent/proposals/management/`; the `MANAGEMENT_BATCH` wrapper delegates to a strict allowlist of existing typed handlers. No new migration: reuse V39/V41.
+
+- Every write goes through the normal domain service as the caller, with project-bound IDs and a fresh permission check. Only the authorized `REOPEN_PROJECT` is offered in a closed project of an active workspace; none are offered in an archived workspace. Never bypass a service with direct repository writes.
+- Complete cards use the existing rollback dry run; incomplete single-item cards record only required `preview.items[].inputs` choices/text. Apply accepts exactly those fields, rechecks them and the stored expected facts, then uses the normal service. Never accept arbitrary replacements for the immutable proposal parameters.
+- Management batches are atomic and require all items; destructive operations are single and typed confirmation is checked again at Apply. Compound sprint/retro plans are bounded to 20 operations. Normal confirmation exceptions leave cards PENDING.
+- `ChangeSource.ASSISTANT` still wraps only the real apply. Read lookups are bounded and project-scoped; no emails or other members' private time entries reach the model. The same normal services supply cycle/daily-limit/last-manager errors and allocation warnings.
