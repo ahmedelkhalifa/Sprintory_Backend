@@ -223,7 +223,7 @@ As of 6 Nov 2026 (merged to `main`; the subtask and chat rows come from the refa
 | Mentions in task descriptions (TipTap JSON required, new mentions publish `Mentioned`) | Done; `TaskApiServiceTest`, and `MentionIntegrationTest` end to end on PostgreSQL: one notification per person, editing notifies only new people, outsiders and plain text refused |
 | Mentions in comments | Done; `CommentServiceTest`, `CommentIntegrationTest` on PostgreSQL |
 | Mentions in subtask descriptions (PMP-132) | Done (6 Nov 2026); shared with tasks through `task/services/TaskContent`. `SubtaskServiceTest`, `TaskHistoryIntegrationTest` on PostgreSQL |
-| Mentions in project chat (PMP-137) | Done (6 Nov 2026); `ChatService` publishes `ProjectChatMentioned`, which notifies about the project. `ChatServiceTest`, `NotificationListenerTest`, `MentionIntegrationTest` end to end on PostgreSQL |
+| Mentions in project chat (PMP-137) | Done (6 Nov 2026); `ChatService` publishes `ProjectChatMentioned`, which notifies about the channel and message (legacy notifications refer to the project). `ChatServiceTest`, `NotificationListenerTest`, `MentionIntegrationTest` end to end on PostgreSQL |
 | Notifications listener for `MENTIONED` | Done (PMP-113) |
 | Frontend (PMP-138) and acceptance test (PMP-140) | Not started |
 
