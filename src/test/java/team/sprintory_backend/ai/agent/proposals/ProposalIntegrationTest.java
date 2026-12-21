@@ -4,13 +4,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
 import team.sprintory_backend.AbstractIntegrationTest;
+import team.sprintory_backend.ai.agent.proposals.management.DeleteTaskAction;
 import team.sprintory_backend.ai.agent.dto.ApplyProposalRequest;
 import team.sprintory_backend.ai.agent.dto.CreateProposalRequest;
 import team.sprintory_backend.ai.agent.dto.ProposalResponse;
@@ -56,6 +54,8 @@ import team.sprintory_backend.workspace.repositories.WorkspaceRepository;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -67,31 +67,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * the dry run, the apply and the stored failure are transactions of their own, so the workspace is deleted after.
  */
 @TestPropertySource(properties = "spring.ai.model.chat=fake")
-@Import(ProposalIntegrationTest.DestructiveAction.class)
 class ProposalIntegrationTest extends AbstractIntegrationTest {
-
-    /** The real destructive actions come with PMP-201; this one proves the typed text. */
-    @TestConfiguration(proxyBeanMethods = false)
-    static class DestructiveAction {
-        record Item(Long taskId) { }
-
-        @Bean ProposalAction<Item> deleteTaskAction(TaskApiService tasks) {
-            return new ProposalAction<>() {
-                public String type() { return "TEST_DELETE"; }
-                public Class<Item> itemType() { return Item.class; }
-                public String summary(List<DescribedItem> items) { return "Delete a task"; }
-                public DescribedItem describe(AiToolContext context, Item item) {
-                    String key = tasks.get(context.user(), context.projectId(), item.taskId()).key();
-                    return new DescribedItem(new ProposalResponse.PreviewItem(key,
-                            List.of(new Change("task", key, null))), DescribedItem.Expected.NOTHING, null, key);
-                }
-                public Applied apply(AiToolContext context, Item item, Set<ConfirmationType> confirmed) {
-                    tasks.delete(context.user(), context.projectId(), item.taskId());
-                    return new Applied(null, null);
-                }
-            };
-        }
-    }
 
     private static final LocalDate DAY = LocalDate.of(2027, 3, 1);
     private static final ApplyProposalRequest ALL = new ApplyProposalRequest(null, null, null);
@@ -100,11 +76,13 @@ class ProposalIntegrationTest extends AbstractIntegrationTest {
     @Autowired InsightProposals insightProposals;
     @Autowired CreateTasksAction createTasks;
     @Autowired UpdateTasksAction updateTasks;
-    @Autowired ProposalAction<DestructiveAction.Item> deleteTask;
+    @Autowired DeleteTaskAction deleteTask;
     @Autowired AgentService agent;
     @Autowired AiToolRegistry registry;
     @Autowired FakeChatModel fake;
     @Autowired TaskApiService tasks;
+    @Autowired team.sprintory_backend.timelog.services.TimeEntryService timeEntries;
+    @Autowired team.sprintory_backend.retro.services.RetroService retros;
     @Autowired SubtaskService subtasks;
     @Autowired DependencyService dependencies;
     @Autowired SprintService sprints;
@@ -291,7 +269,7 @@ class ProposalIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aDestructiveProposalNeedsItsTypedText() {
         long taskId = task("Doomed").id();
-        ProposalResponse proposal = create(deleteTask, new DestructiveAction.Item(taskId));
+        ProposalResponse proposal = create(deleteTask, new DeleteTaskAction.Item(taskId));
         assertTrue(proposal.destructive());
 
         assertThrows(BadRequestException.class, () -> proposals.apply(owner, projectId, proposal.id(),
@@ -374,6 +352,168 @@ class ProposalIntegrationTest extends AbstractIntegrationTest {
         proposals.apply(dev, scrum, back.id(), ALL);
         assertEquals(1, count("select count(*) from tasks where id = ? and sprint_id is null "
                 + "and milestone_id is null", first));
+    }
+
+    @Test
+    void managementBacklogOrderAndPlanSprintUseRealServices() {
+        projectId = project("PLN", ProjectTemplate.SCRUM);
+        projectService.setRoles(owner, projectId, owner.getId(), Set.of(ProjectRole.PROJECT_MANAGER,
+                ProjectRole.PRODUCT_OWNER, ProjectRole.SCRUM_MASTER));
+        long a = task("A").id(), b = task("B").id(), c = task("C").id();
+        var before = backlogIds();
+        var reorder = ask("reorder_backlog", "{\"items\":[{\"taskId\":"+c+",\"position\":\"TOP\"},"
+                +"{\"taskId\":"+b+",\"position\":\"TOP\"}]}");
+        assertEquals(before, backlogIds());
+        assertTrue(reorder.allItemsRequired());
+        assertThrows(BadRequestException.class, () -> proposals.apply(owner, projectId, reorder.id(), ticked(0)));
+        apply(reorder);
+        assertEquals(List.of(c,b,a), backlogIds());
+
+        var plan = ask("plan_sprint", "{\"items\":[{\"name\":\"Sprint 6\",\"goal\":\"Finish login\",\"highestPriorityCount\":2}]}");
+        assertTrue(sprints.list(owner, projectId).isEmpty());
+        assertTrue(plan.preview().items().get(0).changes().stream().anyMatch(x -> x.field().equals("start") && x.proposed()!=null));
+        apply(plan);
+        var sprint = sprints.list(owner, projectId).get(0);
+        assertEquals("Sprint 6", sprint.name());
+        assertEquals("Finish login", sprint.goal());
+        assertEquals(List.of(c,b), sprint.taskIds());
+        assertEquals(List.of(a), backlogIds());
+    }
+
+    @Test
+    void sprintClosureAsksForInputsAndEarlyConfirmationThenRetroIsAtomic() {
+        projectId = project("SPR", ProjectTemplate.SCRUM);
+        projectService.setRoles(owner, projectId, owner.getId(), Set.of(ProjectRole.PROJECT_MANAGER, ProjectRole.SCRUM_MASTER));
+        long taskId = task("Unfinished").id();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        long sprintId = sprints.create(owner, projectId, new SprintRequest("Sprint 5", "Goal", null,
+                today.minusDays(1), today.plusDays(2))).id();
+        sprints.move(owner,projectId,new team.sprintory_backend.sprint.dto.MoveSprintTaskRequest(taskId,sprintId,null));
+        sprints.start(owner,sprintId,new team.sprintory_backend.sprint.dto.StartSprintRequest(null,null,null));
+        var proposal = ask("close_sprint", "{\"items\":[{\"sprintId\":"+sprintId+"}]}");
+        assertEquals(Set.of("goalAchieved","destination"), proposal.preview().items().get(0).inputs().stream()
+                .map(ProposalResponse.InputField::name).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(confirmations(proposal).contains(ConfirmationType.EARLY_SPRINT_CLOSE));
+        assertThrows(BadRequestException.class, () -> proposals.apply(owner,projectId,proposal.id(),ALL));
+        assertEquals(team.sprintory_backend.sprint.models.SprintStatus.ACTIVE,sprints.get(owner,sprintId).status());
+        var applied=proposals.apply(owner,projectId,proposal.id(),new ApplyProposalRequest(null,
+                Set.of(ConfirmationType.EARLY_SPRINT_CLOSE),null,Map.of("goalAchieved","NO","destination","BACKLOG")));
+        assertEquals(ProposalStatus.APPLIED,applied.status(),applied.failureReason());
+        assertNull(tasks.get(owner,projectId,taskId).sprintId());
+        assertEquals("BACKLOG",applied.results().get(0).inputs().get("destination"));
+        var retro=ask("open_retro","{\"items\":[{\"sprintId\":"+sprintId+",\"cards\":["
+                +"{\"column\":\"WENT_WELL\",\"body\":\"Clear goal\"},{\"column\":\"TO_IMPROVE\",\"body\":\"Estimate earlier\"}]}]}");
+        assertNull(sprints.get(owner,sprintId).retroId());
+        apply(retro);
+        assertEquals(2,retros.get(owner,sprints.get(owner,sprintId).retroId()).items().size());
+    }
+
+    @Test
+    void destructiveTaskToolRequiresExactConfirmationAndRestoresCascade() {
+        long id=task("Parent").id();
+        apply(ask("create_subtasks","{\"parent\":\"PRP-1\",\"subtasks\":[{\"title\":\"Child\"}]}"));
+        var deletion=ask("delete_task","{\"items\":[{\"taskId\":"+id+"}]}");
+        assertTrue(deletion.destructive());
+        assertEquals("PRP-1",deletion.confirmationText());
+        assertTrue(deletion.preview().items().get(0).changes().stream().anyMatch(x -> x.field().equals("subtasks") && x.current().contains("Child")));
+        assertEquals(List.of("Parent","Child"),titles());
+        assertThrows(BadRequestException.class, () -> proposals.apply(owner,projectId,deletion.id(),new ApplyProposalRequest(null,null,"PRP-2")));
+        assertEquals(ProposalStatus.APPLIED,proposals.apply(owner,projectId,deletion.id(),new ApplyProposalRequest(null,null," prp-1 ")).status());
+        assertTrue(titles().isEmpty());
+        var restore=ask("restore_task","{\"items\":[{\"taskId\":"+id+"}]}");
+        assertFalse(restore.destructive());
+        apply(restore);
+        assertEquals(List.of("Parent","Child"),titles());
+    }
+
+    @Test
+    void columnDeletionNeedsAUserSelectedTargetAndTypedName() {
+        long taskId=task("Work").id(), progress=column("In Progress"), todo=column("To Do");
+        apply(create(updateTasks,status(taskId,progress)));
+        var deletion=ask("delete_board_column","{\"items\":[{\"columnId\":"+progress+"}]}");
+        assertTrue(deletion.destructive());
+        assertEquals("In Progress",deletion.confirmationText());
+        assertEquals("targetColumnId",deletion.preview().items().get(0).inputs().get(0).name());
+        assertThrows(BadRequestException.class, () -> proposals.apply(owner,projectId,deletion.id(),
+                new ApplyProposalRequest(null,null,"In Progress",Map.of("targetColumnId","999999"))));
+        var applied=proposals.apply(owner,projectId,deletion.id(),new ApplyProposalRequest(null,null," in progress ",
+                Map.of("targetColumnId",Long.toString(todo))));
+        assertEquals(ProposalStatus.APPLIED,applied.status(),applied.failureReason());
+        assertEquals(todo,tasks.get(owner,projectId,taskId).statusId());
+    }
+
+    @Test
+    void dependencyCycleAppearingAfterPreviewFailsWithNormalPath() {
+        long a=task("A").id(), b=task("B").id();
+        var link=ask("add_dependency","{\"items\":[{\"blockerId\":"+a+",\"blockedId\":"+b+"}]}");
+        dependencies.add(owner,b,new DependencyCreateRequest(b,a));
+        var failed=proposals.apply(owner,projectId,link.id(),ALL);
+        assertEquals(ProposalStatus.FAILED,failed.status());
+        assertTrue(failed.failureReason().contains("cycle"),failed.failureReason());
+        assertTrue(failed.failureReason().contains("PRP-1") && failed.failureReason().contains("PRP-2"));
+        assertTrue(dependencies.get(owner,a).blocks().isEmpty());
+    }
+
+    @Test
+    void mixedManagementBatchRollsBackWhenSecondActionExceedsDailyTimeLimit() {
+        long taskId=task("Work").id();
+        long milestoneId=milestones.create(owner,projectId,new MilestoneRequest("Beta",DAY,null)).id();
+        LocalDate today=LocalDate.now();
+        var batch=ask("management_batch","{\"items\":[{\"actionType\":\"LINK_MILESTONE_TASKS\",\"parameters\":{\"taskId\":"+taskId+",\"milestoneId\":"+milestoneId+"}},"
+                +"{\"actionType\":\"LOG_TIME\",\"parameters\":{\"taskId\":"+taskId+",\"workDate\":\""+today+"\",\"minutes\":120}}]}");
+        assertNull(tasks.get(owner,projectId,taskId).milestone());
+        assertTrue(timeEntries.mine(owner,taskId,true).isEmpty());
+        timeEntries.create(owner,taskId,new team.sprintory_backend.timelog.dto.TimeEntryRequest(today,1380,null));
+        var failed=proposals.apply(owner,projectId,batch.id(),ALL);
+        assertEquals(ProposalStatus.FAILED,failed.status());
+        assertTrue(failed.failureReason().contains("24"),failed.failureReason());
+        assertNull(tasks.get(owner,projectId,taskId).milestone());
+        assertEquals(1,timeEntries.mine(owner,taskId,true).size());
+    }
+
+    @Test
+    void closedProjectOffersOnlyReopenWriteToolAndReopensThroughLifecycleService() {
+        var archive=ask("archive_project","{\"items\":[{}]}");
+        assertTrue(archive.destructive());
+        var archived=proposals.apply(owner,projectId,archive.id(),new ApplyProposalRequest(null,null,"PRP"));
+        assertEquals(ProposalStatus.APPLIED,archived.status(),archived.failureReason());
+        var names=registry.callbacksFor(projectAccess.requireMember(projectId,owner,ProjectPermission.VIEW_WORK))
+                .stream().map(t -> t.getToolDefinition().name()).toList();
+        assertTrue(names.contains("reopen_project"));
+        assertFalse(names.contains("delete_task"));
+        assertFalse(names.contains("create_tasks"));
+        assertFalse(names.contains("management_batch"));
+        var reopen=ask("reopen_project","{\"items\":[{}]}");
+        assertFalse(reopen.destructive());
+        apply(reopen);
+        assertEquals(team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE,
+                projects.findById(projectId).orElseThrow().getLifecycleStatus());
+    }
+
+    @Test
+    void managementPermissionsAndKanbanWipLimit() {
+        var viewerNames=registry.callbacksFor(projectAccess.requireMember(projectId,viewer,ProjectPermission.VIEW_WORK))
+                .stream().map(t->t.getToolDefinition().name()).toList();
+        assertFalse(viewerNames.contains("management_batch"));
+        assertFalse(viewerNames.contains("delete_task"));
+        assertFalse(viewerNames.contains("log_time"));
+        var ownerNames=registry.callbacksFor(projectAccess.requireMember(projectId,owner,ProjectPermission.VIEW_WORK))
+                .stream().map(t->t.getToolDefinition().name()).toList();
+        assertFalse(ownerNames.contains("plan_sprint"));
+        long progress=column("In Progress");
+        apply(ask("edit_board_column","{\"items\":[{\"columnId\":"+progress+",\"wipLimit\":3}]}"));
+        assertEquals(3,count("select wip_limit from project_board_columns where id=?",progress));
+        long scrum=project("SMX",ProjectTemplate.SCRUM);
+        addToProject(scrum,dev,ProjectRole.SCRUM_MASTER);
+        var sm=registry.callbacksFor(projectAccess.requireMember(scrum,dev,ProjectPermission.VIEW_WORK))
+                .stream().map(t->t.getToolDefinition().name()).toList();
+        assertTrue(sm.contains("close_sprint"));
+        assertFalse(sm.contains("cancel_sprint"));
+    }
+
+    private List<Long> backlogIds() {
+        return jdbc.queryForList("select id from tasks where project_id=? and sprint_id is null and parent_task_id is null "
+                + "and deleted_at is null order by backlog_rank,id",Long.class,projectId);
     }
 
     /** The model calls one write tool; returns the proposal it left. */

@@ -123,6 +123,16 @@ public class SprintService {
         return response(sprint);
     }
 
+    /** The same dates as creating a sprint, for a proposal that must display fixed dates before Apply. */
+    @Transactional(readOnly = true)
+    public List<LocalDate> previewCreateDates(User actor, Long projectId, LocalDate start, LocalDate end) {
+        Project project = access.requireMember(projectId, actor, ProjectPermission.MANAGE_SPRINTS).project();
+        ensureScrum(project);
+        LocalDate[] dates = createDates(project, start, end);
+        validateDates(projectId, null, dates[0], dates[1]);
+        return List.of(dates[0], dates[1]);
+    }
+
     @Transactional
     public SprintResponse create(User actor, Long projectId, SprintRequest request) {
         Project project = writable(actor, projectId, ProjectPermission.MANAGE_SPRINTS);

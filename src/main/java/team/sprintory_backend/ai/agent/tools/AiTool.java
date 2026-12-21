@@ -26,5 +26,11 @@ public interface AiTool<I> {
 
     Class<I> inputType();
 
+    default boolean available(team.sprintory_backend.project.services.ProjectAccessResult access) {
+        return access.can(requiredPermission()) && (kind() == ToolKind.READ
+                || (access.project().getLifecycleStatus() == team.sprintory_backend.project.models.ProjectLifecycleState.ACTIVE
+                    && !access.project().getWorkspace().isArchived()));
+    }
+
     ToolResult execute(AiToolContext context, I input);
 }

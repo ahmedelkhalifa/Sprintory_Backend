@@ -34,7 +34,7 @@ public class ProposalController {
     private final InsightProposals insightProposals;
 
     @PostMapping
-    @Operation(summary = "Turn an insight's suggested action into a proposal [EDIT_TASKS]")
+    @Operation(summary = "Turn an insight's suggested action into a proposal [EDIT_TASKS or MANAGE_BACKLOG]")
     @ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     public ResponseEntity<ProposalResponse> create(@PathVariable Long projectId,
                                                    @Valid @RequestBody CreateProposalRequest request,

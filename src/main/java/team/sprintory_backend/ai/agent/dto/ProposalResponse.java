@@ -17,12 +17,31 @@ public record ProposalResponse(UUID id, Long projectId, ProposalStatus status, S
                                Map<String, Object> parameters, Preview preview, boolean destructive,
                                String confirmationText, List<Confirmation> confirmations,
                                List<InsightSource> sources, String failureReason, List<Result> results,
-                               Instant createdAt, Instant expiresAt) {
+                               Instant createdAt, Instant expiresAt, boolean allItemsRequired) {
 
     /** One {@link PreviewItem} per entry of {@code parameters.items}, in the same order. */
     public record Preview(String summary, List<PreviewItem> items) { }
 
-    public record PreviewItem(String label, List<Change> changes) { }
+    public record PreviewItem(String label, List<Change> changes, List<InputField> inputs) {
+        public PreviewItem {
+            inputs = inputs == null ? List.of() : List.copyOf(inputs);
+        }
+
+        public PreviewItem(String label, List<Change> changes) {
+            this(label, changes, List.of());
+        }
+    }
+
+    public enum InputKind { TEXT, SELECT }
+
+    public record Choice(String value, String label) { }
+
+    /** Required inputs supplied by the user on the card, never model-generated at Apply. */
+    public record InputField(String name, String label, InputKind kind, Integer maxLength, List<Choice> choices) {
+        public InputField {
+            choices = choices == null ? List.of() : List.copyOf(choices);
+        }
+    }
 
     /** Plain text as a person reads it. {@code current} is null for an empty field and for something new. */
     public record Change(String field, String current, String proposed) {
@@ -42,5 +61,13 @@ public record ProposalResponse(UUID id, Long projectId, ProposalStatus status, S
     public record Confirmation(ConfirmationType type, String message) { }
 
     /** {@code item} is the position in the preview; {@code warning} is a soft one, like a WIP limit. */
-    public record Result(Integer item, InsightSource source, String warning) { }
+    public record Result(Integer item, InsightSource source, String warning, Map<String, String> inputs) {
+        public Result {
+            inputs = inputs == null ? Map.of() : Map.copyOf(inputs);
+        }
+
+        public Result(Integer item, InsightSource source, String warning) {
+            this(item, source, warning, Map.of());
+        }
+    }
 }
