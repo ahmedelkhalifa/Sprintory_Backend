@@ -87,6 +87,8 @@ public class ProposalService {
         if (items.isEmpty() || items.size() > MAX_ITEMS) {
             throw new BadRequestException("A proposal needs 1 to " + MAX_ITEMS + " items.");
         }
+        items = action.prepare(context, List.copyOf(items));
+        if (items.isEmpty() || items.size() > MAX_ITEMS) throw new BadRequestException("Invalid proposal batch.");
         Set<ConfirmationType> needed = EnumSet.noneOf(ConfirmationType.class);
         List<DescribedItem> described = dryRun(context, action, items, needed);
         String confirmationText = described.get(0).confirmationText();
@@ -173,14 +175,20 @@ public class ProposalService {
         }
         requireTypedText(proposal, request.confirmationText());
         Set<Integer> selected = selected(proposal, request.items());
+        ProposalAction<?> action = actions.get(proposal.getActionType());
+        if (action == null) throw new BadRequestException("This action is no longer available.");
+        if (action.allItemsRequired() && selected.size() != preview(proposal).items().size()) {
+            throw new BadRequestException("Apply every item in this management proposal together.");
+        }
 
+        Map<String, String> inputs = validateInputs(proposal, request.inputs());
         AiToolContext context = new AiToolContext(user, access, new AgentRun());
         List<Result> results = new ArrayList<>();
         try {
-            projectAccess.requireWritable(access);
+            if (!action.permitsClosedProject()) projectAccess.requireWritable(access);
             ChangeSource.ASSISTANT.during(() -> results.addAll(
                     applySelected(context, actions.get(proposal.getActionType()), proposal, selected,
-                            request.confirmations())));
+                            request.confirmations(), inputs)));
         } catch (RuntimeException e) {
             if (!ProposalRefusedException.isRefusal(e)) throw e;
             throw new ProposalRefusedException(e instanceof AccessDeniedException
@@ -204,12 +212,14 @@ public class ProposalService {
     /**
      * Runs the real change in a transaction that is always rolled back, so wrong values are found by the rules
      * that already exist. Each confirmation a service asks for is added to {@code needed} and the run repeats.
+     * An incomplete single-item card instead records the permitted inputs; it is validated at Apply.
      */
     private <I> List<DescribedItem> dryRun(AiToolContext context, ProposalAction<I> action, List<I> items,
                                            Set<ConfirmationType> needed) {
         while (true) {
             try {
                 return transactions.execute(status -> {
+                    projects.lockById(context.projectId());
                     List<DescribedItem> described = new ArrayList<>();
                     Set<String> changed = new HashSet<>();
                     for (int i = 0; i < items.size(); i++) {
@@ -221,8 +231,16 @@ public class ProposalService {
                         }
                         described.add(item);
                     }
-                    for (int i = 0; i < items.size(); i++) {
-                        applyItem(context, action, items, i, described.get(i).preview().label(), needed);
+                    boolean awaitingInput = described.stream().anyMatch(d -> !d.preview().inputs().isEmpty());
+                    if (awaitingInput) {
+                        // No guessed input or trial mutation. The ordinary service validates the completed
+                        // request at Apply, and its normal confirmation errors keep the draft pending.
+                        if (items.size() != 1) throw new BadRequestException("Complete this card on its own.");
+                        needed.addAll(action.draftConfirmations(context, items.get(0)));
+                    } else {
+                        for (int i = 0; i < items.size(); i++) {
+                            applyItem(context, action, items, i, described.get(i).preview().label(), needed);
+                        }
                     }
                     status.setRollbackOnly();
                     return described;
@@ -252,7 +270,8 @@ public class ProposalService {
 
     /** Compares every ticked item with the live data before the first one changes anything. */
     private <I> List<Result> applySelected(AiToolContext context, ProposalAction<I> action, AiProposal proposal,
-                                           Set<Integer> selected, Set<ConfirmationType> confirmed) {
+                                           Set<Integer> selected, Set<ConfirmationType> confirmed,
+                                           Map<String, String> inputs) {
         List<I> items = list(mapper.readTree(proposal.getParameters()).get("items"), action.itemType());
         List<DescribedItem.Expected> expected = list(mapper.readTree(proposal.getExpectedValues()),
                 DescribedItem.Expected.class);
@@ -263,9 +282,14 @@ public class ProposalService {
         }
         List<Result> results = new ArrayList<>();
         for (int i : selected) {
-            ProposalAction.Applied applied =
-                    applyItem(context, action, items, i, preview.get(i).label(), confirmed);
-            results.add(new Result(i, applied.source(), applied.warning()));
+            I item = action.resolveInputs(items.get(i), inputs);
+            ProposalAction.Applied applied;
+            try {
+                applied = action.apply(context, item, confirmed);
+            } catch (RuntimeException e) {
+                throw named(e, items.size(), i, preview.get(i).label());
+            }
+            results.add(new Result(i, applied.source(), applied.warning(), inputs));
         }
         return results;
     }
@@ -324,6 +348,28 @@ public class ProposalService {
         return new TreeSet<>(ticked);
     }
 
+    /** The immutable preview is the allowlist. Reject missing/extra or invalid card inputs before any write. */
+    private Map<String, String> validateInputs(AiProposal proposal, Map<String, String> supplied) {
+        var fields = preview(proposal).items().stream().flatMap(item -> item.inputs().stream()).toList();
+        Set<String> names = fields.stream().map(ProposalResponse.InputField::name).collect(Collectors.toSet());
+        if (!names.equals(supplied.keySet())) throw new BadRequestException("Complete the required card inputs.");
+        Map<String, String> values = new java.util.LinkedHashMap<>();
+        for (var field : fields) {
+            String raw = supplied.get(field.name());
+            if (raw == null || raw.isBlank()) throw new BadRequestException(field.label() + " is required.");
+            String value = raw.strip();
+            if (field.kind() == ProposalResponse.InputKind.SELECT
+                    && field.choices().stream().noneMatch(choice -> choice.value().equals(value))) {
+                throw new BadRequestException("Choose a valid " + field.label() + ".");
+            }
+            if (field.maxLength() != null && value.length() > field.maxLength()) {
+                throw new BadRequestException(field.label() + " is too long.");
+            }
+            values.put(field.name(), value);
+        }
+        return Map.copyOf(values);
+    }
+
     private AiProposal lock(User user, Long projectId, UUID proposalId) {
         return proposals.lockByIdAndProjectIdAndUserId(proposalId, projectId, user.getId())
                 .orElseThrow(ProposalService::notFound);
@@ -346,7 +392,8 @@ public class ProposalService {
                 p.isDestructive(), p.getConfirmationText(),
                 list(mapper.readTree(p.getConfirmations()), Confirmation.class),
                 list(mapper.readTree(p.getSources()), InsightSource.class), p.getFailureReason(),
-                list(mapper.readTree(p.getResults()), Result.class), p.getCreatedAt(), p.getExpiresAt());
+                list(mapper.readTree(p.getResults()), Result.class), p.getCreatedAt(), p.getExpiresAt(),
+                actions.containsKey(p.getActionType()) && actions.get(p.getActionType()).allItemsRequired());
     }
 
     private Preview preview(AiProposal proposal) {

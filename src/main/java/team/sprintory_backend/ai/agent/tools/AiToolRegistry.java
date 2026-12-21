@@ -4,7 +4,6 @@ import jakarta.validation.Validator;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import team.sprintory_backend.project.models.ProjectLifecycleState;
 import team.sprintory_backend.project.services.ProjectAccessResult;
 import tools.jackson.databind.ObjectMapper;
 
@@ -34,13 +33,10 @@ public class AiToolRegistry {
                 .toList();
     }
 
-    /** The tools this caller may use; WRITE tools only in an ACTIVE project of an active workspace. */
+    /** Available tools; closed projects permit the authorized reopen action only, in addition to reads. */
     public List<ToolCallback> callbacksFor(ProjectAccessResult access) {
-        boolean writable = access.project().getLifecycleStatus() == ProjectLifecycleState.ACTIVE
-                && !access.project().getWorkspace().isArchived();
         return callbacks.stream()
-                .filter(c -> access.can(c.tool().requiredPermission()))
-                .filter(c -> c.tool().kind() == ToolKind.READ || writable)
+                .filter(c -> c.tool().available(access))
                 .<ToolCallback>map(c -> c)
                 .toList();
     }

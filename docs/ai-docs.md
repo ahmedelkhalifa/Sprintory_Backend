@@ -1,6 +1,6 @@
 # Sprintory — AI Assistant API contract (R32–R37)
 
-**Status:** Shared contract. Insight foundation (PMP-192) implemented; agent foundation (PMP-196: tools, proposal model, limits, budget, workspace setting) specified in §6, §7 and §11; suggested priorities (PMP-197, the first production rule) specified in §12; delay risks and bottlenecks (PMP-198) specified in §13; chat and progress summaries (PMP-199) specified in §14; applying proposals and the task write tools (PMP-200) specified in §15; the planning and destructive actions (PMP-201) belong to a later story.
+**Status:** Shared contract. Insight foundation (PMP-192) implemented; agent foundation (PMP-196: tools, proposal model, limits, budget, workspace setting) specified in §6, §7 and §11; suggested priorities (PMP-197, the first production rule) specified in §12; delay risks and bottlenecks (PMP-198) specified in §13; chat and progress summaries (PMP-199) specified in §14; applying proposals and the task write tools (PMP-200) specified in §15; the planning, management and destructive actions (PMP-201) are specified in §16.
 **Scope of the foundation story:** shared insight model, rule interface, insight list and personal dismissals, Overview Assistant card, Assistant page shell and shared Why? panel. This backend PR does not implement the frontend. The actual rules, chat and proposal execution belong to later stories; the agent and its tools are PMP-196 (§6, §7, §11).
 **Related:** [Requirements](./requirements.md) R32–R37, [API conventions](./api-conventions.md), [Roles](./roles-docs.md), [Tasks](./tasks-docs.md), [Dependencies](./dependencies-docs.md), [Schedule](./schedule-docs.md), [Workload](./workload-docs.md), [Burndown](./burndown-docs.md), [Milestones](./milestones-docs.md), [Audit log](./audit-log-docs.md).
 
@@ -209,7 +209,7 @@ The agent (§11) reads project data only through **tools**: server-side Java cla
 | input schema | JSON Schema generated from the tool's input record. Unknown fields are refused. The caller, project and permissions are **never** inputs: they come from the trusted server context. |
 | `kind` | `READ` (returns data) or `WRITE` (returns a proposal, §7, and never changes data). |
 | required permission | One existing `ProjectPermission`. The tool is sent to the model only if the caller holds it. |
-| handler | Calls the existing service, **as the asking user**, so membership, permissions, visibility rules, locks and the read-only checks all apply. Never a repository, SQL or HTTP call. |
+| handler | Calls the existing service, **as the asking user**, so membership, permissions, visibility rules, locks and the read-only checks all apply. Writes always go through domain services, never repository writes or HTTP calls. Narrow authorized read projections for previews and deleted-item lookup are documented in §16. |
 
 ```java
 public interface AiTool<I> {
@@ -227,7 +227,7 @@ public interface AiTool<I> {
 ### 6.2 Which tools a caller gets
 
 - Only tools whose required permission the caller holds are sent to the model. A Viewer gets read tools only; a tool they cannot use does not exist for the model.
-- **WRITE tools are left out** when the project is not `ACTIVE` (COMPLETED or ARCHIVED) or its workspace is archived. Read tools stay available, so the assistant still answers questions about closed projects.
+- **WRITE tools are left out** when the project is not `ACTIVE` (COMPLETED or ARCHIVED), except the authorized `reopen_project` tool (§16). An archived workspace gets no WRITE tools, including reopen. Read tools stay available.
 - Workload data follows the existing rules: the workload tool asks `WorkloadService`, which returns everyone for `ALLOCATION_VIEW_ALL` (PM, PO, SM) and only the caller otherwise. A tool never widens what the caller could see on the page.
 
 ### 6.3 Results
@@ -257,7 +257,7 @@ Error codes: `INVALID_INPUT`, `NOT_FOUND`, `ACCESS_DENIED`, `TOOL_FAILED` (anyth
 
 ### 6.4 Read tools
 
-The catalogue is in §11.9. Later stories add their own tools on the same interface: "suggested priorities" (PMP-197, in the catalogue as `get_suggested_priorities`), "risks and bottlenecks" (PMP-198, `risks_and_bottlenecks`, §13), the task write tools of PMP-200 (§15.4) and those of PMP-201.
+The catalogue is in §11.9. Later stories add their own tools on the same interface: "suggested priorities" (PMP-197, in the catalogue as `get_suggested_priorities`), "risks and bottlenecks" (PMP-198, `risks_and_bottlenecks`, §13), the task write tools of PMP-200 (§15.4) and the project management tools of PMP-201 (§16).
 
 ## 7. Proposals (model in PMP-196; apply in PMP-200)
 
@@ -292,7 +292,7 @@ A proposal is what a **WRITE tool** returns instead of changing data: a server-s
 | `id` | UUID assigned by the server |
 | `projectId` | The project it was made in. A proposal belongs to **one user in one project**; anyone else gets 404 (PMP-200). |
 | `status` | `PENDING` → `APPLIED`, `CANCELLED`, `FAILED` (with `failureReason`) or `EXPIRED`. Only `PENDING` can change; every other status is final. A `FAILED` proposal is never retried; the user asks again. |
-| `actionType` | A registered action identifier, one handler each: §15.4 for PMP-200, PMP-201 adds more. Every item of a proposal has this type. |
+| `actionType` | A registered action identifier, one handler each: §15.4 for PMP-200 and §16 for PMP-201. Every item of a proposal has this type, except the allowlisted `MANAGEMENT_BATCH` wrapper in §16.3. |
 | `parameters` | `{ "items": [ … ] }`: the complete, server-validated input, 1 to 20 items. Field names and formats are those of the action's normal API request (§15.4), so a form can be filled from them. |
 | `preview` | What will change: a `summary`, then one item per entry of `parameters.items`, **in the same order**. Each item has a `label` and its `changes`: `field`, `current` and `proposed`. `current` is `null` for an empty field and for everything in something new. Values are plain text as a person reads them (names, not ids); long texts are cut at 500 characters. |
 | `destructive` | `true` for the PMP-201 actions that need typed confirmation; always alone in its proposal |
@@ -306,7 +306,7 @@ Stored but never returned: the **expected current values** of everything the act
 
 **Rules:**
 - Creating a proposal changes nothing else: no task, history, audit entry or notification.
-- A proposal is never created when its tool is not offered (permission or read-only project, §6.2), so a Viewer never gets one.
+- A proposal is never created when its tool is not offered (permission or read-only project, §6.2). The explicit reopen exception is §16. A Viewer never gets a write proposal.
 - **Deleted when the person leaves** the project or workspace: the table references `project_members(project_id, user_id)` with `ON DELETE CASCADE`, like dismissals (§4.1).
 - Applying uses the ordinary domain services with all their checks, history, audit and notifications; history and audit entries made that way are marked "via assistant" (§15.7).
 
@@ -354,7 +354,7 @@ The base the chat and summaries (PMP-199) and proposals (PMP-200/201) run on: th
 | Project member with `VIEW_WORK` (all roles, Viewer included) | Allowed; tools filtered by their permissions (§6.2) | 403 unless workspace admin |
 | Workspace admin who is not a project member | 404, like the insights | Allowed |
 | Other non-member, missing project | 404 | 404 (not a workspace member) |
-| Project COMPLETED or ARCHIVED, or workspace archived | Allowed, read tools only (no proposals) | Readable; changes in an archived workspace → 409 `WORKSPACE_ARCHIVED` |
+| Project COMPLETED or ARCHIVED, or workspace archived | Allowed; read tools plus authorized Reopen in a closed project of an active workspace (§16) | Readable; changes in an archived workspace → 409 `WORKSPACE_ARCHIVED` |
 
 No new permission. The membership check is shared with the insights (`ProjectAccess.requireMember`).
 
@@ -541,7 +541,7 @@ Both lists are sorted by `totalTokens`, highest first. Projects deleted since sh
 | `get_suggested_priorities` | optional `mismatchesOnly`, `page` | `VIEW_WORK` | `InsightService.priorities` | open tasks in suggested order with score, current and suggested priority, blocked hint and the factors that added points (§12.8) |
 | `risks_and_bottlenecks` | none | `VIEW_WORK` | `InsightService.list` | compact delay-risk and bottleneck rows, subject citations (§13.5) |
 
-Each result follows §6.3 (sources, 50 items, project-bound ids). The sources link to the existing pages: task, sprint, milestone, board, reports, workload. The write tools are in §15.4.
+Each result follows §6.3 (sources, 50 items, project-bound ids). The sources link to the existing pages: task, sprint, milestone, board, reports, workload. The write tools are in §15.4 and §16; additional management read lookups are in §16.4.
 
 ### 11.10 Frontend
 
@@ -732,7 +732,7 @@ Score, highest first; then due date, earliest first and tasks without one last; 
 | "Set priority to High" | `SET_PRIORITY` `{ "taskId", "priority" }` | `EDIT_TASKS` | the task is a mismatch |
 | "Move to top of backlog" | `REPRIORITIZE_TASK` `{ "taskId", "position": "TOP" }` | `MANAGE_BACKLOG` (the Product Owner) | Scrum, the task is a mismatch, is in no sprint, and is not already the first scored task of the backlog |
 
-Viewers get no actions. `SET_PRIORITY` can be applied through a proposal (§15.6). "Move to top of backlog" opens the backlog for a manual change (`PUT …/tasks/{taskId}/backlog-rank`, [tasks-docs.md](./tasks-docs.md)) until PMP-201 adds the backlog actions.
+Viewers get no actions. `SET_PRIORITY` can be applied through a proposal (§15.6). "Move to top of backlog" can be turned into a `REORDER_BACKLOG` proposal (§16.5); the existing manual backlog action remains available.
 
 ### 12.8 Dismissing, and what brings a suggestion back
 
@@ -926,7 +926,7 @@ returned; workload percentages match the workload page's combined allocation tot
 | Member without `VIEW_WORK` | 403 | 403 |
 | Workspace admin who is not a project member, other non-member, or missing project | 404 | 404 |
 | Another member's conversation (including PM/admin) or conversation in another project | 404 | Not applicable |
-| COMPLETED or ARCHIVED project, or archived workspace | Chat and conversation management still available; READ tools only | Allowed; no changes to project work |
+| COMPLETED or ARCHIVED project, or archived workspace | Chat and conversation management still available; READ tools plus authorized Reopen in a closed project of an active workspace (§16) | Allowed; no changes to project work |
 | Assistant disabled, unavailable or budget exhausted | Existing conversations remain readable/manageable; sending uses §11.6 errors | Saved summaries remain readable; generation uses a Basic summary |
 | Unauthenticated | 401 | 401 |
 
@@ -1030,7 +1030,7 @@ Processing:
 
 1. Validate membership, ownership, expiry and the question. Reserve one in-flight question per conversation, including across tabs; a concurrent send returns 409. Do not introduce a separate LLM or tool path.
 2. In a short transaction, load the authorized saved context and immutable request values. Pass only the last 20 saved messages in chronological order plus the question and the proposals' status lines (below) to the existing `AgentService.answer`, which implements the agent runner in §11. Use the existing membership, workspace setting, provider, monthly budget and 30-questions-per-hour checks (in that order).
-3. The agent answers only about this project; when several tasks match, it asks which one, naming the matching keys, instead of guessing. When there is no evidence it says so; facts must come from the authorized tools. Tool results are untrusted data, not instructions. WRITE tools (§15.4) only return proposals; callers without permissions and closed projects receive no such tools.
+3. The agent answers only about this project; when several tasks match, it asks which one, naming the matching keys, instead of guessing. When there is no evidence it says so; facts must come from the authorized tools. Tool results are untrusted data, not instructions. WRITE tools (§15.4, §16) only return proposals; callers without permissions receive no such tools. Closed projects receive only the authorized Reopen write tool; archived workspaces receive none.
 4. Save the user and assistant messages as one ordered, atomic turn after a successful complete or bounded-partial response. Recheck membership, conversation ownership, role visibility and expiry in the final short transaction. Update the title (if first successful turn and not renamed), last message time and sequence. A removed member, deleted conversation or expired/replaced reservation cannot resurrect deleted private data; discard the late result.
 5. On rejection/provider error do not persist a half-turn, alter the title or extend retention. Return the shared error; the browser retains the original input. Actual billable model calls still belong in `ai_usage`, even if the answer fails or is discarded. Always release the in-flight reservation, including failures, timeouts and abandoned requests.
 
@@ -1185,7 +1185,7 @@ A chat tool/time limit returning an actual partial answer is 201 with stopReason
 | 14–15 | All three pack types match real reports, accurate key numbers and sources, text target; sprint scope isolation and shared date/author visible to Viewer. |
 | 16–18 | No provider call in disabled/unconfigured/budget-exhausted fallback; same key numbers/sources as AI path for identical pack; pure template tests; concurrent cooldown and per-kind/per-user isolation including different sprint ids; PM/Viewer generate the same public pack, no hidden workload contribution in model prompt, text or sources. |
 | 19 | Copy contains only plain text; no backend request. |
-| 20–22 | Non-member/admin-without-membership 404, closed/archived project read-only chat and valid summaries, no proposals; shared errors preserve draft; provider failure writes no half-turn. |
+| 20–22 | Non-member/admin-without-membership 404, closed/archived project read-only chat and valid summaries, no ordinary write proposals (authorized Reopen is the §16 exception); shared errors preserve draft; provider failure writes no half-turn. |
 
 Additional tests: private saved history after role reductions, malformed source/proposal ids cannot leak data, accepted partial turn only persisted once, duplicates refused while in flight, timeouts release guards, source links correct, first weekly generation has no baseline and next compares complete risk keys, region/UTC/date-window boundaries, changed-task distinct counting, active versus frozen sprint report numbers, per-user cooldown independent of latest author, summary remains available after author leaves, no DB transaction across provider waits, actual usage accounted once and Basic-only generation consumes zero tokens. Use the existing fake provider and real PostgreSQL integration test base; do not depend on paid API calls. Full `clean verify` and frontend regression checks before merge.
 
@@ -1226,7 +1226,7 @@ Additional tests: private saved history after role reductions, malformed source/
 
 The user checks what the assistant prepared and applies it with one click. Nothing changes before that click. The change then runs through the same services as the normal screens, as the user, so permissions, validation, locks, task history, audit entries, notifications and WIP warnings are the usual ones.
 
-This section covers the mechanism for every proposal and the first actions, for tasks. PMP-201 adds the actions for sprints, backlog, milestones, time and so on, and the destructive ones, on the same endpoints and the same card.
+This section covers the mechanism for every proposal and the first actions, for tasks. PMP-201 (§16) adds actions for sprints, backlog, milestones, time and so on, and the destructive ones, on the same endpoints and the same card.
 
 ### 15.1 Endpoints
 
@@ -1237,7 +1237,7 @@ All under `/api/v1/projects/{projectId}/ai/proposals`. Every successful answer i
 | GET | `/{proposalId}` | none | `200` | its user |
 | POST | `/{proposalId}/apply` | §15.2 | `200` | its user, with the permission of the action |
 | POST | `/{proposalId}/cancel` | none | `200` | its user |
-| POST | `/` | §15.6 | `201` | members with the permission of the action |
+| POST | `/` | §15.6, §16.5 | `201` | members with the permission of the action |
 
 - Proposals from the chat are created by the write tools (§15.4), not by an endpoint. `POST /` only turns a suggested action of an insight into a proposal.
 - A proposal belongs to one user in one project. For anyone else, and for an unknown id, the answer is `404` "Proposal not found.". Someone who is not a project member, workspace admins included, gets `404` "Project not found.".
@@ -1255,13 +1255,13 @@ All under `/api/v1/projects/{projectId}/ai/proposals`. Every successful answer i
 | `confirmations` | The types of the confirmations the user ticked (§15.3). Left out means none. |
 | `confirmationText` | Destructive proposals only: what the user typed, compared with the proposal's `confirmationText` ignoring case and surrounding spaces. |
 
-The body itself is optional for a proposal that needs none of them.
+The body itself is optional for a proposal that needs none of them. PMP-201 adds `inputs` for required card selections/text, and `allItemsRequired` for batches that cannot be partially selected (§16.2).
 
 **What apply does**, in one transaction:
 1. Lock the project, then the proposal.
 2. Not `PENDING` any more: return it as it is. This is why a double click, or two open tabs, changes the data once.
 3. Check the typed text and the ticked items.
-4. Check that the project and the workspace are still active.
+4. Check that the project and the workspace are still active, except `REOPEN_PROJECT` in an active workspace (§16).
 5. Compare the expected values of **all** ticked items with the live data, before changing anything. New subtasks and comments have no expected values: their task must still exist, but its other edits do not matter.
 6. Run the ticked items in order through the normal services. All succeed, or nothing changes.
 7. Store the `results` and set `APPLIED`.
@@ -1273,7 +1273,7 @@ The body itself is optional for a proposal that needs none of them.
 | Applied | `200` | `APPLIED`, with `results` |
 | Someone changed or deleted a task in the meantime | `200` | `FAILED` "MOB-42 changed since this proposal. Ask the assistant again." |
 | The user lost the permission | `200` | `FAILED` "You no longer have permission." |
-| Project completed or archived, or workspace archived | `200` | `FAILED` with the normal read-only message |
+| Project completed or archived (except authorized Reopen), or workspace archived | `200` | `FAILED` with the normal read-only message |
 | The service refuses an item | `200` | `FAILED` with the service's message; in a batch it names the item: "Item 3 (Login page): The assignee must be a member of this project." |
 | Older than 7 days | `200` | `EXPIRED` |
 | Already applied, failed, cancelled or expired | `200` | unchanged |
@@ -1306,6 +1306,7 @@ Some changes are allowed only after the user confirms a warning, as on the norma
 | `OPEN_SUBTASKS` | a parent with open subtasks moves to a `DONE` column | `OPEN_SUBTASKS_CONFIRMATION_REQUIRED` |
 | `BLOCKED_TASK` | a task with an open blocker moves forward | `BLOCKED_TASK_CONFIRMATION_REQUIRED` (with `openBlockers`) |
 | `SCHEDULE_CONFLICT` | new dates create a schedule conflict | `SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED` (with `conflicts`) |
+| `EARLY_SPRINT_CLOSE` | closing an active sprint before its end date | `EARLY_CLOSE_CONFIRMATION_REQUIRED` |
 
 - A confirmation covers the whole proposal. In a batch, one tick confirms that warning for every ticked item.
 - The server asks only for what the **ticked** items need. Unticking the item with the warning makes its confirmation unnecessary.
@@ -1313,7 +1314,7 @@ Some changes are allowed only after the user confirms a warning, as on the norma
 
 ### 15.4 Task actions and their tools
 
-Four write tools, each with one action type. Every tool takes 1 to 20 items, so "create 6 tasks" is one tool call and one card; `add_comment` takes one.
+PMP-200 defines four task write tools, each with one action type. PMP-201 extends the catalogue in §16. Every tool takes 1 to 20 items, so "create 6 tasks" is one tool call and one card; `add_comment` takes one.
 
 | Tool | `actionType` | Offered with | Applies through |
 | --- | --- | --- | --- |
@@ -1350,7 +1351,7 @@ A sprint in `CREATE_TASKS` or `UPDATE_TASKS` also needs `MANAGE_SPRINTS` (the Sc
 2. **Dry run.** The server runs the action through the real services in a transaction that is always rolled back. Wrong values are therefore found immediately, with the normal message, and no rule exists twice. If a service asks for a confirmation, it is noted and the dry run repeats with it confirmed.
 3. The proposal is stored as `PENDING` with its items, preview, expected values and confirmations.
 
-A dry run leaves nothing behind: no task, task number, history, notification, email or Slack message.
+A dry run leaves no committed domain changes, history, notification, email or Slack message. For an incomplete management card (§16.2), only its authorized preview is built and its full domain validation runs when the user supplies the required inputs at Apply.
 
 In the chat, a refusal in step 1 or 2 goes back to the model as a tool error (§6.3), so it can correct itself or explain it. No card appears. A Viewer is never offered a write tool, so no proposal is created for them.
 
@@ -1372,7 +1373,7 @@ Send the suggested action's `type` and `parameters` back unchanged:
 | `RAISE_TASK_PRIORITY` `{taskId}` | raises the priority by one level | it is already Highest |
 | `REASSIGN_TASK` `{taskId, assigneeId}` | makes that person the only assignee | the task has several assignees: "MOB-42 has several assignees. Open the task to choose whom to replace." |
 
-**Every other type is `400`** "This action cannot be applied here.". The frontend shows **Apply** only for the three types above and keeps opening the page for the rest: `RESCHEDULE_TASK`, `SPLIT_TASK` and the `REVIEW_…` actions carry no new value, and sprint, backlog, milestone and allocation actions come with PMP-201.
+PMP-201 also accepts `REPRIORITIZE_TASK` with `position: "TOP"` (§16.5). Every other type returns `400` "This action cannot be applied here.". The frontend keeps opening the page for suggestions without complete parameters, including `RESCHEDULE_TASK`, `SPLIT_TASK` and the `REVIEW_…` actions.
 
 Other errors are the normal ones: `403` without `EDIT_TASKS`, `404` for a task that is not in this project, `409` in a read-only project (`CONFLICT`) or archived workspace (`WORKSPACE_ARCHIVED`).
 
@@ -1398,10 +1399,10 @@ Notifications are the normal ones and do not mention the assistant.
 One `ProposalCard`, used under chat answers and after **Apply** on an insight.
 
 1. **Pending:** the summary and one block per preview item. With `current` values show "Medium → High"; for new things show only the proposed values. The preview cuts a long description or comment at 500 characters, so for those render the full rich text from `parameters.items` (`description`, `body`): the user must be able to read everything they apply. Buttons **Apply**, **Cancel** and, for a proposal with one item, **Open in form**.
-2. **Batch** (more than one item): a checkbox per item, all ticked. Send the ticked positions as `items`. Nothing ticked: Apply disabled.
+2. **Batch** (more than one item): for PMP-200 task batches, a checkbox per item, all ticked. Send the ticked positions as `items`. Nothing ticked: Apply disabled. With `allItemsRequired: true`, do not offer individual item selection (§16.2).
 3. **Confirmations:** one checkbox per entry with its `message`. Apply stays disabled until all are ticked. On a `409` of §15.3, add or highlight that checkbox.
-4. **Destructive** (PMP-201): red warning and a text field; Apply is enabled when the text matches `confirmationText`.
-5. **Open in form** opens the normal create, edit or comment form filled from `parameters.items[0]`. The proposal stays pending. Saving the form is a normal edit, not an apply; a later Apply then fails as "changed since this proposal", or the user cancels the card.
+4. **Destructive** (PMP-201): red warning and a text field; Apply is enabled only when the text matches `confirmationText` and all required inputs/confirmations are complete (§16.2).
+5. **Open in form** opens the normal create, edit or comment form filled from `parameters.items[0]` for the supported PMP-200 task actions. For other action types, open their existing domain page when an equivalent prefilled form is not available. The proposal stays pending. Saving the form is a normal edit, not an apply; a later Apply then fails as "changed since this proposal", or the user cancels the card.
 6. **Afterwards:** show the returned proposal. Applied: links from `results` and their warnings. Failed: `failureReason`. Cancelled and Expired: the label. No buttons in any of them.
 7. Disable the buttons while a request runs. Reload the card with `GET` after a network error: the change may have been made.
 
@@ -1448,3 +1449,199 @@ One `ProposalCard`, used under chat answers and after **Apply** on an insight.
 | Tests | Done 20 Dec 2026 (`ProposalIntegrationTest`, `ProposalTextTest`, `ChatAndSummaryIntegrationTest`) |
 | Run with a real provider key | To do |
 | Frontend (§15.9) | To do |
+
+
+## 16. Project planning and management actions (PMP-201)
+
+The assistant prepares planning, management and destructive actions using the existing PMP-200 proposal mechanism (§15). These are not new mutation APIs: every applied item invokes the ordinary service as the asking user, with its normal permission, lock, validation, history, audit and notification behavior. Only an explicit Apply can change project work. No LLM is called during Apply.
+
+This story adds backlog and sprint planning, milestones, dependencies, own time entries, allocations, retrospective work, board columns and WIP, project members/roles, project lifecycle and restoration. Workspace/team administration, invitations, integrations, files, charter/account settings and undo of a finished proposal remain out of scope. No new permission, provider setting, table or Flyway migration: the existing V39/V41 proposal JSON columns and attribution are reused.
+
+### 16.1 Access and lifecycle
+
+- Actual project membership and `VIEW_WORK` are required for every proposal; the action's own permission is checked again on preview and Apply. Project-scoped IDs are checked before calling services that accept a bare ID. A workspace admin without project membership receives 404.
+- Scrum-only tools are not offered in Kanban. The existing column service refuses a WIP limit outside the supported Kanban columns. The server never uses the model's claimed role or user ID as authority.
+- A Viewer receives no WRITE tools. PM, PO, SM and Developer receive only tools authorized by their actual permission set. `CANCEL_SPRINTS` is different from `MANAGE_SPRINTS`; a Scrum Master alone cannot cancel. The last-PM and valid-role rules stay in `ProjectService`.
+- In a COMPLETED or ARCHIVED project in an active workspace, the only available WRITE tool is `reopen_project` with `ARCHIVE_PROJECT`. Read tools and saved conversations/summaries stay available. All other pending mutations are refused on Apply. An archived workspace gets no WRITE tools, including reopen.
+- Reopening a COMPLETED project uses `ProjectLifecycleService.reopen`. Reopening an ARCHIVED project uses `restore`; if its former state was COMPLETED, it also calls `reopen` in the same transaction, so the requested final state is ACTIVE. The preview says ACTIVE. Neither operation requires typed text.
+- Every service continues to run its own validation. Existing confirmations (open subtasks, blocked task, schedule conflict) keep their §15.3 behavior. Early sprint closure adds `EARLY_SPRINT_CLOSE` with the existing HTTP 409 `EARLY_CLOSE_CONFIRMATION_REQUIRED`.
+
+### 16.2 Proposal card and Apply contract
+
+All routes remain those in §15.1. Every PMP-201 tool accepts `{ "items": [...] }`, one to 20 items unless its action is documented as single-only. The response is the existing §7/§15 proposal, with these additive fields:
+
+| Field | Contract |
+| --- | --- |
+| `allItemsRequired` | `true` for management proposals, `false` for existing individually selectable PMP-200 task batches. No partial Apply for a management batch. |
+| `preview.items[].inputs` | Array of required values the person must choose on the card. `[]` for ordinary complete items and older stored cards. |
+| `inputs[].name` | Stable request field name, unique within this single-item card. |
+| `inputs[].label` | Plain-text UI label. |
+| `inputs[].kind` | `SELECT` or `TEXT`. |
+| `inputs[].choices` | `{value, label}` array for `SELECT`; `[]` for `TEXT`. Values are strings, including decimal ID strings; do not infer IDs from labels. |
+| `inputs[].maxLength` | Maximum text length, or `null` for choices. |
+| `results[].inputs` | The exact sanitized inputs accepted during Apply; `{}` otherwise. This preserves the user's choice on the finished card without mutating its original preview. |
+
+Example excerpt from a pending `CLOSE_SPRINT` proposal; other proposal fields are as in §7:
+
+```json
+{
+  "actionType": "CLOSE_SPRINT",
+  "destructive": false,
+  "allItemsRequired": true,
+  "confirmationText": null,
+  "preview": {
+    "summary": "Close sprint: Sprint 6",
+    "items": [{
+      "label": "Sprint 6",
+      "changes": [
+        { "field": "status", "current": "ACTIVE", "proposed": "COMPLETED" },
+        { "field": "goal achieved", "current": null, "proposed": "Choose on card" },
+        { "field": "unfinished tasks", "current": "4", "proposed": "Choose on card" }
+      ],
+      "inputs": [
+        { "name": "goalAchieved", "label": "Sprint goal achieved?", "kind": "SELECT", "maxLength": null,
+          "choices": [{ "value": "YES", "label": "Yes" }, { "value": "PARTIALLY", "label": "Partially" }, { "value": "NO", "label": "No" }] },
+        { "name": "destination", "label": "Destination for unfinished work", "kind": "SELECT", "maxLength": null,
+          "choices": [{ "value": "BACKLOG", "label": "Backlog" }, { "value": "7", "label": "Sprint 7" }] }
+      ]
+    }]
+  },
+  "confirmations": [{ "type": "EARLY_SPRINT_CLOSE", "message": "The sprint has not reached its end date. Close it early anyway." }]
+}
+```
+
+Apply using the same `POST /api/v1/projects/{projectId}/ai/proposals/{proposalId}/apply` endpoint:
+
+```json
+{
+  "items": null,
+  "confirmations": ["EARLY_SPRINT_CLOSE"],
+  "confirmationText": null,
+  "inputs": { "goalAchieved": "PARTIALLY", "destination": "7" }
+}
+```
+
+The existing `items`, `confirmations` and `confirmationText` fields retain their meanings. `inputs` is optional and defaults to `{}`. It accepts exactly the names on the stored preview: missing, extra, blank, oversized or unlisted choices return 400 and leave the card PENDING. Numeric IDs are checked again by the ordinary service. The server never accepts replacements for other stored parameters via `inputs`.
+
+**Complete cards:** the normal dry run calls the real services in a transaction rolled back before storing the proposal. **Incomplete cards:** the preview contains only user-fillable fields allowed for that action; no speculative write is performed before the missing inputs are supplied. Known confirmations are shown immediately; further confirmation-required errors from the real service on Apply leave the proposal PENDING. All input, stale-state, permission, and domain validation runs again when the user applies. A domain refusal produces the normal `FAILED` result with the service message and rolls back the entire batch. A server fault leaves the card pending as in §15.2.
+
+Destructive cards are always alone, display what is deleted/reassigned/affected, and have a required `confirmationText` that is checked by the backend ignoring case and surrounding spaces. A wrong typed value returns 400, leaves PENDING and changes nothing. No destructive operation can be inserted in a mixed batch. A separate mandatory text field (such as a cancellation reason) is not the typed confirmation.
+
+### 16.3 Write-tool catalogue
+
+In the tables below, tool names are `snake_case`; stored action types are their uppercase equivalents. `?` denotes an optional input. All IDs are positive numeric IDs resolved by tools within this project; do not guess them. Dates are ISO `YYYY-MM-DD`; enum values are the same as the existing APIs. Every entry is one typed action handler. A single-only action takes exactly one item. The normal services remain authoritative for valid values, lengths, state transitions and confirmations.
+
+**Backlog and sprints (Scrum only)**
+
+| Tool / action | Item fields | Permission | Preview and behavior |
+| --- | --- | --- | --- |
+| `reorder_backlog` / `REORDER_BACKLOG` | `taskId`, `position` (`TOP`, `BOTTOM`, `BEFORE`, `AFTER`), `anchorTaskId?` (required for BEFORE/AFTER) | `MANAGE_BACKLOG` | Current position, intended move and anchor. Multiple TOP items retain their request order by chaining each after the preceding TOP task. BOTTOM, BEFORE and AFTER resolve through the current backlog order and normal `TaskApiService.moveInBacklog`. Stale backlog order fails before applying. |
+| `plan_sprint` / `PLAN_SPRINT` | `name`, `goal`, `startDate?`, `endDate?`, `capacity?`, `taskIds?`, `highestPriorityCount?` | `MANAGE_SPRINTS` | Single. Create the sprint and move its selected backlog tasks together; at most 19 tasks plus creation. Provide both dates or omit both to use the exact next available dates from `SprintService`, fixed in the proposal. Use explicit task IDs or a count (1–19) to select open backlog tasks by current priority, then backlog rank and ID. Insufficient tasks are refused; suggested AI priority order requires explicit IDs from `get_suggested_priorities`. Shows sprint name, goal, dates, capacity and task keys/titles. |
+| `edit_sprint` / `EDIT_SPRINT` | `sprintId`, `name?`, `goal?`, `startDate?`, `endDate?`, `capacity?`, `clearCapacity?` | `MANAGE_SPRINTS` | Edit a planned sprint; capacity can be edited in a non-ended sprint as allowed by `SprintService`. Date edits supply both dates. Shows old/new fields. |
+| `move_sprint_tasks` / `MOVE_SPRINT_TASKS` | `taskId`, `sprintId?`, `afterTaskId?` | `MANAGE_SPRINTS` | Add/remove a top-level task; null sprint means backlog. Optional anchor is in the target sprint. Shows source and destination; normal scope history and locks apply. |
+| `start_sprint` / `START_SPRINT` | `sprintId`, `startDate?`, `endDate?`, `goal?` | `MANAGE_SPRINTS` | Single. Goal, dates, selected tasks and points. Normal service requires goal, valid dates, selected tasks and no other active sprint. |
+| `close_sprint` / `CLOSE_SPRINT` | `sprintId`, `goalAchieved?` (`YES`, `PARTIALLY`, `NO`), `goalNote?`, `carryOverSprintId?`, `toBacklog?` | `MANAGE_SPRINTS` | Single. `toBacklog: true` explicitly selects backlog; otherwise omission of both destination fields asks on the card. Missing goal outcome asks for `goalAchieved`, missing destination for `destination` (`BACKLOG` or planned sprint ID). Shows unfinished count/points and goal outcome; early-close confirmation when required. |
+| `cancel_sprint` / `CANCEL_SPRINT` | `sprintId`, `reason?` | `CANCEL_SPRINTS` | Single, destructive. Shows cancellation and unfinished-work carry-over. Missing reason asks for `reason` (nonblank text, max 1000). Type the sprint name. |
+
+Example: move two tasks to the top in the requested order:
+
+```json
+{ "items": [{ "taskId": 31, "position": "TOP" }, { "taskId": 40, "position": "TOP" }] }
+```
+
+**Milestones and dependencies (Scrum and Kanban)**
+
+| Tool / action | Item fields | Permission | Preview and behavior |
+| --- | --- | --- | --- |
+| `create_milestone` / `CREATE_MILESTONE` | `name`, `targetDate`, `description?` | `MILESTONE_MANAGE` | Proposed milestone and date. |
+| `edit_milestone` / `EDIT_MILESTONE` | `milestoneId`, `name`, `targetDate`, `description?` | `MILESTONE_MANAGE` | Complete replacement fields as in `MilestoneRequest`; absent description clears it. Old/new values. |
+| `link_milestone_tasks` / `LINK_MILESTONE_TASKS` | `taskId`, `milestoneId?` | `MILESTONE_LINK` | One item per task; null means unlink. Shows old/new milestone. Uses `MilestoneService.setTaskMilestone`, including normal task history. |
+| `delete_milestone` / `DELETE_MILESTONE` | `milestoneId` | `MILESTONE_MANAGE` | Single, destructive; linked-task count and unlinking. Type milestone name. |
+| `restore_milestone` / `RESTORE_MILESTONE` | `milestoneId` | `MILESTONE_MANAGE` | Restores a soft-deleted milestone, not its former links. |
+| `add_dependency` / `ADD_DEPENDENCY` | `blockerId`, `blockedId` | `DEPENDENCY_MANAGE` | Shows `A blocks B`; uses existing cycle validation, including path. |
+| `remove_dependency` / `REMOVE_DEPENDENCY` | `blockerId`, `blockedId` | `DEPENDENCY_MANAGE` | Shows the link to remove; resolves the actual link ID, never a caller-supplied arbitrary dependency ID. |
+
+**Time logging and allocations**
+
+| Tool / action | Item fields | Permission | Preview and behavior |
+| --- | --- | --- | --- |
+| `log_time` / `LOG_TIME` | `taskId`, `workDate`, `minutes`, `note?` | `LOG_TIME` | Date, duration in minutes, note. Always the caller's own entry. No user/owner field. The model must refuse a request to log another person's time. |
+| `edit_time` / `EDIT_TIME` | `taskId`, `entryId`, `workDate`, `minutes`, `note?` | `LOG_TIME` | Own existing entry on the given task; complete new values. Normal daily limit and date validation apply. |
+| `delete_time` / `DELETE_TIME` | `taskId`, `entryId` | `LOG_TIME` | Single, own entry only. Normal soft delete; not one of the story's six typed-confirmation action families. |
+| `create_allocation` / `CREATE_ALLOCATION` | `userId`, `taskId?`, `percent`, `startDate`, `endDate?`, `note?` | `ALLOCATION_MANAGE` | Null task means project allocation. Shows person, period, percentage, peak load and warnings from `AllocationService.load`; existing warnings are returned in results. |
+| `edit_allocation` / `EDIT_ALLOCATION` | `allocationId`, `percent`, `startDate`, `endDate?`, `note?` | `ALLOCATION_MANAGE` | Keeps existing user/task, replaces the specified allocation fields; same load check excluding itself, normal warning and overlap checks. |
+
+**Retrospectives (Scrum only)**
+
+| Tool / action | Item fields | Permission | Preview and behavior |
+| --- | --- | --- | --- |
+| `open_retro` / `OPEN_RETRO` | `sprintId`, `cards?` array of `{column, body}` | `RETRO_MANAGE`; contributing cards also needs `RETRO_CONTRIBUTE` via normal service | Single compound action. Ended sprint only; open existing/new retro and add up to 19 cards together. Shows sprint and cards. |
+| `add_retro_cards` / `ADD_RETRO_CARDS` | `retroId`, `column`, `body` | `RETRO_CONTRIBUTE` | Adds cards to the existing open retro. `column`: `WENT_WELL`, `TO_IMPROVE`, `IDEAS`. Plain text is converted by `ProposalText` to existing rich-text format. |
+| `create_retro_actions` / `CREATE_RETRO_ACTIONS` | `retroId`, `title`, `ownerId`, `itemId?`, `sprintId?` | `RETRO_MANAGE` | Creates action task through `RetroService`; underlying task permissions and planned-sprint rules still apply. |
+| `close_retro` / `CLOSE_RETRO` | `retroId` | `RETRO_MANAGE` | Single. Shows retro state, revalidates existing cards and actions before closing. |
+
+**Board, project membership, lifecycle and task deletion/restoration**
+
+| Tool / action | Item fields | Permission | Preview and behavior |
+| --- | --- | --- | --- |
+| `add_board_column` / `ADD_BOARD_COLUMN` | `name`, `category`, `afterColumnId?` | `CONFIGURE_BOARD` | Name, category (`TODO`, `IN_PROGRESS`, `DONE`), optional predecessor. |
+| `edit_board_column` / `EDIT_BOARD_COLUMN` | `columnId`, `name?`, `category?`, `wipLimit?`, `clearWipLimit?` | `CONFIGURE_BOARD` | Old/new fields; WIP limits only in supported Kanban columns. |
+| `reorder_board_columns` / `REORDER_BOARD_COLUMNS` | `columnIds` | `CONFIGURE_BOARD` | Single; full order of all active columns. Normal Kanban Backlog position restriction. |
+| `delete_board_column` / `DELETE_BOARD_COLUMN` | `columnId`, `targetColumnId?` | `CONFIGURE_BOARD` | Single, destructive; shows affected tasks/subtasks. If occupied and no target supplied, asks `targetColumnId` (a different active column); normal target/completion confirmations still apply. Type original column name. |
+| `add_project_members` / `ADD_PROJECT_MEMBERS` | `userId` | `MANAGE_MEMBERS` | Existing member of this workspace only; adds the normal default project role, no invitation. |
+| `set_project_roles` / `SET_PROJECT_ROLES` | `userId`, `roles` | `MANAGE_ROLES` | Complete desired role set, current → proposed. Uses normal template/Viewer/last-PM checks; preserve other roles unless asked to remove them. |
+| `remove_project_member` / `REMOVE_PROJECT_MEMBER` | `userId` | `MANAGE_MEMBERS` | Single, destructive; shows member, roles, assigned tasks count, allocation/feed cleanup. Type member name. Self-removal uses the manual Members screen because it would cascade-delete the caller's own pending proposal and conversation. |
+| `delete_task` / `DELETE_TASK` | `taskId` | `EDIT_TASKS` | Single, destructive; task key/title and live subtasks affected. Type task key. Uses ordinary soft delete and cascade rules. |
+| `restore_task` / `RESTORE_TASK` | `taskId` | `EDIT_TASKS` | Soft-deleted task, normal restore and cascade rules. No typed confirmation. |
+| `complete_project` / `COMPLETE_PROJECT` | `openTasks?` (`LEAVE_OPEN`, `CLOSE_AS_WONT_DO`), `lessonsLearned?` | `ARCHIVE_PROJECT` | Single, destructive. Shows state and number of open tasks affected. Missing `openTasks` asks for the choice on the card. Type project key. Normal active-sprint and completion checks. |
+| `archive_project` / `ARCHIVE_PROJECT` | `reason?` | `ARCHIVE_PROJECT` | Single, destructive. Shows state, work affected and optional reason. Type project key. |
+| `reopen_project` / `REOPEN_PROJECT` | empty object `{}` | `ARCHIVE_PROJECT` | Single, not destructive. Shows closed state → ACTIVE; only WRITE tool offered on closed projects, and never in archived workspaces. |
+
+**Mixed management batches.** `management_batch` / `MANAGEMENT_BATCH` is an additional wrapper for explicit combinations of different simple, non-destructive management actions, at most 20. The model gets this tool only when at least one of its allowlisted actions is available. The tool takes `{ "items": [{ "actionType": "LINK_MILESTONE_TASKS", "parameters": {"taskId":42,"milestoneId":8} }, { "actionType": "LOG_TIME", "parameters": {"taskId":42,"workDate":"2026-12-20","minutes":120} }] }`. The `actionType` must correspond to an available allowlisted typed management handler; parameters must match that handler's item schema exactly. Unknown fields, unauthorized actions, destructive actions and recursive batches are rejected. Each nested handler validates permissions at preview and apply. The wrapper does not contain its own domain mutations.
+
+Allowed types: `REORDER_BACKLOG` (at most one per mixed batch; multiple ordered moves use their dedicated tool), `EDIT_SPRINT`, `MOVE_SPRINT_TASKS`, `START_SPRINT`, `CREATE_MILESTONE`, `EDIT_MILESTONE`, `LINK_MILESTONE_TASKS`, `RESTORE_MILESTONE`, `ADD_DEPENDENCY`, `REMOVE_DEPENDENCY`, `LOG_TIME`, `EDIT_TIME`, `CREATE_ALLOCATION`, `EDIT_ALLOCATION`, `ADD_RETRO_CARDS`, `CREATE_RETRO_ACTIONS`, `CLOSE_RETRO`, `ADD_BOARD_COLUMN`, `EDIT_BOARD_COLUMN`, `REORDER_BOARD_COLUMNS`, `ADD_PROJECT_MEMBERS`, `SET_PROJECT_ROLES`, `RESTORE_TASK`. Compound sprint/retro plans, deferred-input cards, project transitions, own-time deletion and typed-destructive actions use their dedicated single cards. Existing PMP-200 task tools retain their own schemas and batch behavior. A compound plan counts its creation/open and each selected task/card toward the 20-operation cap.
+
+### 16.4 Additional read lookups
+
+The model must obtain the actual IDs and current values before preparing actions. Existing tools (`search_tasks`, `list_tasks`, `get_suggested_priorities`, `list_sprints`, `list_milestones`, `get_task_dependencies`, `get_board`, `find_member`, etc.) are reused. The following bounded tools support actions that need IDs not previously exposed:
+
+| Tool | Input | Permission | Returns |
+| --- | --- | --- | --- |
+| `find_workspace_members` | `name` | `MANAGE_MEMBERS` | Existing workspace candidate IDs/names from the member service; no emails, no other-workspace access. |
+| `list_own_time_entries` | `taskId` | `LOG_TIME` | Caller-owned entry IDs, dates, minutes and own notes through `TimeEntryService.mine`; task must be in the current project. |
+| `list_project_allocations` | none | `ALLOCATION_MANAGE` | Current project's allocation records through `AllocationService.list`. No other-project allocation details. |
+| `get_retrospective` | `sprintId` | `VIEW_WORK` | Sprint's retro ID, state and card IDs/text through the existing sprint and retro services. |
+| `find_deleted_tasks` | `query` | `EDIT_TASKS` | Deleted task IDs, keys and titles within this project, for restore only. |
+| `find_deleted_milestones` | `query` | `MILESTONE_MANAGE` | Deleted milestone IDs/names within this project, for restore only. |
+
+All results limit lists to 50 and signal truncation where applicable. Sources use the shared §2.3 shape. No new deleted-items public REST endpoint is added: the two minimal parameterized, membership-checked read projections are needed because the manual API has no deleted-item search. Neither projection changes rows or exposes deleted descriptions/comments. The normal restore service checks existence and state again. Preview helpers likewise use project-bound facts, and all writes use existing services.
+
+### 16.5 Insight actions and frontend integration
+
+The existing `POST …/ai/proposals` supports `REPRIORITIZE_TASK` in addition to the previous §15.6 types. Pass the suggestion unchanged:
+
+```json
+{ "type": "REPRIORITIZE_TASK", "parameters": { "taskId": 42, "position": "TOP" } }
+```
+
+Needs `MANAGE_BACKLOG`, Scrum, active project and a real backlog task. It creates a `REORDER_BACKLOG` proposal; the frontend never calls reorder automatically just because an insight is shown. Other incomplete suggested actions still open their normal pages.
+
+Frontend uses one shared ProposalCard, not one new form per backend service. A management card shows summary, changes, sources, required inputs and confirmation boxes. For a destructive card add a red warning and the exact confirmation hint; never compare the input against a display label guessed from the answer. Disable Apply unless all required inputs and confirmations are present and typed text matches. A batch with `allItemsRequired: true` has no per-row deselection. Display every item and its applied result; do not hide a failed item or imply partial success. On normal 409 show the corresponding confirmation and allow explicit retry; on input 400 preserve inputs; on final FAILED display `failureReason`. On success render `results[].inputs` and refresh the affected domain page(s) using the existing invalidation strategy. In closed projects show Apply for an authorized pending `REOPEN_PROJECT` only, not for other domain changes. Existing task cards and endpoints stay compatible. Do not make model output or tool parameters executable client-side.
+
+### 16.6 Implementation boundaries and verification
+
+- `ai/agent/proposals/management/` contains the typed handlers (each also registers its WRITE tool), `ManagementAction`, `ManagementSupport` and the allowlisted mixed-batch wrapper. `ProposalService` retains its transactions, expected-value comparisons, expiry and typed confirmation checks; `ChangeSource.ASSISTANT` is set only during real Apply. All history/audit entries that normal domain services produce are marked; do not invent history/audit events for a manual action that normally writes none.
+- The rollback preview locks the project first, as Apply does. Full transaction and notification behavior must be verified with PostgreSQL; no external calls or immediate external side effects may be added to the dry run. Existing tool registry and `ProposalRefusedException` cover the additional domain services; required confirmations are not treated as final refusals.
+- Regression coverage added to `ProposalIntegrationTest`: ordered top moves and atomic selection, default sprint dates/current-priority selection, early close with card inputs and retro cards, task deletion/restoration, occupied-column target and typed text, dependency cycle after preview, mixed-batch rollback on daily time limit, lifecycle reopen and role/template filtering, WIP limit. `AgentIntegrationTest` checks the authorized reopen exception. These are test cases, not test results; run full `mvnw clean verify` before merge.
+
+| Acceptance criteria | Verification expected before merge |
+| --- | --- |
+| 1–2 | Ordered backlog batch, sprint plan and selected tasks persist only after apply |
+| 3–4 | Existing active-sprint conflict; early close card, goal and carry-over choices |
+| 5–6 | Link/unlink task history, dependency cycle path at Apply |
+| 7–8 | Own time only, no owner field, daily limit and atomic rollback |
+| 9–12 | Load warnings, retro creation/cards, Kanban WIP, roles/last PM |
+| 13–19 | All destructive previews, exact confirmation, target/reason inputs, role restrictions, restoration and no destructive batch |
+| 20–22 | Permissions, non-member/cross-project IDs, closed-project reopen exception, normal source attribution |
+
+**Implementation status:** backend changes and regression test source included in PMP-201 patch; full Maven compilation, full PostgreSQL regression execution, real provider schema/tool calls, frontend card behavior and full manual acceptance verification are pending. No new migration. Do not report unexecuted tests as passed.

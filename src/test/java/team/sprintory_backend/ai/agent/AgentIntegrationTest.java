@@ -340,7 +340,8 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
         projects.save(project);
         Set<String> closed = toolNames(owner);
         assertTrue(closed.contains("search_tasks"));
-        assertFalse(closed.contains("test_write"), "a closed project gets read tools only");
+        assertFalse(closed.contains("test_write"), "a closed project gets no ordinary write tools");
+        assertTrue(closed.contains("reopen_project"), "the authorized lifecycle exception is available");
     }
 
     @Test

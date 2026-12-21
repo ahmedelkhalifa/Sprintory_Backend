@@ -26,13 +26,22 @@ public class ProposalRefusedException extends RuntimeException {
             ProposalRefusedException.class, BadRequestException.class, ResourceNotFoundException.class,
             AccessDeniedException.class, InvalidRichTextException.class, InvalidMentionException.class,
             ProjectLifecycleConflictException.class, WorkspaceArchivedException.class,
-            TaskDatesReadOnlyException.class, SprintConflictException.class, MilestoneConflictException.class);
+            TaskDatesReadOnlyException.class, SprintConflictException.class, MilestoneConflictException.class,
+            team.sprintory_backend.sprint.exceptions.SprintAlreadyActiveException.class,
+            team.sprintory_backend.allocation.exceptions.AllocationConflictException.class,
+            team.sprintory_backend.timelog.exceptions.TimeEntryException.class,
+            team.sprintory_backend.timelog.exceptions.TimeEntryConflictException.class,
+            team.sprintory_backend.retro.exceptions.RetroConflictException.class,
+            team.sprintory_backend.project.exceptions.LastProjectManagerException.class,
+            team.sprintory_backend.project.exceptions.InvalidProjectRolesException.class,
+            team.sprintory_backend.dependency.exceptions.DependencyConflict.class);
 
     public ProposalRefusedException(String message) {
         super(message);
     }
 
     public static boolean isRefusal(RuntimeException e) {
+        if (ConfirmationType.requiredBy(e) != null) return false;
         return REFUSALS.stream().anyMatch(type -> type.isInstance(e));
     }
 }

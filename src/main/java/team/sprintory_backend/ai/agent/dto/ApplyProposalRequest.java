@@ -3,6 +3,9 @@ package team.sprintory_backend.ai.agent.dto;
 import team.sprintory_backend.ai.agent.proposals.ConfirmationType;
 
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.Set;
 
 /**
@@ -12,9 +15,14 @@ import java.util.Set;
  * @param confirmationText what was typed for a destructive proposal
  */
 public record ApplyProposalRequest(List<Integer> items, Set<ConfirmationType> confirmations,
-                                   String confirmationText) {
+                                   String confirmationText, Map<String, String> inputs) {
 
     public ApplyProposalRequest {
         confirmations = confirmations == null ? Set.of() : confirmations;
+        inputs = inputs == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(inputs));
+    }
+
+    public ApplyProposalRequest(List<Integer> items, Set<ConfirmationType> confirmations, String confirmationText) {
+        this(items, confirmations, confirmationText, Map.of());
     }
 }
