@@ -56,6 +56,7 @@ class ChatStompIntegrationTest {
     @Autowired private ProjectService projectService;
     @Autowired private JwtService jwt;
     @Autowired private ObjectMapper mapper;
+    @Autowired private team.sprintory_backend.chat.services.ChatChannelService channels;
 
     @Test void twoStompClientsExchangeEventsAndRemovedMemberStopsReceiving() throws Exception {
         String marker = UUID.randomUUID().toString().substring(0, 8);
@@ -102,8 +103,27 @@ class ChatStompIntegrationTest {
             assertEquals("CREATED", first.type());
             assertEquals(owner.getId(), first.message().authorId());
 
+            var development = channels.create(owner, projectId, "Development");
+            LinkedBlockingQueue<ChatChanged> channelMessages = new LinkedBlockingQueue<>();
+            receiver.subscribe(topic + "/channels/" + development.id(), new StompFrameHandler() {
+                @Override public Type getPayloadType(StompHeaders headers) { return ChatChanged.class; }
+                @Override public void handleFrame(StompHeaders headers, Object payload) {
+                    channelMessages.add((ChatChanged) payload);
+                }
+            });
+            Thread.sleep(350);
+            sender.send("/app/projects/" + projectId + "/chat/channels/" + development.id() + ".send",
+                    new ChatMessageRequest(doc));
+            ChatChanged isolated = channelMessages.poll(5, TimeUnit.SECONDS);
+            assertNotNull(isolated, "Channel subscriber did not receive message");
+            assertEquals(development.id(), isolated.channelId());
+            assertNull(received.poll(500, TimeUnit.MILLISECONDS), "Non-General message leaked to legacy topic");
+
             projectService.removeMember(owner, projectId, friend.getId());
             sender.send("/app/projects/" + projectId + "/chat.send", new ChatMessageRequest(doc));
+            sender.send("/app/projects/" + projectId + "/chat/channels/" + development.id() + ".send",
+                    new ChatMessageRequest(doc));
+            assertNull(channelMessages.poll(1200, TimeUnit.MILLISECONDS), "Removed member received channel content");
             assertNull(received.poll(1200, TimeUnit.MILLISECONDS),
                     "Removed subscriber received a project message");
         } finally {

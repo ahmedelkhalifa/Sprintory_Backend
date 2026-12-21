@@ -83,6 +83,13 @@ public class Notification {
     @Column(name = "sprint_name", updatable = false, length = 100)
     private String sprintName;
 
+    @Column(name = "chat_channel_id", updatable = false)
+    private Long chatChannelId;
+    @Column(name = "chat_channel_name", updatable = false, length = 60)
+    private String chatChannelName;
+    @Column(name = "chat_message_id", updatable = false)
+    private Long chatMessageId;
+
     /** Null when the system is the source (security notifications); then the name is null too. */
     @Column(name = "actor_id", updatable = false)
     private Long actorId;

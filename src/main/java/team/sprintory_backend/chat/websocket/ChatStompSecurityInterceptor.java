@@ -13,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Component;
 import team.sprintory_backend.chat.controllers.ChatStompController;
+import team.sprintory_backend.chat.repositories.ProjectChatChannelRepository;
 import team.sprintory_backend.project.models.ProjectPermission;
 import team.sprintory_backend.project.repositories.ProjectMemberRepository;
 import team.sprintory_backend.project.services.ProjectAccess;
@@ -31,17 +32,18 @@ import java.util.regex.Pattern;
 @Component
 @RequiredArgsConstructor
 public class ChatStompSecurityInterceptor implements ChannelInterceptor {
-    private static final Pattern TOPIC = Pattern.compile("^/topic/projects/([1-9][0-9]*)/chat$");
+    private static final Pattern TOPIC = Pattern.compile("^/topic/projects/([1-9][0-9]*)/chat(?:/channels(?:/([1-9][0-9]*))?)?$");
     /** What a client subscribes to for the refusals of its own sends (ChatStompController). */
     static final String ERROR_QUEUE = "/user" + ChatStompController.ERROR_QUEUE;
     /** Spring's per-session form of that queue: "/queue/errors-user" + the session id. */
     private static final String ERROR_QUEUE_PREFIX = ChatStompController.ERROR_QUEUE + "-user";
-    private static final Pattern SEND = Pattern.compile("^/app/projects/([1-9][0-9]*)/chat\\.(send|edit|delete)$");
+    private static final Pattern SEND = Pattern.compile("^/app/projects/([1-9][0-9]*)/chat(?:/channels/([1-9][0-9]*))?\\.(send|edit|delete)$");
 
     private final JwtService jwtService;
     private final AppUserDetailsService userDetailsService;
     private final ProjectMemberRepository members;
     private final ProjectAccess projectAccess;
+    private final ProjectChatChannelRepository channels;
     // Broker outbound MESSAGE frames have a session id but usually no simpUser. Only CONNECT
     // establishes this mapping, using a verified JWT. Never use a client-supplied user id.
     private final ConcurrentMap<String, Long> sessionUsers = new ConcurrentHashMap<>();
@@ -73,13 +75,17 @@ public class ChatStompSecurityInterceptor implements ChannelInterceptor {
             AppUserDetails user = requireUser(stomp.getUser());
             // Spring resolves this to the subscribing session's own queue; no one else's.
             if (ERROR_QUEUE.equals(stomp.getDestination())) return message;
-            Long projectId = matchProject(TOPIC, stomp.getDestination());
+            var route = matchRoute(TOPIC, stomp.getDestination());
+            Long projectId = route.projectId();
             if (!members.existsByProjectIdAndUserId(projectId, user.getUser().getId())) {
                 throw new AccessDeniedException("Project membership required to subscribe.");
             }
+            if (route.channelId() != null && !channels.existsByIdAndProjectId(route.channelId(), projectId)) {
+                throw new AccessDeniedException("Chat channel not found.");
+            }
         } else if (command == StompCommand.SEND) {
             AppUserDetails user = requireUser(stomp.getUser());
-            Long projectId = matchProject(SEND, stomp.getDestination());
+            Long projectId = matchRoute(SEND, stomp.getDestination()).projectId();
             // Never trust a socket destination or incoming author id. Check again in ChatService.
             var access = projectAccess.require(projectId, user.getUser(), ProjectPermission.COMMENT);
             team.sprintory_backend.workspace.services.WorkspaceAccess.requireNotArchived(access.workspaceMember());
@@ -102,8 +108,15 @@ public class ChatStompSecurityInterceptor implements ChannelInterceptor {
         if (userId == null) return null;
         // This check runs for EACH outbound delivery, not only at subscription time. A removed
         // member receives no messages from the next committed membership change onward.
-        return members.existsByProjectIdAndUserId(Long.valueOf(matcher.group(1)), userId)
-                ? message : null;
+        try {
+            Long projectId = Long.valueOf(matcher.group(1));
+            String channelId = matcher.group(2);
+            return members.existsByProjectIdAndUserId(projectId, userId)
+                    && (channelId == null || channels.existsByIdAndProjectId(Long.valueOf(channelId), projectId))
+                    ? message : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static AppUserDetails requireUser(Principal principal) {
@@ -113,11 +126,14 @@ public class ChatStompSecurityInterceptor implements ChannelInterceptor {
         throw new AccessDeniedException("Authenticated chat socket required.");
     }
 
-    private static Long matchProject(Pattern allowed, String destination) {
+    private record Route(Long projectId, Long channelId) {}
+
+    private static Route matchRoute(Pattern allowed, String destination) {
         Matcher matcher = allowed.matcher(destination == null ? "" : destination);
         if (!matcher.matches()) throw new AccessDeniedException("Unsupported chat destination.");
         try {
-            return Long.valueOf(matcher.group(1));
+            return new Route(Long.valueOf(matcher.group(1)),
+                    matcher.group(2) == null ? null : Long.valueOf(matcher.group(2)));
         } catch (NumberFormatException e) {
             throw new AccessDeniedException("Invalid project id.");
         }

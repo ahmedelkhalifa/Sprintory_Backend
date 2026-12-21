@@ -48,6 +48,7 @@ class ChatServiceTest {
     private final User manager = User.builder().id(9L).firstName("Bob").lastName("Two").build();
     private final Project project = Project.builder().id(42L).build();
     private ChatService service;
+    private final team.sprintory_backend.chat.services.ChatChannelService channels = mock(team.sprintory_backend.chat.services.ChatChannelService.class);
 
     private static final String HELLO = """
             {"type":"doc","content":[{"type":"paragraph","content":[
@@ -61,7 +62,13 @@ class ChatServiceTest {
             """;
 
     @BeforeEach void setup() {
-        service = new ChatService(access, messages, richText, mentions, mapper, users, teams, events);
+        service = new ChatService(access, messages, richText, mentions, mapper, users, teams, events, channels);
+        var general = new team.sprintory_backend.chat.models.ProjectChatChannel();
+        general.setId(100L);
+        general.setProjectId(42L);
+        general.setName("General");
+        general.setDefaultChannel(true);
+        when(channels.resolve(42L, null)).thenReturn(general);
         var member = ProjectMember.builder().user(author).roles(Set.of(ProjectRole.MEMBER)).build();
         var pm = ProjectMember.builder().user(manager).roles(Set.of(ProjectRole.PROJECT_MANAGER)).build();
         when(access.requireActive(42L, author, ProjectPermission.COMMENT))
@@ -88,11 +95,12 @@ class ChatServiceTest {
         var msg = new ProjectChatMessage();
         msg.setId(11L);
         msg.setProject(project);
+        msg.setChannelId(100L);
         msg.setAuthor(author);
         msg.setAuthorName("Ada One");
         msg.setContentJson(json);
         msg.setCreatedAt(Instant.now());
-        when(messages.findByIdAndProjectId(11L, 42L)).thenReturn(Optional.of(msg));
+        when(messages.findByIdAndProjectIdAndChannelId(11L, 42L, 100L)).thenReturn(Optional.of(msg));
         return msg;
     }
 
@@ -202,11 +210,11 @@ class ChatServiceTest {
         var data = new ArrayList<ProjectChatMessage>();
         for (long n : new long[]{13, 12, 11}) {
             var msg = new ProjectChatMessage();
-            msg.setId(n); msg.setProject(project); msg.setAuthor(author);
+            msg.setId(n); msg.setProject(project); msg.setChannelId(100L); msg.setAuthor(author);
             msg.setContentJson(HELLO); msg.setCreatedAt(Instant.now());
             data.add(msg);
         }
-        when(messages.findByProjectIdOrderByIdDesc(42L, PageRequest.of(0, 3))).thenReturn(data);
+        when(messages.findByChannelIdOrderByIdDesc(100L, PageRequest.of(0, 3))).thenReturn(data);
         var result = service.history(author, 42L, null, 2);
         assertEquals(List.of(12L, 13L), result.messages().stream().map(m -> m.id()).toList());
         assertEquals(12L, result.nextBefore());

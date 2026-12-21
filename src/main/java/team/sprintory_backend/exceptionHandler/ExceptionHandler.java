@@ -200,6 +200,12 @@ public class ExceptionHandler {
         return body(HttpStatus.CONFLICT.value(), e.getCode(), e.getMessage(), request);
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(team.sprintory_backend.chat.exceptions.ChatChannelConflictException.class)
+    public ResponseEntity<ErrorResponse> handleChatChannelConflict(
+            team.sprintory_backend.chat.exceptions.ChatChannelConflictException e, HttpServletRequest request) {
+        return body(HttpStatus.CONFLICT.value(), ErrorCode.CONFLICT, e.getMessage(), request);
+    }
+
     @org.springframework.web.bind.annotation.ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException e, HttpServletRequest request) {
         return body(HttpStatus.BAD_REQUEST.value(), ErrorCode.BAD_REQUEST, e.getMessage(), request);

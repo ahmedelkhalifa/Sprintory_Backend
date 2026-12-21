@@ -50,7 +50,7 @@ The creator of a workspace is its first admin; people who accept an invitation j
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `VIEW_PROJECT` | See the project and its member list | R02 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `VIEW_WORK` | See tasks, comments, attachments, sprints, reports | Story 7 | ✓ | ✓ | ✓ | ✓ | ✓ | |
-| `EDIT_SETTINGS` | Edit name, description and other settings | Story 8 | ✓ | | | | | ✓ |
+| `EDIT_SETTINGS` | Edit name, description and other settings; manage chat channels when a project member | Story 8 | ✓ | | | | | ✓ |
 | `ARCHIVE_PROJECT` | Complete and archive the project | R30 | ✓ | | | | | ✓ |
 | `MANAGE_MEMBERS` | Add people or a team, remove people | R02 | ✓ | | | | | ✓ |
 | `MANAGE_ROLES` | Change members' project roles | R03 | ✓ | | | | | ✓ |
@@ -93,6 +93,8 @@ The creator of a workspace is its first admin; people who accept an invitation j
 | Workspace admin, not in the project | add people, change roles, edit settings, configure/read board columns, allocate people | see the project's tasks or task status history |
 
 ---
+
+Project chat channels: actual project membership is always required. `VIEW_WORK` reads, `COMMENT` posts/edits own messages, `MODERATE_COMMENTS` deletes others' messages, and `EDIT_SETTINGS` manages channel names/archive/restore. See [project-chat-docs.md](./project-chat-docs.md).
 
 ## 3. Endpoints
 

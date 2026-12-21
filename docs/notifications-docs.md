@@ -87,12 +87,14 @@ There is no endpoint to create, edit or delete a notification. Notifications are
 
 // NotificationTargetResponse: where to navigate after "open" (§3.3)
 {
-  "kind": "TASK",          // TASK | SPRINT | PROJECT | NONE
+  "kind": "TASK",          // TASK | SPRINT | PROJECT | CHAT | NONE
   "workspaceId": 4,        // null when kind is NONE
   "projectId": 15,         // null when kind is NONE
   "taskId": 230,           // only for TASK
   "taskKey": "MOB-42",     // only for TASK
-  "sprintId": null         // only for SPRINT
+  "sprintId": null,        // only for SPRINT
+  "channelId": null,       // only for CHAT
+  "messageId": null        // only for CHAT
 }
 
 // NotificationPreferencesResponse: always all 8 categories, in the order of §6
@@ -163,6 +165,7 @@ Call this when the user clicks a notification. It **marks the notification read*
   - `kind: "TASK"`: navigate to the task (`projectId`, `taskId`, `taskKey`).
   - `kind: "SPRINT"`: navigate to the sprint's page (`projectId`, `sprintId`). Sprint completed/cancelled and the retro notifications; the sprint page offers "Open retro" through `retroId` ([retrospectives-docs.md §7.2](./retrospectives-docs.md#72-notification-clicks)).
   - `kind: "PROJECT"`: navigate to the project (project membership, roles, sprint started and sprint overdue). For the `ALLOCATION_*` types, open the project's Allocations page instead ([allocations-docs.md §7.5](./allocations-docs.md#75-notifications)).
+  - `kind: "CHAT"`: navigate to the project Chat tab with `?channelId={channelId}&messageId={messageId}`; actual project membership and channel/message ownership are rechecked. Deleted messages open their tombstone, archived channels open read-only. Legacy chat mentions without these IDs still return PROJECT.
   - `kind: "NONE"`: there is nothing to open. This covers workspace invitations ("open the invitation email to join") and security notifications. Just show the message.
 - **`404 RESOURCE_NOT_FOUND`** when:
   - the id does not exist or belongs to someone else (the notification is then *not* marked read);
@@ -282,7 +285,7 @@ Every `type` value, its preference `category`, who receives it and what it links
 | `TASK_STATUS_CHANGED` | `STATUS_CHANGE` | A task moves to another board column. This happens through task update, a board move, or deleting a column (which moves its tasks: **one notification per moved task**). Reordering inside the same column sends nothing. | the task's watchers | yes | `TASK` | *Damir Gabaidullin moved MOB-42 "Fix login" from To Do to In Progress* |
 | `GITHUB_MOVE_SKIPPED` | `STATUS_CHANGE` | A merged GitHub PR did not move a task to Done because the task is blocked or has open subtasks ([integrations-docs §4.5](./integrations-docs.md#45-auto-move-on-merge)). No actor. | the task's watchers, the assignee included | yes | `TASK` | *PR #12 was merged, but MOB-42 "Fix login" stayed in In Review: blocked by MOB-40 and 2 subtasks are not Done* |
 | `TASK_COMMENTED` | `COMMENT` | Someone comments on a task. **Produced once comments ship (PMP-133).** | the task's watchers, minus the people mentioned in the comment | yes, with `excerpt` | `TASK` | *Damir Gabaidullin commented on MOB-42 "Fix login"* |
-| `MENTIONED` | `MENTION` | Someone @mentions you, or a team you are in, in a comment, a task or subtask description (PMP-136), a project chat message (PMP-137), or a retrospective card (PMP-44). Editing notifies **only newly added** mentions. | the mentioned users. For `@team`, the team's members who are in this project. This includes people who unwatched the task. | yes, with `excerpt` | `TASK`; `PROJECT` for a chat mention; `SPRINT` for a retro card | *Damir Gabaidullin mentioned you in MOB-42 "Fix login"*; in the chat: *Damir Gabaidullin mentioned you in the "Mobile App" chat*; on a card: *Damir Gabaidullin mentioned you in the retrospective of "MOB Sprint 3"* |
+| `MENTIONED` | `MENTION` | Someone @mentions you, or a team you are in, in a comment, a task or subtask description (PMP-136), a project chat message (PMP-137), or a retrospective card (PMP-44). Editing notifies **only newly added** mentions. | the mentioned users. For `@team`, the team's members who are in this project. This includes people who unwatched the task. | yes, with `excerpt` | `TASK`; `CHAT` for a new channel mention (`PROJECT` for legacy chat mentions); `SPRINT` for a retro card | *Damir Gabaidullin mentioned you in MOB-42 "Fix login"*; in the chat: *Damir Gabaidullin mentioned you in the "Mobile App" chat*; on a card: *Damir Gabaidullin mentioned you in the retrospective of "MOB Sprint 3"* |
 | `PROJECT_MEMBER_ADDED` | `PROJECT_MEMBERSHIP` | You are added to a project, directly or through a team (`POST /projects/{id}/members`, `/teams`). The creator of a new project gets nothing (they are the actor). | the added person | no | `PROJECT` | *Damir Gabaidullin added you to the project "Mobile App"* |
 | `PROJECT_ROLES_CHANGED` | `PROJECT_MEMBERSHIP` | Your project roles change (`PUT /projects/{id}/members/{userId}/roles`) and the set actually differs | the person whose roles changed | no | `PROJECT` | *Damir Gabaidullin changed your roles in "Mobile App" to Project Manager, Member* |
 | `ALLOCATION_ADDED` | `PROJECT_MEMBERSHIP` | Someone allocates you to a project or a task (`POST /projects/{id}/allocations`, PMP-52) | the allocated person | for a task allocation | `PROJECT`; `TASK` for a task allocation | *Ada Lovelace allocated you 60% to "Mobile App" from 5 Jan 2027 to 30 Jan 2027* |
@@ -623,3 +626,7 @@ R28 Slack adds `SLACK_NEEDS_RECONNECTING` (category `PROJECT_MEMBERSHIP`): a bel
 ## SPR-184 — Multiple assignees
 
 The [multiple-assignees contract](./multiple-assignees-docs.md) supersedes single-assignee assumptions in the examples above. Legacy scalar fields remain read-compatible; new task clients use `assigneeIds`.
+
+### Multiple project chat channels (R26, V42)
+
+New `ProjectChatMentioned` events include a channel ID/name and message ID. The notification persists these as nullable `chat_channel_id`, `chat_channel_name`, `chat_message_id` snapshots; no new notification type or preference. The text identifies the channel, and the existing 200-character excerpt/recipient/transaction rules still apply. Open returns `CHAT` with `channelId` and `messageId`; the configurable `app.notifications.chat-path` uses the same IDs in emails. Existing notifications are left untouched. Losing project membership returns 404 and the notification remains read. See [project-chat-docs.md §6](./project-chat-docs.md#6-notifications-and-deep-links).

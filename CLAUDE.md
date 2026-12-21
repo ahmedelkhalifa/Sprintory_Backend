@@ -286,15 +286,13 @@ Contracts: `docs/comments-docs.md`, `docs/mentions-docs.md` (also the rich-text 
 
 ## Project chat (R26 part B, PMP-137)
 
-Contract: `docs/project-chat-docs.md`, built by Damir. One persistent channel per project, `project_chat_messages` in `V12__project_chat.sql`.
+Contract: `docs/project-chat-docs.md`. V12 persisted the original chat; V42 adds named channels, one permanent General per project (database creation trigger), a composite message FK and per-membership/channel read cursors (membership trigger, cascade on removal). Legacy history is migrated without altering message IDs; it starts read, independent of bell notifications.
 
-- **Writes arrive over STOMP** (native WebSocket at `/ws/chat`), not REST; history is the only REST endpoint (`GET /projects/{id}/chat/messages`, cursor `before` + `limit`). `ChatService` publishes `ChatChanged`, and `ChatEventBroadcaster` sends it to `/topic/projects/{id}/chat` only after commit.
-- **The socket has its own credential.** The access token is in an HttpOnly cookie, so `POST /api/v1/chat/socket-token` issues a 2-minute JWT with `token_use=chat_stomp`, accepted only on STOMP `CONNECT`. `JwtService.isValid` refuses that token for HTTP; keep that. `SecurityConfig` permits `/ws/chat` because the handshake itself is not authenticated.
-- **`ChatStompSecurityInterceptor` checks every frame.** Inbound, SUBSCRIBE needs project membership and SEND needs `requireActive(COMMENT)`, on allow-listed destinations only. Outbound, it re-checks membership on **every** delivery, so a removed member stops receiving at once, and it drops any destination that is not a project chat topic. `ChatService` checks again; never trust the destination alone.
-- Same rules as comments: `RichTextParser`, `MentionService.newlyMentionedUserIds`, author-only edit with `COMMENT`, delete by the author or `MODERATE_COMMENTS`, soft delete with a "Message deleted" placeholder. New mentions publish `notification/events/ProjectChatMentioned`, which `NotificationListener` turns into a project-level `MENTIONED` (a chat has no task, so it is not `Mentioned`).
-- **A refused chat action is reported to its sender only**, on `/user/queue/errors`, by `ChatStompController`'s `@MessageExceptionHandler`, with the REST error shape and codes. A new exception that chat can throw needs its mapping there as well as in `exceptionHandler/ExceptionHandler`. The interceptor lets out only the session's own error queue.
-- Workspace admins who are not project members cannot read or write the chat.
-- `spring.task.execution.mode=force` keeps `applicationTaskExecutor` (used by the notification SSE stream) after WebSocket registers its own executors; without it the context fails to start.
+- Channel management needs member + EDIT_SETTINGS; reading member + VIEW_WORK; sending/editing/deleting uses existing COMMENT/ownership/MODERATE_COMMENTS rules. Archived channels and closed projects are read-only; personal read positions can still advance. Lifecycle locking serializes writes.
+- Messages use `/topic/projects/{id}/chat/channels/{channelId}` and `/app/projects/{id}/chat/channels/{channelId}.send|edit|delete`. Metadata-only invalidation uses `/topic/projects/{id}/chat/channels`. Legacy paths resolve only to General. REST history/management/read endpoints are in the contract.
+- The socket has its own credential: POST /api/v1/chat/socket-token, purpose-limited 2-minute JWT, accepted only on STOMP CONNECT. The interceptor checks allowlisted destinations, channel/project ownership and membership at subscription and each outbound delivery. Service rechecks write permission, active project/channel and scoped message ID.
+- Same rich-text and mention validation as before; no HTML. `ProjectChatMentioned` now carries stable channel and message IDs; `MENTIONED` preferences unchanged. New notification opens return CHAT and use app.notifications.chat-path for email. Refusals stay session-private on /user/queue/errors; maintain parity with REST errors.
+- Read cursors are monotonic, count only non-deleted messages by others, exclude archived channels from aggregate badges. Use grouped queries in ChatReadRepository. `spring.task.execution.mode=force` remains necessary for SSE.
 
 ## Attachments (R25, PMP-30 / PMP-141 / PMP-33)
 

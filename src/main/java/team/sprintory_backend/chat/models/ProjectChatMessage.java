@@ -33,6 +33,9 @@ public class ProjectChatMessage {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Project project;
 
+    @Column(name = "channel_id", nullable = false, updatable = false)
+    private Long channelId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id", updatable = false)
     @OnDelete(action = OnDeleteAction.SET_NULL)

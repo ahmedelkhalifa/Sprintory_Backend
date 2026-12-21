@@ -35,7 +35,8 @@ class ChatSocketSecurityTest {
     private ChatStompSecurityInterceptor interceptor;
 
     @BeforeEach void setup() {
-        interceptor = new ChatStompSecurityInterceptor(jwt, userDetails, members, access);
+        interceptor = new ChatStompSecurityInterceptor(jwt, userDetails, members, access,
+                mock(team.sprintory_backend.chat.repositories.ProjectChatChannelRepository.class));
     }
 
     @Test void connectsWithScopedJwtNotRegularAccessJwt() {

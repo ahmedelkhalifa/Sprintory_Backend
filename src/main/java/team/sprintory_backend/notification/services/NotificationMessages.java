@@ -61,6 +61,10 @@ public final class NotificationMessages {
         return name(actor) + " mentioned you in " + task(task);
     }
 
+    public static String mentionedInChat(User actor, Project project, String channelName) {
+        return name(actor) + " mentioned you in #" + channelName + " in the " + quoted(project.getName()) + " project";
+    }
+
     public static String mentionedInChat(User actor, Project project) {
         return name(actor) + " mentioned you in the " + quoted(project.getName()) + " chat";
     }

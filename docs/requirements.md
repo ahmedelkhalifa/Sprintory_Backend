@@ -398,7 +398,7 @@ This document lists all 41 requirements (R01-R41) grouped into the ten sections 
 | **Depends on** | [R02], [R10] |
 | **Sprint** | 2 |
 
-**Description.** Members discuss work in comments, draw a colleague's attention with an @mention, and may use a project chat for general conversation.
+**Description.** Members discuss work in comments, draw a colleague's attention with an @mention, and may use multiple named shared chat channels within the project for organized discussions. Each channel has an independent history and per-member unread count. General preserves existing chat history; additional channels can be archived and restored.
 
 **User story.** As a team member, I want to comment, mention colleagues, and chat within the project, so that I can get answers without leaving the platform.
 
