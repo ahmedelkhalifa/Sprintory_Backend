@@ -12,6 +12,8 @@ public enum AuditAction {
     MEMBER_LEFT(AuditArea.WORKSPACE),
     WORKSPACE_ROLE_CHANGED(AuditArea.WORKSPACE),
     AI_SETTINGS_UPDATED(AuditArea.WORKSPACE),
+    WORKSPACE_ARCHIVED(AuditArea.WORKSPACE),
+    WORKSPACE_RESTORED(AuditArea.WORKSPACE),
 
     TEAM_CREATED(AuditArea.TEAM),
     TEAM_RENAMED(AuditArea.TEAM),
@@ -24,6 +26,14 @@ public enum AuditAction {
     PROJECT_MEMBER_ADDED(AuditArea.PROJECT),
     PROJECT_MEMBER_REMOVED(AuditArea.PROJECT),
     PROJECT_ROLES_CHANGED(AuditArea.PROJECT),
+    /** A board column was deleted; the target is the project, the changes name the column and where its tasks went. */
+    BOARD_COLUMN_DELETED(AuditArea.PROJECT),
+    /** A Jira import created something; the target is the project, the changes are the counts. */
+    JIRA_IMPORTED(AuditArea.PROJECT),
+    /** A sprint was started; the target is the sprint. */
+    SPRINT_STARTED(AuditArea.PROJECT),
+    /** A planned sprint was deleted; the target is the sprint, by its name at that moment. */
+    SPRINT_DELETED(AuditArea.PROJECT),
     /** A sprint was closed (PMP-41); the target is the sprint. */
     SPRINT_COMPLETED(AuditArea.PROJECT),
     /** A sprint was cancelled (PMP-41); the changes include the reason. */

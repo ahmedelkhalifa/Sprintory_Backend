@@ -9,13 +9,11 @@ import team.sprintory_backend.ai.agent.tools.AiTool;
 import team.sprintory_backend.ai.agent.tools.AiToolContext;
 import team.sprintory_backend.ai.agent.tools.ToolKind;
 import team.sprintory_backend.ai.agent.tools.ToolResult;
-import team.sprintory_backend.ai.models.SourceType;
 import team.sprintory_backend.project.models.ProjectPermission;
 import team.sprintory_backend.timelog.dto.TimeReportFilter;
 import team.sprintory_backend.timelog.services.TimeReportService;
 
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 
 @Component

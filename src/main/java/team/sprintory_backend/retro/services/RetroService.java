@@ -69,8 +69,10 @@ import java.util.stream.Stream;
 
 /**
  * Sprint retrospectives (R31, PMP-44); the rules of docs/retrospectives-docs.md live here.
- * Every write goes through {@link #writable}. Opening takes the project row lock; changes inside a
- * retro take the retro row lock ({@code RetrospectiveRepository.lockById}) before reading the cards.
+ * Every write goes through {@link #writable} first, which takes the project row lock
+ * ({@code ProjectAccess.requireActive}); changes inside a retro then take the retro row lock
+ * ({@code RetrospectiveRepository.lockById}) before reading the cards. Project, then retro, as the
+ * assistant's apply and every other write path: the opposite order could deadlock.
  */
 @Service
 @RequiredArgsConstructor
@@ -142,10 +144,9 @@ public class RetroService {
      */
     @Transactional
     public RetroItemResponse addItem(User actor, Long retroId, RetroItemRequest request) {
-        Retrospective retro = retros.lockById(retroId)
-                .orElseThrow(() -> new ResourceNotFoundException("Retrospective not found."));
-        ProjectAccessResult checked = writable(actor, retro.getProject().getId(),
-                ProjectPermission.RETRO_CONTRIBUTE, "Retrospective not found.");
+        ProjectAccessResult checked = writable(actor, projectOfRetro(retroId), ProjectPermission.RETRO_CONTRIBUTE,
+                "Retrospective not found.");
+        Retrospective retro = lockedRetro(retroId);
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -166,10 +167,10 @@ public class RetroService {
      */
     @Transactional
     public RetroItemResponse editItem(User actor, Long itemId, CommentRequest request) {
+        ProjectAccessResult checked = writable(actor, projectOfCard(itemId), ProjectPermission.RETRO_CONTRIBUTE,
+                "Card not found.");
         RetroItem item = lockedItem(itemId);
         Retrospective retro = item.getRetro();
-        ProjectAccessResult checked = writable(actor, retro.getProject().getId(),
-                ProjectPermission.RETRO_CONTRIBUTE, "Card not found.");
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -197,10 +198,10 @@ public class RetroService {
      */
     @Transactional
     public void deleteItem(User actor, Long itemId) {
+        ProjectAccessResult checked = writable(actor, projectOfCard(itemId), ProjectPermission.RETRO_CONTRIBUTE,
+                "Card not found.");
         RetroItem item = lockedItem(itemId);
         Retrospective retro = item.getRetro();
-        ProjectAccessResult checked = writable(actor, retro.getProject().getId(),
-                ProjectPermission.RETRO_CONTRIBUTE, "Card not found.");
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -218,9 +219,9 @@ public class RetroService {
      */
     @Transactional
     public RetroVoteResponse vote(User actor, Long itemId) {
+        writable(actor, projectOfCard(itemId), ProjectPermission.RETRO_CONTRIBUTE, "Card not found.");
         RetroItem item = lockedItem(itemId);
         Retrospective retro = item.getRetro();
-        writable(actor, retro.getProject().getId(), ProjectPermission.RETRO_CONTRIBUTE, "Card not found.");
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -239,9 +240,9 @@ public class RetroService {
     /** Takes the caller's vote back (§3.7). Removing a vote one does not have is not an error. */
     @Transactional
     public RetroVoteResponse unvote(User actor, Long itemId) {
+        writable(actor, projectOfCard(itemId), ProjectPermission.RETRO_CONTRIBUTE, "Card not found.");
         RetroItem item = lockedItem(itemId);
         Retrospective retro = item.getRetro();
-        writable(actor, retro.getProject().getId(), ProjectPermission.RETRO_CONTRIBUTE, "Card not found.");
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -259,10 +260,9 @@ public class RetroService {
      */
     @Transactional
     public RetroActionResponse createAction(User actor, Long retroId, RetroActionRequest request) {
-        Retrospective retro = retros.lockById(retroId)
-                .orElseThrow(() -> new ResourceNotFoundException("Retrospective not found."));
-        Long projectId = retro.getProject().getId();
+        Long projectId = projectOfRetro(retroId);
         writable(actor, projectId, ProjectPermission.RETRO_MANAGE, "Retrospective not found.");
+        Retrospective retro = lockedRetro(retroId);
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -297,10 +297,9 @@ public class RetroService {
      */
     @Transactional
     public RetroResponse close(User actor, Long retroId) {
-        Retrospective retro = retros.lockById(retroId)
-                .orElseThrow(() -> new ResourceNotFoundException("Retrospective not found."));
-        ProjectAccessResult checked = writable(actor, retro.getProject().getId(),
-                ProjectPermission.RETRO_MANAGE, "Retrospective not found.");
+        ProjectAccessResult checked = writable(actor, projectOfRetro(retroId), ProjectPermission.RETRO_MANAGE,
+                "Retrospective not found.");
+        Retrospective retro = lockedRetro(retroId);
         if (retro.isClosed()) {
             throw RetroConflictException.closed();
         }
@@ -406,9 +405,23 @@ public class RetroService {
                 own, own || canManage);
     }
 
+    private Long projectOfRetro(Long retroId) {
+        return retros.findProjectIdById(retroId)
+                .orElseThrow(() -> new ResourceNotFoundException("Retrospective not found."));
+    }
+
+    private Long projectOfCard(Long itemId) {
+        return items.findProjectIdById(itemId).orElseThrow(() -> new ResourceNotFoundException("Card not found."));
+    }
+
+    /** After {@link #writable}, which holds the project row lock: project, then retro, as every write path. */
+    private Retrospective lockedRetro(Long retroId) {
+        return retros.lockById(retroId).orElseThrow(() -> new ResourceNotFoundException("Retrospective not found."));
+    }
+
     /**
      * Locks the card's retro, then loads the card, so the card is never read before a close or
-     * another delete has committed. Used by edit, delete, vote and unvote.
+     * another delete has committed. Used by edit, delete, vote and unvote, after {@link #writable}.
      */
     private RetroItem lockedItem(Long itemId) {
         Long retroId = items.findRetroIdById(itemId)

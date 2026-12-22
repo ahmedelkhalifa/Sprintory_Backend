@@ -46,4 +46,24 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
     /** A deleted milestone, for restore. */
     @Query(value = "select * from milestones where id = :id and deleted_at is not null", nativeQuery = true)
     Optional<Milestone> findDeletedById(@Param("id") Long id);
+
+    interface DeletedMilestoneRow {
+        Long getId();
+        String getName();
+    }
+
+    /**
+     * The assistant's restore lookup (docs/ai-docs.md §16.4): deleted milestones of a project whose name
+     * contains the text, at most 51 so the caller can tell 50 from more.
+     */
+    @Query(value = """
+            select id as "id", name as "name" from milestones
+            where project_id = :projectId and deleted_at is not null and strpos(lower(name), lower(:text)) > 0
+            order by id limit 51""", nativeQuery = true)
+    List<DeletedMilestoneRow> findDeletedByText(@Param("projectId") Long projectId, @Param("text") String text);
+
+    /** The name of a deleted milestone of this project, for the restore card. */
+    @Query(value = "select name from milestones where project_id = :projectId and id = :id and deleted_at is not null",
+            nativeQuery = true)
+    Optional<String> findDeletedName(@Param("projectId") Long projectId, @Param("id") Long id);
 }

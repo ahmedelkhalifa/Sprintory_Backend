@@ -28,6 +28,7 @@ import team.sprintory_backend.notification.events.TaskAutoMoveSkipped;
 import team.sprintory_backend.notification.events.TaskCreated;
 import team.sprintory_backend.project.models.Project;
 import team.sprintory_backend.project.models.ProjectLifecycleState;
+import team.sprintory_backend.sprint.exceptions.SprintConflictException;
 import team.sprintory_backend.sprint.models.SprintStatus;
 import team.sprintory_backend.sprint.models.SprintScopeChange;
 import team.sprintory_backend.sprint.services.SprintScopeHistoryWriter;
@@ -205,6 +206,7 @@ public class TaskApiService {
         if (task.getParent() != null) {
             throw new BadRequestException("Use the subtask endpoint to edit a subtask.");
         }
+        requireOpenSprint(task);
         if (request.changesDates()) requireCurrentDateEditing(projectId);
         ProjectBoardColumn status = request.statusId() == null ? null : requireColumn(projectId, request.statusId());
         requireScheduleConfirmation(projectId, task, status, request);
@@ -324,6 +326,7 @@ public class TaskApiService {
         Project project = projectAccess.requireActive(projectId, user, ProjectPermission.EDIT_TASKS).project();
         projectRepository.lockById(projectId);
         Task task = requireTask(projectId, taskId);
+        requireOpenSprint(task);
         Set<Long> previouslyBlocked = unblocked.before(projectId);
         Instant deletedAt = Instant.now();
         if (task.getParent() == null) {
@@ -388,6 +391,7 @@ public class TaskApiService {
         if (task.getParent() != null) {
             throw new BadRequestException("Subtasks cannot appear as separate board cards.");
         }
+        requireOpenSprint(task);
         ProjectBoardColumn target = requireColumn(projectId, request.statusId());
         blockedState.requireMoveConfirmation(task, target, request.confirmBlocked());
         requireCompletionConfirmation(task, target, request.confirmOpenSubtasks());
@@ -492,6 +496,7 @@ public class TaskApiService {
         if (task.getParent() != null) {
             throw new BadRequestException("Subtasks cannot be reordered in the product backlog.");
         }
+        requireOpenSprint(task);
         Task after = requirePlaceAfter(projectId, task, request.afterTaskId());
 
         Long previous = (after == null) ? null : after.getBacklogRank();
@@ -593,6 +598,17 @@ public class TaskApiService {
                     ((Number) row[1]).intValue(), ((Number) row[2]).intValue()});
         }
         return result;
+    }
+
+    /**
+     * A task of an ended sprint, and every subtask of one, is read-only: closing froze the sprint's numbers
+     * (docs/sprints-docs.md, "Ended sprints"). Comments, attachments and time logging stay allowed.
+     */
+    static void requireOpenSprint(Task task) {
+        Task top = task.getParent() == null ? task : task.getParent();
+        if (top.getSprint() != null && top.getSprint().getStatus().isEnded()) {
+            throw new SprintConflictException("Tasks of an ended sprint can't be changed.");
+        }
     }
 
     /** Missing, deleted and other projects' tasks all give the same 404. */

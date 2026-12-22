@@ -16,6 +16,10 @@ public interface RetroItemRepository extends JpaRepository<RetroItem, Long> {
     @Query("select i.retro.id from RetroItem i where i.id = :itemId")
     Optional<Long> findRetroIdById(@Param("itemId") Long itemId);
 
+    /** The project's id, so the project row is locked before the card's retro. */
+    @Query("select i.retro.project.id from RetroItem i where i.id = :itemId")
+    Optional<Long> findProjectIdById(@Param("itemId") Long itemId);
+
     /** The board's live cards, oldest first. */
     List<RetroItem> findByRetroIdAndDeletedAtIsNullOrderByCreatedAtAscIdAsc(Long retroId);
 }

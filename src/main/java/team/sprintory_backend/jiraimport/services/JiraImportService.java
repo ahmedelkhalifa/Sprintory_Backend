@@ -6,6 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import team.sprintory_backend.audit.models.AuditAction;
+import team.sprintory_backend.audit.models.AuditChange;
+import team.sprintory_backend.audit.models.AuditTarget;
+import team.sprintory_backend.audit.services.AuditLogService;
 import team.sprintory_backend.comment.models.TaskComment;
 import team.sprintory_backend.comment.repositories.TaskCommentRepository;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
@@ -60,6 +64,7 @@ public class JiraImportService {
     private final TaskCommentRepository comments;
     private final UserRepository users;
     private final EntityManager em;
+    private final AuditLogService audit;
 
     @Value("${sprintory.jira-import.enabled:false}")
     private boolean enabled;
@@ -136,8 +141,9 @@ public class JiraImportService {
         List<ProjectBoardColumn> currentColumns = columns.findByBoardProjectIdOrderByPositionAscIdAsc(projectId);
         Map<String, ProjectBoardColumn> statuses = new HashMap<>();
         for (ProjectBoardColumn c : currentColumns) statuses.put(c.getName().toLowerCase(Locale.ROOT), c);
-        if (parsed.issues().stream().anyMatch(i -> "In Review".equalsIgnoreCase(i.status()))
-                && !statuses.containsKey("in review") && preview.newTopLevelItems() + preview.newSubtasks() > 0) {
+        boolean addReview = parsed.issues().stream().anyMatch(i -> "In Review".equalsIgnoreCase(i.status()))
+                && !statuses.containsKey("in review") && preview.newTopLevelItems() + preview.newSubtasks() > 0;
+        if (addReview) {
             int donePosition = currentColumns.stream().filter(c -> c.getCategory() == BoardColumnCategory.DONE)
                     .mapToInt(ProjectBoardColumn::getPosition).min().orElse(currentColumns.size());
             // The board has a unique (project, position) index. Two-phase ordering is mandatory:
@@ -190,6 +196,16 @@ public class JiraImportService {
             childCount++;
         }
         em.flush(); // Fail atomically before returning success.
+        if (top + childCount + createdSprints + commentCount > 0) {
+            List<AuditChange> changes = new ArrayList<>(List.of(
+                    AuditChange.of("tasks", null, String.valueOf(top)),
+                    AuditChange.of("subtasks", null, String.valueOf(childCount)),
+                    AuditChange.of("sprints", null, String.valueOf(createdSprints)),
+                    AuditChange.of("comments", null, String.valueOf(commentCount))));
+            if (addReview) changes.add(AuditChange.of("column", null, "In Review"));
+            audit.record(project.getWorkspace(), actor, AuditAction.JIRA_IMPORTED, AuditTarget.project(project),
+                    project, changes.toArray(AuditChange[]::new));
+        }
         return new JiraImportResult(projectId, top, childCount, createdSprints, preview.alreadyImported(),
                 preview.epicsSkipped(), preview.orphanSubtasksSkipped(), commentCount, preview.warnings());
     }

@@ -265,6 +265,7 @@ class WorkspaceServiceTest {
 
         assertNotNull(response.archivedAt());
         verify(workspaceRepository).save(any(Workspace.class));
+        verify(auditLog).record(any(Workspace.class), same(user), eq(AuditAction.WORKSPACE_ARCHIVED), any(), isNull());
     }
 
     @Test
@@ -276,6 +277,7 @@ class WorkspaceServiceTest {
 
         assertEquals(original, response.archivedAt());
         verify(workspaceRepository, never()).save(any());
+        verifyNoInteractions(auditLog);
     }
 
     @Test
@@ -286,6 +288,7 @@ class WorkspaceServiceTest {
 
         assertNull(response.archivedAt());
         verify(workspaceRepository).save(any(Workspace.class));
+        verify(auditLog).record(any(Workspace.class), same(user), eq(AuditAction.WORKSPACE_RESTORED), any(), isNull());
     }
 
     @Test

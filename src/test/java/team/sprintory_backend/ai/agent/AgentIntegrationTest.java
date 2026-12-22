@@ -51,7 +51,9 @@ import team.sprintory_backend.project.repositories.ProjectMemberRepository;
 import team.sprintory_backend.project.repositories.ProjectRepository;
 import team.sprintory_backend.project.services.ProjectAccess;
 import team.sprintory_backend.project.services.ProjectService;
+import team.sprintory_backend.ai.dto.PriorityOrderResponse;
 import team.sprintory_backend.ai.services.InsightService;
+import team.sprintory_backend.ai.services.PriorityOrderService;
 import team.sprintory_backend.task.dto.CreateTaskRequest;
 import team.sprintory_backend.task.models.TaskPriority;
 import team.sprintory_backend.task.models.TaskType;
@@ -144,6 +146,7 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
     @Autowired WorkspaceService workspaceService;
     @Autowired TaskApiService tasks;
     @Autowired InsightService insights;
+    @Autowired PriorityOrderService priorityOrders;
     @Autowired DependencyService dependencies;
     @Autowired JdbcTemplate jdbc;
 
@@ -196,21 +199,63 @@ class AgentIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void whatToWorkOnNextUsesTheScoresOfThePrioritiesPage() {
-        tasks.create(owner, projectId, new CreateTaskRequest("Someday", null, null, null, null, null, null));
-        tasks.create(owner, projectId, new CreateTaskRequest("Crash", TaskType.BUG, null, null, null, null, null,
-                LocalDate.now(), LocalDate.now()));
+    void whatToWorkOnNextUsesTheAiOrderAndThePageReusesIt() {
+        long someday = tasks.create(owner, projectId,
+                new CreateTaskRequest("Someday", null, null, null, null, null, null)).id();
+        long crash = tasks.create(owner, projectId, new CreateTaskRequest("Crash", TaskType.BUG, null, null, null,
+                null, null, LocalDate.now(), LocalDate.now())).id();
         fake.callTool("get_suggested_priorities", "{}", 1, 1);
-        fake.reply("Start with AGT-2.", 1, 1);
+        // The order call (the score order is AGT-2, AGT-1): the model puts AGT-1 first and assumes a link.
+        fake.reply("{\"order\":[{\"taskId\":" + someday + ",\"reason\":\"The crash fix needs it.\"},"
+                + "{\"taskId\":" + crash + ",\"reason\":\"Then the crash.\",\"assumedBlocker\":\"AGT-1\"}]}", 1, 1);
+        fake.reply("Start with AGT-1.", 1, 1);
 
         AgentAnswer answer = agent.answer(viewer, projectId, List.of(), "What should we work on next?");
 
-        var page = insights.priorities(viewer, projectId, false, PageRequest.of(0, 50)).content();
-        assertEquals(List.of("AGT-2", "AGT-1"), page.stream().map(row -> row.key()).toList());
-        String results = toolResults(fake.prompts().get(1));
-        page.forEach(row -> assertTrue(results.contains("\"score\":" + row.score()), results));
-        assertEquals(List.of("AGT-2 Crash", "AGT-1 Someday"),
+        String results = toolResults(fake.prompts().get(2));
+        assertTrue(results.contains("\"orderedBy\":\"AI\"") && results.contains("The crash fix needs it."), results);
+        assertEquals(List.of("AGT-1 Someday", "AGT-2 Crash"),
                 answer.sources().stream().map(source -> source.label()).toList());
+
+        int calls = fake.prompts().size();
+        var page = priorityOrders.order(viewer, projectId, false);
+        assertEquals(calls, fake.prompts().size(), "unchanged facts reuse the stored order");
+        assertEquals(PriorityOrderResponse.Source.AI, page.source());
+        assertEquals(List.of("AGT-1", "AGT-2"), page.rows().stream().map(PriorityOrderResponse.Row::key).toList());
+        assertEquals(List.of(2, 1), page.rows().stream().map(PriorityOrderResponse.Row::scorePosition).toList());
+        assertEquals("AGT-1", page.rows().get(1).assumedBlocker().key());
+    }
+
+    /**
+     * Every model call of an answer sends all of the caller's tool definitions; a Project Manager gets the most.
+     * Measured offline (characters / 4 is a rough token count) to decide on grouping the tools.
+     */
+    @Test
+    void toolDefinitionsOfAProjectManagerStayWithinTheirBudget() {
+        var callbacks = registry.callbacksFor(projectAccess.requireMember(projectId, owner, ProjectPermission.VIEW_WORK));
+        int chars = callbacks.stream().mapToInt(c -> c.getToolDefinition().name().length()
+                + c.getToolDefinition().description().length() + c.getToolDefinition().inputSchema().length()).sum();
+
+        System.out.println("Tool definitions of a Project Manager: " + callbacks.size() + " tools, " + chars
+                + " characters, about " + chars / 4 + " tokens per model call");
+        // Measured 22 Dec 2026: 61 tools, 47,033 characters (about 11,800 tokens). Grouping tools waits until this grows.
+        assertTrue(chars < 60_000, chars + " characters");
+    }
+
+    @Test
+    void anInvalidOrderFallsBackToTheScoreOrder() {
+        tasks.create(owner, projectId, new CreateTaskRequest("Someday", null, null, null, null, null, null));
+        tasks.create(owner, projectId, new CreateTaskRequest("Crash", TaskType.BUG, null, null, null, null, null,
+                LocalDate.now(), LocalDate.now()));
+        fake.reply("{\"order\":[]}", 1, 1);
+
+        var page = priorityOrders.order(viewer, projectId, false);
+
+        assertEquals(PriorityOrderResponse.Source.SCORE, page.source());
+        assertEquals(PriorityOrderResponse.Fallback.FAILED, page.fallback());
+        assertEquals(List.of("AGT-2", "AGT-1"), page.rows().stream().map(PriorityOrderResponse.Row::key).toList());
+        assertEquals(1, usage.findAll().stream().filter(r -> r.getProjectId().equals(projectId)).count(),
+                "a refused reply still spent its tokens");
     }
 
     @Test

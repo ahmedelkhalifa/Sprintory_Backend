@@ -133,7 +133,10 @@ class ReportIntegrationTest extends AbstractIntegrationTest {
         sprints.start(sm, first.id(), null);
         markDone(done.id());
         sprints.complete(sm, first.id(), new CompleteSprintRequest(null, false, SprintGoalAchieved.PARTIALLY, null, true));
-        tasks.delete(pm, scrumId, done.id());
+        // The API now refuses this (an ended sprint's tasks are read-only); rows deleted before 22 Dec 2026 remain.
+        em.flush();
+        em.createNativeQuery("update tasks set deleted_at = now() where id = :id")
+                .setParameter("id", done.id()).executeUpdate();
         em.flush();
         em.clear();
 
