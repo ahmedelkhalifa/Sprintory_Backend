@@ -1,6 +1,7 @@
 package team.sprintory_backend.ai.agent.proposals.management;
 import team.sprintory_backend.ai.agent.proposals.*;
 import team.sprintory_backend.ai.agent.tools.*;
+import team.sprintory_backend.project.models.ProjectTemplate;
 import team.sprintory_backend.project.services.ProjectAccessResult;
 import java.util.List;
 import java.util.Set;
@@ -23,7 +24,7 @@ public interface ManagementAction<I, T extends ManagementAction.Batch<I>> extend
     }
     @Override default boolean available(ProjectAccessResult access) {
         return AiTool.super.available(access) && (!scrumOnly()
-                || access.project().getTemplate() == team.sprintory_backend.project.models.ProjectTemplate.SCRUM);
+                || access.project().getTemplate() == ProjectTemplate.SCRUM);
     }
     @Override default ToolResult execute(AiToolContext context, T input) {
         support().authorize(context, this);

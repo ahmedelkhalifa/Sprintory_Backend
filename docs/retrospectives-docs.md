@@ -436,7 +436,8 @@ As of 25 Nov 2026:
 | 24 Nov 2026 | Opening is idempotent and serialized by the project row lock; `UNIQUE(sprint_id)` is the backstop. |
 | 24 Nov 2026 | Retro notifications use the existing `SPRINT` category. Notifications gain a `sprint` reference and a `SPRINT` open target, so the bell can lead to the sprint and its retro. |
 | 24 Nov 2026 | Paths are `/retro-items/…` instead of the story's `/items/…`, which is too generic under `/api/v1`. |
-| 25 Nov 2026 | Every change inside a retro (cards, votes, actions, close) takes the retro row lock first, so nothing lands after a close and two quick votes cannot spend a 4th vote. Edit and delete lock the retro before reading the card. |
+| 25 Nov 2026 | Every change inside a retro (cards, votes, actions, close) takes the retro row lock, so nothing lands after a close and two quick votes cannot spend a 4th vote. Edit and delete lock the retro before reading the card. |
+| 22 Dec 2026 | The project row lock comes before the retro row lock on every change inside a retro (the project's lifecycle check already locked it, but after the retro). The assistant's apply locks the project first too, so the opposite order could deadlock. |
 | 25 Nov 2026 | Cards are listed oldest first with no `?sort=`: the board comes whole, so the frontend sorts (by votes) itself, and new cards do not push the others down during a live meeting. |
 | 25 Nov 2026 | Action tasks are created by the normal task code, so a non-member owner gets the task form's message ("The assignee must be a member of this project."). The chosen sprint is checked after the task is created, under the project row lock that starting a sprint also takes. |
 | 25 Nov 2026 | The retro reminder goes to every member holding a role with `RETRO_MANAGE`, read from the permission matrix, except the person who ended the sprint. |

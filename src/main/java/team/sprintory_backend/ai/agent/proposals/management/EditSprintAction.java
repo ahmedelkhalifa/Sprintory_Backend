@@ -8,8 +8,10 @@ import org.springframework.stereotype.Component;
 import team.sprintory_backend.ai.agent.proposals.ConfirmationType;
 import team.sprintory_backend.ai.agent.proposals.DescribedItem;
 import team.sprintory_backend.ai.agent.tools.AiToolContext;
+import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.project.models.ProjectPermission;
 import team.sprintory_backend.sprint.dto.SprintRequest;
+import team.sprintory_backend.sprint.models.SprintStatus;
 import team.sprintory_backend.sprint.services.SprintService;
 import java.time.LocalDate;
 import java.util.*;
@@ -36,9 +38,9 @@ public class EditSprintAction implements ManagementAction<EditSprintAction.Item,
 
     @Override public DescribedItem preview(AiToolContext c, Item i) {
         var s=support.sprint(c,i.sprintId());
-        if (s.status() != team.sprintory_backend.sprint.models.SprintStatus.PLANNED
+        if (s.status() != SprintStatus.PLANNED
                 && (i.name() != null || i.goal() != null || i.startDate() != null || i.endDate() != null)) {
-            throw new team.sprintory_backend.exceptionHandler.BadRequestException("Only a planned sprint can be edited here.");
+            throw new BadRequestException("Only a planned sprint can be edited here.");
         }
         return described(s.name(),s.name(),facts("name",s.name(),"goal",s.goal(),"start",s.startDate(),"end",s.endDate(),
                 "capacity",s.capacity(),"status",s.status()),support.sprintSource(c,s),null,

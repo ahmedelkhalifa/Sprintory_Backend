@@ -183,8 +183,11 @@ public class SprintService {
         }
         tasks.flush();
         tasks.clearSprintAssignmentsIncludingDeleted(sprintId);
-        // Original backlog_rank remains unchanged.
+        // Original backlog_rank remains unchanged. The target is built before the row goes.
+        AuditTarget target = AuditTarget.sprint(sprint);
+        Project project = sprint.getProject();
         sprints.delete(sprint);
+        audit.record(project.getWorkspace(), actor, AuditAction.SPRINT_DELETED, target, project);
     }
 
     @Transactional
@@ -218,6 +221,11 @@ public class SprintService {
         }
         commitments.saveAll(snapshot);
         snapshots.record(saved, LocalDate.now(ZoneOffset.UTC));
+        audit.record(project.getWorkspace(), actor, AuditAction.SPRINT_STARTED, AuditTarget.sprint(saved), project,
+                AuditChange.of("status", SprintStatus.PLANNED.name(), SprintStatus.ACTIVE.name()),
+                AuditChange.of("startDate", null, String.valueOf(from)),
+                AuditChange.of("endDate", null, String.valueOf(to)),
+                AuditChange.of("committedPoints", null, String.valueOf(saved.getCommittedPoints())));
         events.publishEvent(new SprintStarted(project, actor, sprint.getName()));
         return response(saved);
     }

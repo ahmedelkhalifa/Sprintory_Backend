@@ -23,7 +23,7 @@ public class ChatChannelController {
         return channels.list(principal.getUser(), projectId);
     }
 
-    @Operation(summary = "Create a project chat channel")
+    @Operation(summary = "Create a project chat channel [EDIT_SETTINGS]")
     @PostMapping("/api/v1/projects/{projectId}/chat/channels")
     @ResponseStatus(HttpStatus.CREATED)
     public ChatChannelResponse create(@AuthenticationPrincipal AppUserDetails principal,
@@ -31,7 +31,7 @@ public class ChatChannelController {
         return channels.create(principal.getUser(), projectId, body.name());
     }
 
-    @Operation(summary = "Rename an active chat channel")
+    @Operation(summary = "Rename an active chat channel [EDIT_SETTINGS]")
     @PatchMapping("/api/v1/projects/{projectId}/chat/channels/{channelId}")
     public ChatChannelResponse rename(@AuthenticationPrincipal AppUserDetails principal,
                                       @PathVariable Long projectId, @PathVariable Long channelId,
@@ -39,14 +39,14 @@ public class ChatChannelController {
         return channels.rename(principal.getUser(), projectId, channelId, body.name());
     }
 
-    @Operation(summary = "Archive a chat channel, keeping its history")
+    @Operation(summary = "Archive a chat channel, keeping its history [EDIT_SETTINGS]")
     @PostMapping("/api/v1/projects/{projectId}/chat/channels/{channelId}/archive")
     public ChatChannelResponse archive(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long projectId, @PathVariable Long channelId) {
         return channels.archive(principal.getUser(), projectId, channelId, true);
     }
 
-    @Operation(summary = "Restore an archived chat channel")
+    @Operation(summary = "Restore an archived chat channel [EDIT_SETTINGS]")
     @PostMapping("/api/v1/projects/{projectId}/chat/channels/{channelId}/restore")
     public ChatChannelResponse restore(@AuthenticationPrincipal AppUserDetails principal,
                                        @PathVariable Long projectId, @PathVariable Long channelId) {

@@ -44,7 +44,7 @@ class PriorityRuleTest {
 
         ScoredTask scored = rule.score(context(ProjectTemplate.SCRUM, BEHIND, bug)).get(0);
 
-        assertEquals(List.of(20.0, 14.0, 0.0, 7.5, 10.0, 10.0, 2.0),
+        assertEquals(List.of(20.0, 14.0, 0.0, 7.5, 10.0, 10.0, 2.0, 0.0),
                 scored.explanation().factors().stream().map(InsightFactor::contribution).toList());
         assertEquals(64, scored.score());
         assertEquals(TaskPriority.HIGHEST, scored.suggested());
@@ -126,6 +126,21 @@ class PriorityRuleTest {
                 plain(4, 30, null), plain(5, 20, null), plain(6, 1, null)));
 
         assertEquals(List.of(6L, 5L, 4L, 2L, 3L), scored.stream().map(s -> s.task().id()).toList());
+    }
+
+    @Test
+    void aBlockerTakesOverTheUrgencyOfWhatItBlocksAndComesFirst() {
+        // 1 blocks 2 blocks 3 (blocks are transitive). 3 is an overdue Highest bug; 1 and 2 are plain.
+        TaskFacts first = task(1, TaskType.TASK, TaskPriority.LOW, null, 0, null, null, List.of(), refs(2, 3));
+        TaskFacts second = task(2, TaskType.TASK, TaskPriority.LOW, null, 0, null, null, refs(1), refs(3));
+        TaskFacts urgent = task(3, TaskType.BUG, TaskPriority.HIGHEST, -1, 0, null, null, refs(2), List.of());
+
+        var scored = rule.score(context(ProjectTemplate.SCRUM, null, urgent, second, first));
+
+        assertEquals(List.of(1L, 2L, 3L), scored.stream().map(s -> s.task().id()).toList());
+        assertEquals(List.of(50, 50, 50), scored.stream().map(ScoredTask::score).toList());
+        assertEquals("MOB-3 (50)", scored.get(0).explanation().factors().get(7).value());
+        assertEquals(TaskPriority.HIGH, scored.get(0).suggested());
     }
 
     @Test

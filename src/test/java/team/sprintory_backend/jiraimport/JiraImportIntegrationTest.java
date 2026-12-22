@@ -138,6 +138,15 @@ class JiraImportIntegrationTest extends AbstractIntegrationTest {
         assertEquals(3, second.skippedExisting());
         em.flush();
         assertEquals(3, issueLinks.findByProjectId(projectId).size());
+        // One audit entry; the repeat created nothing and wrote none. Scrum boards already have In Review,
+        // so no column change is logged.
+        assertEquals(1L, ((Number) em.createNativeQuery("select count(*) from audit_log_entries "
+                + "where action = 'JIRA_IMPORTED' and project_id = :p").setParameter("p", projectId)
+                .getSingleResult()).longValue());
+        assertEquals(0L, ((Number) em.createNativeQuery("select count(*) from audit_log_entries e "
+                + "join audit_log_changes c on c.entry_id = e.id where e.action = 'JIRA_IMPORTED' "
+                + "and e.project_id = :p and c.field = 'column' and c.new_value = 'In Review'")
+                .setParameter("p", projectId).getSingleResult()).longValue());
     }
 
     @Test void csvOnlyImportPreservesHierarchyAndStatusButCreatesNoSprints() {

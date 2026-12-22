@@ -139,8 +139,10 @@ class PriorityIntegrationTest extends AbstractIntegrationTest {
         sprints.start(po, sprintId, null);
         em.flush();
 
-        var row = list(viewer, false).get(0);
+        var rows = list(viewer, false);
+        var row = rows.get(1);
 
+        assertEquals(blocker, rows.get(0).taskId(), "a blocker never ranks below what it blocks (priority-v2)");
         assertEquals(blocked, row.taskId());
         assertEquals(15, contribution(row, "Milestone"), "overdue");
         assertTrue(contribution(row, "Sprint") >= 5);

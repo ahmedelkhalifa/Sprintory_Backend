@@ -185,6 +185,8 @@ class SprintServiceTest {
         service.delete(actor, 20L);
         verify(tasks).clearSprintAssignmentsIncludingDeleted(20L);
         verify(repository).delete(sprint);
+        verify(audit).record(same(project.getWorkspace()), same(actor), eq(AuditAction.SPRINT_DELETED),
+                eq(team.sprintory_backend.audit.models.AuditTarget.sprint(sprint)), same(project));
     }
 
     @Test void startPublishesSprintStartedAfterSnapshot() {
@@ -201,6 +203,9 @@ class SprintServiceTest {
         verify(commitments).saveAll(any());
         verify(snapshotWriter).record(sprint, LocalDate.now(ZoneOffset.UTC));
         verify(events).publishEvent(isA(SprintStarted.class));
+        verify(audit).record(same(project.getWorkspace()), same(actor), eq(AuditAction.SPRINT_STARTED),
+                eq(team.sprintory_backend.audit.models.AuditTarget.sprint(sprint)), same(project),
+                any(AuditChange[].class));
     }
 
     // --- PMP-41: ended sprints are read-only, and free their remaining dates ---

@@ -1,5 +1,8 @@
 package team.sprintory_backend.task.services;
 
+import team.sprintory_backend.sprint.exceptions.SprintConflictException;
+import team.sprintory_backend.sprint.models.Sprint;
+import team.sprintory_backend.sprint.models.SprintStatus;
 import team.sprintory_backend.sprint.services.SprintScopeHistoryWriter;
 import team.sprintory_backend.dependency.dto.DependencyTaskSummary;
 import team.sprintory_backend.schedule.services.ScheduleService;
@@ -638,6 +641,23 @@ class TaskApiServiceTest {
         assertThrows(AccessDeniedException.class, () -> service.delete(user, PROJECT_ID, 5L));
         verify(taskRepository, never()).save(any(Task.class));
         verifyNoInteractions(auditLog);
+    }
+
+    @Test
+    void aTaskOfAnEndedSprintCannotBeEditedMovedOrDeleted() {
+        Task task = givenTask();
+        Sprint sprint = new Sprint();
+        sprint.setStatus(SprintStatus.COMPLETED);
+        task.setSprint(sprint);
+
+        assertThrows(SprintConflictException.class, () -> service.update(user, PROJECT_ID, 5L,
+                new UpdateTaskRequest("New title", null, null, null, null, null, null, null, false, false, false)));
+        assertThrows(SprintConflictException.class,
+                () -> service.moveOnBoard(user, PROJECT_ID, 5L, new MoveTaskRequest(12L, null)));
+        assertThrows(SprintConflictException.class, () -> service.delete(user, PROJECT_ID, 5L));
+        assertEquals("Old title", task.getTitle());
+        assertNull(task.getDeletedAt());
+        verifyNoInteractions(auditLog, history);
     }
 
     // --- order on the board ---

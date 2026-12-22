@@ -17,6 +17,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import team.sprintory_backend.sprint.exceptions.SprintAlreadyActiveException;
@@ -383,6 +384,17 @@ public class ExceptionHandler {
             default -> ErrorCode.INTERNAL_ERROR;
         };
         return body(e.status(), code, e.getMessage(), request);
+    }
+
+    /**
+     * The client went away: a tab closed with the bell's event stream open, or a fetch cancelled while the
+     * answer was written. Nothing can reach it any more, so nothing is written and nothing is logged, as in
+     * Spring's own ResponseEntityExceptionHandler; the catch-all below would log an ERROR and then fail to
+     * write JSON into the event stream.
+     */
+    @org.springframework.web.bind.annotation.ExceptionHandler(AsyncRequestNotUsableException.class)
+    public ResponseEntity<ErrorResponse> handleClientGone() {
+        return null;
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler(Exception.class)
