@@ -286,6 +286,7 @@ Every error uses the shared shape from [API conventions §4](./api-conventions.m
 | `RESOURCE_NOT_FOUND` | 404 | Project not found. | The project does not exist or the caller cannot see it |
 | `RESOURCE_NOT_FOUND` | 404 | Task not found. | Missing, deleted, or another project's task |
 | `WORKSPACE_ARCHIVED` | 409 | This workspace is archived. Restore it to make changes. | Any change while the workspace is archived |
+| `CONFLICT` | 409 | Tasks of an ended sprint can't be changed. | Editing, moving (board or backlog) or deleting a task of a closed or cancelled sprint, or adding or editing a subtask of one. Comments, attachments and time logging stay allowed ([sprints-docs.md §1](./sprints-docs.md#1-rules-and-access)). |
 
 ---
 
@@ -397,6 +398,7 @@ As of 26 Oct 2026, on branch `features/project-template-defaults` (Damir: contro
 | 1 Nov 2026 | A task status change records from/to column snapshots and actor; over-limit Kanban task moves succeed with a warning, never a validation failure. |
 | 4 Nov 2026 | The description must be TipTap JSON, checked and normalized by the backend; mentions in it notify. Supersedes "stored as sent" of 26 Oct. |
 | 4 Nov 2026 | History covers every field change, not only status, in one `task_history` table ([task-history-docs.md §10](./task-history-docs.md#10-decisions)). |
+| 22 Dec 2026 | Tasks of an ended sprint (closed or cancelled) and their subtasks are read-only: edit, move and delete answer `409 CONFLICT`, so a closed sprint's report can never disagree with its tasks. Comments, attachments and time logging stay allowed. |
 
 
 ---

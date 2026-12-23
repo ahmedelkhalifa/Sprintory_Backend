@@ -9,7 +9,7 @@
 - Sprints exist only in **Scrum** projects. They have a numbered, editable name; optional capacity; goal; start/end calendar dates; state `PLANNED`, `ACTIVE`, `COMPLETED` (closed) or `CANCELLED`.
 - `MANAGE_SPRINTS` (Scrum Master permission) is required to create/update/delete/start/close sprints, move tasks, and change per-member availability. `CANCEL_SPRINTS` (Product Owner, plus the Project Manager as override; **not** the Scrum Master) is required to cancel. Members with `VIEW_WORK` (including Viewers) can read sprint details and the close preview.
 - A nonmember cannot discover a project: `404`. An authenticated project member lacking permission gets `403`; archived workspaces get `409 WORKSPACE_ARCHIVED` for mutations.
-- A sprint is read-only once it has **ended**, as `COMPLETED` (closed) or `CANCELLED`: no edits, no availability changes, and no task can be moved into or out of it (`409 CONFLICT`). Completed/archived projects are also read-only. `GET /projects/{id}/sprints` lists only `PLANNED` and `ACTIVE` sprints; read an ended one through `GET /sprints/{id}`. Restoring a deleted task whose sprint has ended returns it to the backlog.
+- A sprint is read-only once it has **ended**, as `COMPLETED` (closed) or `CANCELLED`: no edits, no availability changes, and no task can be moved into or out of it (`409 CONFLICT`). **The tasks it keeps (its done tasks) are read-only too** (22 Dec 2026), and so are their subtasks: editing, a board or backlog move, deleting, and adding or editing a subtask answer `409 CONFLICT` "Tasks of an ended sprint can't be changed.", because the sprint's numbers and report are frozen. Comments, attachments and time logging stay allowed. Completed/archived projects are also read-only. `GET /projects/{id}/sprints` lists only `PLANNED` and `ACTIVE` sprints; read an ended one through `GET /sprints/{id}`. Restoring a deleted task whose sprint has ended returns it to the backlog.
 - Several sprints may be `PLANNED`, but at most one may be `ACTIVE`; database unique index enforces this even under concurrent writes.
 - All sprint writes first acquire the **project row lock**, *then* load the mutable sprint. This serializes competing starts, completions, deletes, PATCHes and task moves.
 - Dates are inclusive, `endDate > startDate`, maximum 90 calendar days. On create/PATCH/start, dates supplied in a request must be **both present or both absent**.
@@ -119,7 +119,7 @@ All errors have the common `{status,code,message,path,timestamp}` shape (and opt
 | 403 | `ACCESS_DENIED` | Project member lacks required permission, e.g. non-Scrum-Master writes. |
 | 404 | `RESOURCE_NOT_FOUND` | Unknown or not-visible project/sprint/task. |
 | 409 | `WORKSPACE_ARCHIVED` | A mutation against an archived workspace. |
-| 409 | `CONFLICT` | Completed sprint changed/deleted, ACTIVE sprint deleted, closed project or incompatible state. |
+| 409 | `CONFLICT` | Completed sprint changed/deleted, a task of an ended sprint (or its subtask) edited, moved or deleted, ACTIVE sprint deleted, closed project or incompatible state. |
 | 409 | `SPRINT_ALREADY_ACTIVE` | Start attempted while another sprint is ACTIVE. |
 | 409 | `EARLY_CLOSE_CONFIRMATION_REQUIRED` | Close before `endDate` without `confirmEarlyClose: true`; show the warning and retry with it. |
 
