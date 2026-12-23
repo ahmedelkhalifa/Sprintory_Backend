@@ -50,6 +50,7 @@ public class SubtaskService {
         Set<Long> mentioned = content.newMentions(project, description, null);
         projectRepository.incrementTaskNumber(projectId); // serializes with project board edits & tasks
         Task parent = requireParent(projectId, parentId);
+        TaskApiService.requireOpenSprint(parent);
         Set<User> assignees = TaskAssignees.resolve(request.assigneeIds(), request.assigneeId(), false, id -> assignee(projectId, id));
         ProjectBoardColumn status = request.statusId() == null
                 ? firstColumn(projectId) : requireColumn(projectId, request.statusId());
@@ -87,7 +88,7 @@ public class SubtaskService {
                                UpdateSubtaskRequest request) {
         Project project = projectAccess.requireActive(projectId, user, ProjectPermission.EDIT_TASKS).project();
         projectRepository.lockById(projectId);
-        requireParent(projectId, parentId);
+        TaskApiService.requireOpenSprint(requireParent(projectId, parentId));
         Task child = taskRepository.findByIdAndProjectId(subtaskId, projectId)
                 .filter(t -> t.getParent() != null && t.getParent().getId().equals(parentId))
                 .orElseThrow(() -> new ResourceNotFoundException("Subtask not found."));

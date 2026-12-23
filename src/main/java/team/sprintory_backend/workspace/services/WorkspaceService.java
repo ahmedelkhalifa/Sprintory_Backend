@@ -122,6 +122,7 @@ public class WorkspaceService {
         if (!workspace.isArchived()) {
             workspace.setArchivedAt(Instant.now());
             workspaceRepository.save(workspace);
+            auditLog.record(workspace, user, AuditAction.WORKSPACE_ARCHIVED, AuditTarget.workspace(workspace), null);
         }
         return WorkspaceResponse.from(admin);
     }
@@ -134,6 +135,7 @@ public class WorkspaceService {
         if (workspace.isArchived()) {
             workspace.setArchivedAt(null);
             workspaceRepository.save(workspace);
+            auditLog.record(workspace, user, AuditAction.WORKSPACE_RESTORED, AuditTarget.workspace(workspace), null);
         }
         return WorkspaceResponse.from(admin);
     }

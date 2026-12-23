@@ -27,6 +27,11 @@ class ExceptionHandlerTest {
     }
 
     @Test
+    void aClientThatWentAwayGetsNothingWritten() {
+        assertNull(handler.handleClientGone());
+    }
+
+    @Test
     void notFoundAnswers404WithTheExceptionsMessage() {
         assertError(handler.handleNotFound(new ResourceNotFoundException("Team not found."), request),
                 404, ErrorCode.RESOURCE_NOT_FOUND, "Team not found.");

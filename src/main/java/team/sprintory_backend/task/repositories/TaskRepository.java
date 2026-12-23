@@ -269,4 +269,26 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     /** The whole backlog in order; used only to renumber it when a move finds no room. */
     @Query("select t from Task t where t.project.id = :projectId and t.parent is null order by t.backlogRank, t.id")
     List<Task> findProjectInBacklogOrder(@Param("projectId") Long projectId);
+
+    interface DeletedTaskRow {
+        Long getId();
+        String getTaskKey();
+        String getTitle();
+    }
+
+    /**
+     * The assistant's restore lookup (docs/ai-docs.md §16.4): deleted tasks of a project whose key or title
+     * contains the text, at most 51 so the caller can tell 50 from more. Native because JPA cannot see them.
+     */
+    @Query(value = """
+            select id as "id", task_key as "taskKey", title as "title" from tasks
+            where project_id = :projectId and deleted_at is not null
+              and strpos(lower(task_key || ' ' || title), lower(:text)) > 0
+            order by id limit 51""", nativeQuery = true)
+    List<DeletedTaskRow> findDeletedByText(@Param("projectId") Long projectId, @Param("text") String text);
+
+    /** "MOB-42 Title" of a deleted task of this project, for the restore card. */
+    @Query(value = "select task_key || ' ' || title from tasks where project_id = :projectId and id = :id "
+            + "and deleted_at is not null", nativeQuery = true)
+    Optional<String> findDeletedLabel(@Param("projectId") Long projectId, @Param("id") Long id);
 }

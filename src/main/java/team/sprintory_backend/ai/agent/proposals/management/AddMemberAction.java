@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import team.sprintory_backend.ai.agent.proposals.ConfirmationType;
 import team.sprintory_backend.ai.agent.proposals.DescribedItem;
 import team.sprintory_backend.ai.agent.tools.AiToolContext;
+import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.project.models.ProjectPermission;
 import team.sprintory_backend.project.dto.AddProjectMembersRequest;
 import team.sprintory_backend.project.services.ProjectService;
@@ -30,6 +31,8 @@ public class AddMemberAction implements ManagementAction<AddMemberAction.Item, A
 
     @Override public DescribedItem preview(AiToolContext c, Item i) {
         var name=support.workspaceMember(c,i.userId());
+        // Adding a member twice changes nothing, so it is refused like any other no-op card.
+        if (support.isMember(c,i.userId())) throw new BadRequestException(name+" is already a member of this project.");
         return creation(name,support.project(c,"Members"),change("member",null,name));
     }
     @Override public Applied perform(AiToolContext c, Item i, Set<ConfirmationType> confirmed) {

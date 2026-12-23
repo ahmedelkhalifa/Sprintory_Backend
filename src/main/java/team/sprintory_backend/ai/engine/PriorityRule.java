@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,7 +41,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class PriorityRule implements InsightRule {
 
-    static final String VERSION = "priority-v1";
+    static final String VERSION = "priority-v2";
 
     private static final double DUE_DATE_WEIGHT = 0.25;
     private static final double BLOCKING_WEIGHT = 0.20;
@@ -61,10 +62,7 @@ public class PriorityRule implements InsightRule {
     /** Linked blockers and linked blocked tasks, each; the factor still shows the full number. */
     private static final int MAX_LINKED = 10;
 
-    private static final Comparator<ScoredTask> SUGGESTED_ORDER = Comparator.comparingInt(ScoredTask::score).reversed()
-            .thenComparing(scored -> scored.task().dueDate(), Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(scored -> scored.task().backlogRank())
-            .thenComparing(scored -> scored.task().id());
+    private static final String INHERITED = "Urgency of a task it blocks";
 
     private final AiSources sources;
 
@@ -86,38 +84,85 @@ public class PriorityRule implements InsightRule {
         return score(context).stream().map(ScoredTask::insight).filter(Objects::nonNull).toList();
     }
 
-    /** Every open task in the suggested order. */
+    /**
+     * Every open task in the suggested order. A blocker takes over the urgency of the most urgent open task
+     * it blocks (§12.4), so it never ranks below it; on equal scores, fewer open blockers come first, which
+     * puts a blocker before every task waiting for it.
+     */
     public List<ScoredTask> score(InsightContext context) {
         Long firstInBacklog = context.openTasks().stream().filter(task -> task.sprintId() == null)
                 .min(Comparator.comparingLong(TaskFacts::backlogRank).thenComparing(TaskFacts::id))
                 .map(TaskFacts::id).orElse(null);
-        return context.openTasks().stream().map(task -> score(context, task, firstInBacklog))
-                .sorted(SUGGESTED_ORDER).toList();
+        Map<Long, List<InsightFactor>> factors = new HashMap<>();
+        Map<Long, Integer> own = new HashMap<>();
+        Map<Long, Integer> openBlockers = new HashMap<>();
+        for (TaskFacts task : context.openTasks()) {
+            List<InsightFactor> list = factors(context, task);
+            factors.put(task.id(), list);
+            own.put(task.id(), total(list));
+            task.blocks().forEach(blocked -> openBlockers.merge(blocked.id(), 1, Integer::sum));
+        }
+        return context.openTasks().stream()
+                .map(task -> score(context, task, withInherited(task, factors.get(task.id()), own), firstInBacklog))
+                .sorted(Comparator.comparingInt(ScoredTask::score).reversed()
+                        .thenComparing(scored -> openBlockers.getOrDefault(scored.task().id(), 0))
+                        .thenComparing(scored -> scored.task().dueDate(), Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(scored -> scored.task().backlogRank())
+                        .thenComparing(scored -> scored.task().id()))
+                .toList();
     }
 
-    private ScoredTask score(InsightContext context, TaskFacts task, Long firstInBacklog) {
+    /** The seven factors of §12.2 from the task's own facts. */
+    private static List<InsightFactor> factors(InsightContext context, TaskFacts task) {
         LocalDate today = context.today();
         MilestoneFacts milestone = task.milestone();
         ActiveSprintStatus sprint = context.activeSprint();
         boolean inActiveSprint = sprint != null && Objects.equals(task.sprintId(), sprint.id());
         boolean behind = inActiveSprint && sprint.burndownStatus() == BurndownStatus.BEHIND;
         long waitingDays = ChronoUnit.DAYS.between(task.createdOn(), today);
-        int duePoints = duePoints(today, task.dueDate());
-        int milestonePoints = milestonePoints(today, milestone);
-
-        List<InsightFactor> factors = List.of(
+        return List.of(
                 factor("Due date", task.dueDate() == null ? "None" : task.dueDate().toString(),
-                        DUE_DATE_WEIGHT, duePoints),
+                        DUE_DATE_WEIGHT, duePoints(today, task.dueDate())),
                 factor("Open tasks it blocks", task.blocks().size(), BLOCKING_WEIGHT, blockingPoints(task.blocks().size())),
                 factor("Milestone", milestone == null ? "None" : milestone.name() + " (" + milestone.targetDate() + ")",
-                        MILESTONE_WEIGHT, milestonePoints),
+                        MILESTONE_WEIGHT, milestonePoints(today, milestone)),
                 factor("Current priority", task.priority().name(), PRIORITY_WEIGHT, priorityPoints(task.priority())),
                 factor("Sprint", !inActiveSprint ? "Not in the active sprint" : sprint.name() + (behind ? " (Behind)" : ""),
                         SPRINT_WEIGHT, !inActiveSprint ? 0 : behind ? 100 : 50),
                 factor("Type", task.type().name(), TYPE_WEIGHT, typePoints(task.type())),
                 factor("Days since created", waitingDays, WAITING_WEIGHT,
                         100.0 * Math.min(waitingDays, FULL_WAIT_DAYS) / FULL_WAIT_DAYS));
-        int score = (int) Math.round(round(factors.stream().mapToDouble(InsightFactor::contribution).sum()));
+    }
+
+    /**
+     * Adds the eighth factor: the points that lift the task to the own score of the most urgent open task it
+     * blocks, nearest first on a tie; 0 when none scores higher. Tasks left in an ended sprint have no score.
+     */
+    private static List<InsightFactor> withInherited(TaskFacts task, List<InsightFactor> factors,
+                                                     Map<Long, Integer> own) {
+        int score = own.get(task.id());
+        TaskRef urgent = task.blocks().stream().filter(blocked -> own.containsKey(blocked.id()))
+                .max(Comparator.comparingInt(blocked -> own.get(blocked.id()))).orElse(null);
+        int lift = urgent == null ? 0 : Math.max(0, own.get(urgent.id()) - score);
+        List<InsightFactor> result = new ArrayList<>(factors);
+        result.add(new InsightFactor(INHERITED, lift == 0 ? "None" : urgent.key() + " (" + (score + lift) + ")",
+                1, lift));
+        return result;
+    }
+
+    private static int total(List<InsightFactor> factors) {
+        return (int) Math.round(round(factors.stream().mapToDouble(InsightFactor::contribution).sum()));
+    }
+
+    private ScoredTask score(InsightContext context, TaskFacts task, List<InsightFactor> factors, Long firstInBacklog) {
+        LocalDate today = context.today();
+        MilestoneFacts milestone = task.milestone();
+        ActiveSprintStatus sprint = context.activeSprint();
+        boolean inActiveSprint = sprint != null && Objects.equals(task.sprintId(), sprint.id());
+        boolean behind = inActiveSprint && sprint.burndownStatus() == BurndownStatus.BEHIND;
+        int duePoints = duePoints(today, task.dueDate());
+        int milestonePoints = milestonePoints(today, milestone);
+        int score = total(factors);
 
         // Only raise: a low score often just means nobody entered a date or a link (§12.3).
         TaskPriority band = band(score);

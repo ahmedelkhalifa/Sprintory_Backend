@@ -1,6 +1,10 @@
 package team.sprintory_backend.project.services;
 
 import team.sprintory_backend.dependency.services.UnblockedTracker;
+import team.sprintory_backend.audit.models.AuditAction;
+import team.sprintory_backend.audit.models.AuditChange;
+import team.sprintory_backend.audit.models.AuditTarget;
+import team.sprintory_backend.audit.services.AuditLogService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -43,6 +47,7 @@ public class ProjectBoardService {
     private final TaskStatusHistoryService history;
     private final SprintRepository sprintRepository;
     private final UnblockedTracker unblocked;
+    private final AuditLogService audit;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void initialize(Project project) {
@@ -218,9 +223,11 @@ public class ProjectBoardService {
         if (!tasks.isEmpty() && targetId == null) {
             throw new BadRequestException("Choose a target column for the tasks before deleting.");
         }
+        String movedTo = null;
         if (targetId != null) {
             if (targetId.equals(columnId)) throw new BadRequestException("Choose a different target column.");
             ProjectBoardColumn target = columns.get(indexOf(columns, targetId));
+            movedTo = target.getName();
             requireCompletionConfirmation(projectId, column, target, tasks,
                     request.confirmOpenSubtasks());
             Long currentMax = taskRepository.findMaxBoardPosition(projectId, targetId);
@@ -241,6 +248,15 @@ public class ProjectBoardService {
         columns.remove(column);
         reorderPersisted(columns);
         unblocked.after(projectId, previouslyBlocked, user);
+        AuditChange removed = AuditChange.of("column", column.getName(), null);
+        if (movedTo == null) {
+            audit.record(project.getWorkspace(), user, AuditAction.BOARD_COLUMN_DELETED, AuditTarget.project(project),
+                    project, removed);
+        } else {
+            audit.record(project.getWorkspace(), user, AuditAction.BOARD_COLUMN_DELETED, AuditTarget.project(project),
+                    project, removed, AuditChange.of("tasksMovedTo", null, movedTo),
+                    AuditChange.of("tasksMoved", null, String.valueOf(tasks.size())));
+        }
     }
 
     private Project lockedProject(User user, Long projectId) {

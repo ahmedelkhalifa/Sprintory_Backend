@@ -7,6 +7,10 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import team.sprintory_backend.audit.models.AuditAction;
+import team.sprintory_backend.audit.models.AuditChange;
+import team.sprintory_backend.audit.models.AuditTarget;
+import team.sprintory_backend.audit.services.AuditLogService;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.project.dto.*;
 import team.sprintory_backend.project.models.*;
@@ -36,6 +40,7 @@ class ProjectBoardServiceTest {
     private ProjectRepository projects;
     private List<ProjectBoardColumn> live;
     private team.sprintory_backend.sprint.repositories.SprintRepository sprints;
+    private AuditLogService audit;
 
     @BeforeEach
     void setUp() {
@@ -46,6 +51,7 @@ class ProjectBoardServiceTest {
         history = mock(TaskStatusHistoryService.class);
         projects = mock(ProjectRepository.class);
         sprints = mock(team.sprintory_backend.sprint.repositories.SprintRepository.class);
+        audit = mock(AuditLogService.class);
         project = Project.builder().id(projectId).template(ProjectTemplate.KANBAN).build();
         ProjectBoard board = new ProjectBoard(project);
         live = new ArrayList<>();
@@ -63,7 +69,7 @@ class ProjectBoardServiceTest {
         when(access.requireVisible(projectId, pm)).thenReturn(granted);
         service = new ProjectBoardService(boards, columns,
                 new ProjectBoardStrategies(List.of(new KanbanBoardStrategy(), new ScrumBoardStrategy())),
-                access, projects, tasks, history, sprints, mock(UnblockedTracker.class));
+                access, projects, tasks, history, sprints, mock(UnblockedTracker.class), audit);
     }
 
     @Test
@@ -182,6 +188,7 @@ class ProjectBoardServiceTest {
         assertThrows(BadRequestException.class,
                 () -> service.update(pm, projectId, 4L,
                         new UpdateBoardColumnRequest(null, BoardColumnCategory.TODO, null, false)));
+        verifyNoInteractions(audit);
     }
 
     @Test
@@ -218,6 +225,9 @@ class ProjectBoardServiceTest {
         verify(history, times(2)).record(any(Task.class), eq(live.get(2)), eq(live.get(1)), eq(pm));
         verify(tasks).saveAllAndFlush(anyList());
         verify(tasks, never()).countByParentIdInAndStatusCategoryNotAndStatusIdNot(any(), any(), any());
+        verify(audit).record(isNull(), eq(pm), eq(AuditAction.BOARD_COLUMN_DELETED), eq(AuditTarget.project(project)),
+                same(project), eq(AuditChange.of("column", "In Progress", null)),
+                eq(AuditChange.of("tasksMovedTo", null, "To Do")), eq(AuditChange.of("tasksMoved", null, "2")));
     }
 
     @Test

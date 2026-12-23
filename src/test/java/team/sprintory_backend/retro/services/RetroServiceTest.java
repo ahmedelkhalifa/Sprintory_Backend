@@ -119,6 +119,9 @@ class RetroServiceTest {
         events = mock(ApplicationEventPublisher.class);
         service = new RetroService(retros, items, votes, actions, sprints, projects, tasks, taskApi, access,
                 new RichTextParser(JsonMapper.builder().build()), mentions, audit, events);
+        // Every retro and card here belongs to project 10, read before the project lock.
+        when(retros.findProjectIdById(anyLong())).thenReturn(Optional.of(10L));
+        when(items.findProjectIdById(anyLong())).thenReturn(Optional.of(10L));
 
         workspace = Workspace.builder().id(1L).name("Acme").slug("acme").build();
         project = Project.builder().id(10L).workspace(workspace).name("Mobile").key("MOB")
@@ -406,7 +409,7 @@ class RetroServiceTest {
     }
 
     @Test
-    void addLocksTheRetroThenSavesANormalizedCard() {
+    void addLocksTheProjectThenTheRetroThenSavesANormalizedCard() {
         Retrospective retro = addableAs(ProjectRole.MEMBER);
         when(mentions.newlyMentionedUserIds(eq(project), any(RichTextDocument.class), isNull())).thenReturn(Set.of(31L));
         when(mentions.currentNames(any())).thenReturn(Map.of(RichTextMention.user(31L), "Damir Gabaidullin"));
@@ -417,8 +420,8 @@ class RetroServiceTest {
 
         ArgumentCaptor<RetroItem> saved = ArgumentCaptor.forClass(RetroItem.class);
         var order = inOrder(retros, access, mentions, items);
-        order.verify(retros).lockById(7L);
         order.verify(access).requireActive(10L, actor, ProjectPermission.RETRO_CONTRIBUTE);
+        order.verify(retros).lockById(7L);
         order.verify(mentions).newlyMentionedUserIds(eq(project), any(RichTextDocument.class), isNull());
         order.verify(items).save(saved.capture());
         assertEquals(doc(text("Ask "), mention("user", 31, "Damir")), saved.getValue().getBody(), "stored normalized");
@@ -464,6 +467,7 @@ class RetroServiceTest {
     @Test
     void addAnswersRetroNotFoundForMissingAndInvisibleRetros() {
         RetroItemRequest request = new RetroItemRequest(RetroColumn.WENT_WELL, doc(text("Hi")));
+        when(retros.findProjectIdById(7L)).thenReturn(Optional.empty());
         assertEquals("Retrospective not found.", assertThrows(ResourceNotFoundException.class,
                 () -> service.addItem(actor, 7L, request)).getMessage());
 
@@ -508,7 +512,8 @@ class RetroServiceTest {
 
         RetroItemResponse response = service.editItem(actor, 512L, new CommentRequest(after));
 
-        var order = inOrder(items, retros);
+        var order = inOrder(items, access, retros);
+        order.verify(access).requireActive(10L, actor, ProjectPermission.RETRO_CONTRIBUTE);
         order.verify(items).findRetroIdById(512L);
         order.verify(retros).lockById(7L);
         order.verify(items).findById(512L);
@@ -890,8 +895,8 @@ class RetroServiceTest {
         assertNotNull(retro.getClosedAt());
         assertSame(actor, retro.getClosedByUser());
         var order = inOrder(retros, access, audit, events);
-        order.verify(retros).lockById(7L);
         order.verify(access).requireActive(10L, actor, ProjectPermission.RETRO_MANAGE);
+        order.verify(retros).lockById(7L);
         order.verify(audit).record(same(workspace), same(actor), eq(AuditAction.RETRO_CLOSED),
                 eq(AuditTarget.sprint(sprint)), same(project), eq(AuditChange.of("status", "OPEN", "CLOSED")));
         order.verify(events).publishEvent(new RetroClosed(project, actor, sprint));

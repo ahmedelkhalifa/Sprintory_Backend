@@ -221,7 +221,11 @@ class AuditLogServiceTest {
         assertEquals(AuditArea.PROJECT, AuditAction.GITHUB_BRANCH_COMMITS_CHANGED.area());
         assertEquals(AuditArea.PROJECT, AuditAction.PROJECT_FILE_DELETED.area());
         assertEquals(AuditArea.WORKSPACE, AuditAction.AI_SETTINGS_UPDATED.area());
-        assertEquals(41, AuditAction.values().length, "a new action needs a migration and a row in the docs");
+        assertEquals(AuditArea.WORKSPACE, AuditAction.WORKSPACE_ARCHIVED.area());
+        assertEquals(AuditArea.PROJECT, AuditAction.BOARD_COLUMN_DELETED.area());
+        assertEquals(AuditArea.PROJECT, AuditAction.JIRA_IMPORTED.area());
+        assertEquals(AuditArea.PROJECT, AuditAction.SPRINT_STARTED.area());
+        assertEquals(47, AuditAction.values().length, "a new action needs a migration and a row in the docs");
     }
 
     // --- reading the log ---

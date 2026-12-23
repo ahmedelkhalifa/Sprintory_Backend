@@ -8,7 +8,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
 import team.sprintory_backend.AbstractIntegrationTest;
+import team.sprintory_backend.ai.agent.proposals.management.AddMemberAction;
 import team.sprintory_backend.ai.agent.proposals.management.DeleteTaskAction;
+import team.sprintory_backend.ai.agent.proposals.management.LinkMilestoneAction;
+import team.sprintory_backend.milestone.dto.TaskMilestoneRequest;
 import team.sprintory_backend.ai.agent.dto.ApplyProposalRequest;
 import team.sprintory_backend.ai.agent.dto.CreateProposalRequest;
 import team.sprintory_backend.ai.agent.dto.ProposalResponse;
@@ -77,6 +80,8 @@ class ProposalIntegrationTest extends AbstractIntegrationTest {
     @Autowired CreateTasksAction createTasks;
     @Autowired UpdateTasksAction updateTasks;
     @Autowired DeleteTaskAction deleteTask;
+    @Autowired LinkMilestoneAction linkMilestone;
+    @Autowired AddMemberAction addMember;
     @Autowired AgentService agent;
     @Autowired AiToolRegistry registry;
     @Autowired FakeChatModel fake;
@@ -469,6 +474,18 @@ class ProposalIntegrationTest extends AbstractIntegrationTest {
         assertTrue(failed.failureReason().contains("24"),failed.failureReason());
         assertNull(tasks.get(owner,projectId,taskId).milestone());
         assertEquals(1,timeEntries.mine(owner,taskId,true).size());
+    }
+
+    @Test
+    void managementCardsThatChangeNothingAreRefused() {
+        long taskId = task("Work").id();
+        long milestoneId = milestones.create(owner, projectId, new MilestoneRequest("Beta", DAY, null)).id();
+        milestones.setTaskMilestone(owner, taskId, new TaskMilestoneRequest(milestoneId));
+
+        assertEquals("PRP-1 already has these values.", assertThrows(BadRequestException.class,
+                () -> create(linkMilestone, new LinkMilestoneAction.Item(taskId, milestoneId))).getMessage());
+        assertEquals("dev Proposals is already a member of this project.", assertThrows(BadRequestException.class,
+                () -> create(addMember, new AddMemberAction.Item(dev.getId()))).getMessage());
     }
 
     @Test

@@ -21,6 +21,10 @@ public interface RetrospectiveRepository extends JpaRepository<Retrospective, Lo
     @Query("select r.id from Retrospective r where r.sprint.id = :sprintId")
     Optional<Long> findIdBySprintId(@Param("sprintId") Long sprintId);
 
+    /** The project's id, so the project row is locked before the retro row. */
+    @Query("select r.project.id from Retrospective r where r.id = :retroId")
+    Optional<Long> findProjectIdById(@Param("retroId") Long retroId);
+
     /** The retros of several sprints in one query, for the sprint history. */
     List<Retrospective> findBySprintIdIn(Collection<Long> sprintIds);
 

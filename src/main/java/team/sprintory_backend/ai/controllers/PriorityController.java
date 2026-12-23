@@ -6,8 +6,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import team.sprintory_backend.ai.dto.PriorityOrderResponse;
 import team.sprintory_backend.ai.dto.SuggestedPriorityResponse;
 import team.sprintory_backend.ai.services.InsightService;
+import team.sprintory_backend.ai.services.PriorityOrderService;
 import team.sprintory_backend.common.dto.PageResponse;
 import team.sprintory_backend.exceptionHandler.BadRequestException;
 import team.sprintory_backend.security.userdetails.AppUserDetails;
@@ -21,6 +23,7 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class PriorityController {
     private final InsightService insights;
+    private final PriorityOrderService orders;
 
     @GetMapping
     @Operation(summary = "List open tasks in the suggested order, or only those that should be raised [VIEW_WORK]")
@@ -34,5 +37,13 @@ public class PriorityController {
             default -> throw new BadRequestException("Invalid 'filter': use mismatches or all.");
         };
         return insights.priorities(principal.getUser(), projectId, mismatchesOnly, pageable);
+    }
+
+    @GetMapping("/ai-order")
+    @Operation(summary = "Order the top 30 open tasks with the assistant's judgement, or the score order when it cannot [VIEW_WORK]")
+    public PriorityOrderResponse aiOrder(@PathVariable long projectId,
+                                         @RequestParam(defaultValue = "false") boolean mine,
+                                         @AuthenticationPrincipal AppUserDetails principal) {
+        return orders.order(principal.getUser(), projectId, mine);
     }
 }
