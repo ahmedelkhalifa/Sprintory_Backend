@@ -1,6 +1,6 @@
 # Sprints — REST reference
 
-19 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+19 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ Handler: [SprintController.start](../../../src/main/java/team/sprintory_backend/
 | `sprintId` | `Long` `@PathVariable` |
 | `body` | `StartSprintRequest` — [StartSprintRequest](../../../src/main/java/team/sprintory_backend/sprint/dto/StartSprintRequest.java#L6) `@RequestBody(required = false) @Valid` |
 
-Direct domain delegate(s): [SprintService.start](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L190).
+Direct domain delegate(s): [SprintService.start](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L193).
 
 ## Operation 10
 
@@ -147,7 +147,7 @@ Handler: [SprintController.closePreview](../../../src/main/java/team/sprintory_b
 | --- | --- |
 | `sprintId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [SprintService.closePreview](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L439).
+Direct domain delegate(s): [SprintService.closePreview](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L447).
 
 ## Operation 11
 
@@ -160,7 +160,7 @@ Handler: [SprintController.complete](../../../src/main/java/team/sprintory_backe
 | `sprintId` | `Long` `@PathVariable` |
 | `body` | `CompleteSprintRequest` — [CompleteSprintRequest](../../../src/main/java/team/sprintory_backend/sprint/dto/CompleteSprintRequest.java#L12) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [SprintService.complete](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L290).
+Direct domain delegate(s): [SprintService.complete](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L298).
 
 ## Operation 12
 
@@ -173,7 +173,7 @@ Handler: [SprintController.cancel](../../../src/main/java/team/sprintory_backend
 | `sprintId` | `Long` `@PathVariable` |
 | `body` | `CancelSprintRequest` — [CancelSprintRequest](../../../src/main/java/team/sprintory_backend/sprint/dto/CancelSprintRequest.java#L7) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [SprintService.cancel](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L344).
+Direct domain delegate(s): [SprintService.cancel](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L352).
 
 ## Operation 13
 
@@ -186,7 +186,7 @@ Handler: [SprintController.move](../../../src/main/java/team/sprintory_backend/s
 | `projectId` | `Long` `@PathVariable` |
 | `body` | `MoveSprintTaskRequest` — [MoveSprintTaskRequest](../../../src/main/java/team/sprintory_backend/sprint/dto/MoveSprintTaskRequest.java#L5) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [SprintService.move](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L225).
+Direct domain delegate(s): [SprintService.move](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L233).
 
 ## Operation 14
 
@@ -198,7 +198,7 @@ Handler: [SprintController.capacity](../../../src/main/java/team/sprintory_backe
 | --- | --- |
 | `sprintId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [SprintService.suggestion](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L493).
+Direct domain delegate(s): [SprintService.suggestion](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L501).
 
 ## Operation 15
 
@@ -212,7 +212,7 @@ Handler: [SprintController.availability](../../../src/main/java/team/sprintory_b
 | `userId` | `Long` `@PathVariable` |
 | `body` | `AvailabilityRequest` — [AvailabilityRequest](../../../src/main/java/team/sprintory_backend/sprint/dto/AvailabilityRequest.java#L5) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [SprintService.setAvailability](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L537).
+Direct domain delegate(s): [SprintService.setAvailability](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L545).
 
 ## Operation 16
 
@@ -224,7 +224,7 @@ Handler: [SprintController.commitment](../../../src/main/java/team/sprintory_bac
 | --- | --- |
 | `sprintId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [SprintService.committedItems](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L597).
+Direct domain delegate(s): [SprintService.committedItems](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L605).
 
 ## Operation 17
 
@@ -238,7 +238,7 @@ Handler: [SprintController.burndown](../../../src/main/java/team/sprintory_backe
 | `unit` | `String` `@RequestParam(required = false)` |
 | `days` | `String` `@RequestParam(required = false)` |
 
-Direct domain delegate(s): [SprintService.burndown](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L556).
+Direct domain delegate(s): [SprintService.burndown](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L564).
 
 ## Operation 18
 
@@ -251,7 +251,7 @@ Handler: [SprintController.velocity](../../../src/main/java/team/sprintory_backe
 | `projectId` | `Long` `@PathVariable` |
 | `limit` | `int` `@RequestParam(defaultValue = "6")` |
 
-Direct domain delegate(s): [SprintService.velocity](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L513).
+Direct domain delegate(s): [SprintService.velocity](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L521).
 
 ## Operation 19
 
@@ -264,4 +264,4 @@ Handler: [SprintController.scopeHistory](../../../src/main/java/team/sprintory_b
 | `sprintId` | `Long` `@PathVariable` |
 | `page, size` | Spring Pageable (zero-based; default size 20, max 100). Check handler for explicit sort behavior. |
 
-Direct domain delegate(s): [SprintService.scopeHistory](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L589).
+Direct domain delegate(s): [SprintService.scopeHistory](../../../src/main/java/team/sprintory_backend/sprint/services/SprintService.java#L597).

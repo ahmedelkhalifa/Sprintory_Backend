@@ -1,6 +1,6 @@
 # Reports — REST reference
 
-5 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+5 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |

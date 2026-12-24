@@ -1,6 +1,6 @@
 # Jira import — REST reference
 
-5 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+5 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ Handler: [JiraImportController.mappings](../../../src/main/java/team/sprintory_b
 | --- | --- |
 | `projectId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [JiraImportService.mappings](../../../src/main/java/team/sprintory_backend/jiraimport/services/JiraImportService.java#L78).
+Direct domain delegate(s): [JiraImportService.mappings](../../../src/main/java/team/sprintory_backend/jiraimport/services/JiraImportService.java#L83).
 
 ## Operation 4
 
@@ -68,7 +68,7 @@ Mapping conditions: `@PostMapping(value = "/preview", consumes = MediaType.MULTI
 | `csv` | `MultipartFile` `@RequestParam("csv")` |
 | `sprints` | `MultipartFile` `@RequestParam(value = "sprints", required = false)` |
 
-Direct domain delegate(s): [JiraImportService.preview](../../../src/main/java/team/sprintory_backend/jiraimport/services/JiraImportService.java#L70).
+Direct domain delegate(s): [JiraImportService.preview](../../../src/main/java/team/sprintory_backend/jiraimport/services/JiraImportService.java#L75).
 
 ## Operation 5
 
@@ -86,4 +86,4 @@ Mapping conditions: `@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE
 | `userMappings` | `String` `@RequestParam(value = "userMappings", required = false)` |
 | `confirmation` | `String` `@RequestParam("confirmation")` |
 
-Direct domain delegate(s): [JiraImportService.execute](../../../src/main/java/team/sprintory_backend/jiraimport/services/JiraImportService.java#L87).
+Direct domain delegate(s): [JiraImportService.execute](../../../src/main/java/team/sprintory_backend/jiraimport/services/JiraImportService.java#L92).

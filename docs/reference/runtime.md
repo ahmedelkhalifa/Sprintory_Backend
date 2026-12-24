@@ -1,6 +1,10 @@
 # Scheduled jobs and event listeners
 
-The following annotations are present in source. Cron without a zone uses the application scheduler clock; fixed delays/rates are milliseconds unless a unit is declared. Running time and external deliveries are not guaranteed. Inspect the handler before changing retry, scheduling or transactional behavior.
+This page lists everything the backend does without a request: scheduled jobs, and code that reacts to an event.
+
+- A **cron** time has the fields second, minute, hour, day, month and weekday. `0 10 4 * * *` means every day at 04:10. Without a `zone`, the server's own time zone is used.
+- **fixedDelay** and **fixedRate** are in milliseconds. `15000` means every 15 seconds.
+- A listener with `AFTER_COMMIT` runs only after the change has been saved. The other listeners run together with the change, so they are undone if it fails. One runs only once, when the backend has started (`ApplicationReadyEvent`).
 
 ## Scheduled methods
 

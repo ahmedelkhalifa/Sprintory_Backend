@@ -1,6 +1,6 @@
 # Workspaces — REST reference
 
-13 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+13 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -115,7 +115,7 @@ Handler: [WorkspaceController.changeMemberRole](../../../src/main/java/team/spri
 | `userId` | `Long` `@PathVariable` |
 | `request` | `ChangeWorkspaceRoleRequest` — [ChangeWorkspaceRoleRequest](../../../src/main/java/team/sprintory_backend/workspace/dto/ChangeWorkspaceRoleRequest.java#L7) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [WorkspaceService.changeRole](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L145).
+Direct domain delegate(s): [WorkspaceService.changeRole](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L147).
 
 ## Operation 9
 
@@ -128,7 +128,7 @@ Handler: [WorkspaceController.removeMember](../../../src/main/java/team/sprintor
 | `workspaceId` | `Long` `@PathVariable` |
 | `userId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [WorkspaceService.removeMember](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L173).
+Direct domain delegate(s): [WorkspaceService.removeMember](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L175).
 
 ## Operation 10
 
@@ -165,7 +165,7 @@ Handler: [WorkspaceController.restore](../../../src/main/java/team/sprintory_bac
 | --- | --- |
 | `workspaceId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [WorkspaceService.restore](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L130).
+Direct domain delegate(s): [WorkspaceService.restore](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L131).
 
 ## Operation 13
 
@@ -177,4 +177,4 @@ Handler: [WorkspaceController.delete](../../../src/main/java/team/sprintory_back
 | --- | --- |
 | `workspaceId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [WorkspaceService.delete](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L226).
+Direct domain delegate(s): [WorkspaceService.delete](../../../src/main/java/team/sprintory_backend/workspace/services/WorkspaceService.java#L228).

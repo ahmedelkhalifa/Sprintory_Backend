@@ -1,6 +1,10 @@
 # Configuration reference
 
-Spring resolves settings from the process environment, not automatically from a local .env. Defaults below are the checked-in placeholders, not actual deployment values. Empty values can override defaults. See [local setup](../development.md) and [deployment](../deployment.md). Do not publish actual values or credentials.
+This page lists every setting of the backend. Most of them can be changed with an environment variable: `${AI_PROVIDER:none}` means "use the variable `AI_PROVIDER`, or `none` if it is not set".
+
+- An **empty** variable is not the same as a missing one: it replaces the default with an empty text. Give every variable a value or leave it out.
+- The backend does not read a `.env` file by itself. See [development](../development.md) for running it locally and [deployment](../deployment.md) for the server.
+- Never put real passwords or keys into the repository.
 
 ## application-prod.properties
 
@@ -96,6 +100,7 @@ Source: [application-prod.properties](../../src/main/resources/application-prod.
 | `spring.ai.openai.chat.timeout` | `${app.ai.answer-timeout}` |
 | `spring.ai.openai.chat.max-retries` | `1` |
 | `spring.ai.tools.limits.max-total-tool-calls` | `8` |
+| `app.ai.order-reasoning-effort` | `${AI_ORDER_REASONING_EFFORT:low}` |
 | `app.ai.answer-timeout` | `50s` |
 | `app.ai.questions-per-hour` | `30` |
 | `app.ai.server-monthly-tokens` | `${AI_SERVER_MONTHLY_TOKENS:5000000}` |
@@ -112,7 +117,7 @@ Source: [application.properties](../../src/main/resources/application.properties
 
 The keys below appear in the template. Compose supplies the production database connection, profile and local attachment path. For exact values/operators see the [template](../../.env.example) and [compose file](../../deploy/docker-compose.yml).
 
-`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `COOKIE_SECURE`, `JWT_SECRET`, `FRONTEND_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH2_SUCCESS_PATH`, `OAUTH2_FAILURE_PATH`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_ENCRYPTION_KEY`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_REASONING_EFFORT`, `AI_SERVER_MONTHLY_TOKENS`, `AI_WORKSPACE_MONTHLY_TOKENS`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`, `MAIL_FROM`, `VERIFY_EMAIL_PATH`, `RESET_PASSWORD_PATH`, `INVITE_PATH`, `ATTACHMENTS_DIR`, `ATTACHMENTS_STORAGE`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SPRING_PROFILES_ACTIVE`, `BACKEND_IMAGE`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SPRINTORY_JIRA_FORMAT_REPAIR_ENABLED`.
+`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `COOKIE_SECURE`, `JWT_SECRET`, `FRONTEND_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH2_SUCCESS_PATH`, `OAUTH2_FAILURE_PATH`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_ENCRYPTION_KEY`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_REASONING_EFFORT`, `AI_ORDER_REASONING_EFFORT`, `AI_SERVER_MONTHLY_TOKENS`, `AI_WORKSPACE_MONTHLY_TOKENS`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH`, `MAIL_SMTP_STARTTLS`, `MAIL_FROM`, `VERIFY_EMAIL_PATH`, `RESET_PASSWORD_PATH`, `INVITE_PATH`, `ATTACHMENTS_DIR`, `ATTACHMENTS_STORAGE`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SPRING_PROFILES_ACTIVE`, `BACKEND_IMAGE`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SPRINTORY_JIRA_FORMAT_REPAIR_ENABLED`.
 
 ## Java-only setting
 
