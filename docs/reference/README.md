@@ -1,13 +1,19 @@
-# Source-derived reference
+# Reference
 
-Use these pages for exact routes, field declarations, enum values, configuration, migration history, events and tools; use feature guides for workflows and authorization. Source links are relative to the repository.
+Look here for exact details: every endpoint, field, error code, setting and database change. To understand how a feature works, start with its [guide](../README.md) instead.
+
+How to read the pages:
+
+- An **endpoint page** lists its operations first. Each operation then shows its parameters and links to the code. Text in square brackets, such as `[VIEW_WORK]`, is the permission it needs.
+- A **DTO page** lists the fields of the requests and responses with their Java types. Annotations such as `@NotBlank` are the checks on a field; `—` means there are none.
+- With the backend running locally, [Swagger](http://localhost:8080/swagger-ui.html) shows the same endpoints and lets you try them.
 
 ## REST groups
 
 | Group | Operations |
 | --- | --- |
 | [Allocations and workload](api/allocations-and-workload.md) | 8 |
-| [Assistant](api/assistant.md) | 19 |
+| [Assistant](api/assistant.md) | 20 |
 | [Attachments](api/attachments.md) | 5 |
 | [Audit log](api/audit-log.md) | 2 |
 | [Authentication](api/authentication.md) | 8 |
@@ -38,11 +44,11 @@ Use these pages for exact routes, field declarations, enum values, configuration
 | [Time logging](api/time-logging.md) | 7 |
 | [Workspaces](api/workspaces.md) | 13 |
 
-**Total: 235 REST operations.** Distinct mappings sharing a path (for example time-entry scope) count separately. Framework OAuth redirects and STOMP are described separately.
+**Total: 236 operations.** Google sign-in redirects are described in [authentication](../auth-endpoints.md), and the WebSocket messages in [project chat](../project-chat-docs.md) and [live updates](../realtime-work-docs.md).
 
 ## DTOs and enums
 
-- [ai](dto/ai.md) — 50 declarations
+- [ai](dto/ai.md) — 54 declarations
 - [allocation](dto/allocation.md) — 20 declarations
 - [attachment](dto/attachment.md) — 12 declarations
 - [audit](dto/audit.md) — 11 declarations

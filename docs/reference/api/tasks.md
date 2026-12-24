@@ -1,6 +1,6 @@
 # Tasks — REST reference
 
-12 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+12 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Handler: [SubtaskController.list](../../../src/main/java/team/sprintory_backend/
 | `projectId` | `Long` `@PathVariable` |
 | `parentId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [SubtaskService.list](../../../src/main/java/team/sprintory_backend/task/services/SubtaskService.java#L77).
+Direct domain delegate(s): [SubtaskService.list](../../../src/main/java/team/sprintory_backend/task/services/SubtaskService.java#L78).
 
 ## Operation 3
 
@@ -57,7 +57,7 @@ Handler: [SubtaskController.update](../../../src/main/java/team/sprintory_backen
 | `subtaskId` | `Long` `@PathVariable` |
 | `request` | `UpdateSubtaskRequest` — [UpdateSubtaskRequest](../../../src/main/java/team/sprintory_backend/task/dto/UpdateSubtaskRequest.java#L14) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [SubtaskService.update](../../../src/main/java/team/sprintory_backend/task/services/SubtaskService.java#L85).
+Direct domain delegate(s): [SubtaskService.update](../../../src/main/java/team/sprintory_backend/task/services/SubtaskService.java#L86).
 
 ## Operation 4
 
@@ -70,7 +70,7 @@ Handler: [TaskController.create](../../../src/main/java/team/sprintory_backend/t
 | `projectId` | `Long` `@PathVariable` |
 | `request` | `CreateTaskRequest` — [CreateTaskRequest](../../../src/main/java/team/sprintory_backend/task/dto/CreateTaskRequest.java#L17) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [TaskApiService.create](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L109).
+Direct domain delegate(s): [TaskApiService.create](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L110).
 
 ## Operation 5
 
@@ -98,7 +98,7 @@ Handler: [TaskController.list](../../../src/main/java/team/sprintory_backend/tas
 | `order` | `String` `@RequestParam(required = false)` |
 | `page, size` | Spring Pageable (zero-based; default size 20, max 100). Check handler for explicit sort behavior. |
 
-Direct domain delegate(s): [TaskApiService.list](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L161).
+Direct domain delegate(s): [TaskApiService.list](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L162).
 
 ## Operation 6
 
@@ -111,7 +111,7 @@ Handler: [TaskController.get](../../../src/main/java/team/sprintory_backend/task
 | `projectId` | `Long` `@PathVariable` |
 | `taskId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [TaskApiService.get](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L182).
+Direct domain delegate(s): [TaskApiService.get](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L183).
 
 ## Operation 7
 
@@ -125,7 +125,7 @@ Handler: [TaskController.update](../../../src/main/java/team/sprintory_backend/t
 | `taskId` | `Long` `@PathVariable` |
 | `request` | `UpdateTaskRequest` — [UpdateTaskRequest](../../../src/main/java/team/sprintory_backend/task/dto/UpdateTaskRequest.java#L19) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [TaskApiService.update](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L193).
+Direct domain delegate(s): [TaskApiService.update](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L194).
 
 ## Operation 8
 
@@ -139,7 +139,7 @@ Handler: [TaskController.moveOnBoard](../../../src/main/java/team/sprintory_back
 | `taskId` | `Long` `@PathVariable` |
 | `request` | `MoveTaskRequest` — [MoveTaskRequest](../../../src/main/java/team/sprintory_backend/task/dto/MoveTaskRequest.java#L10) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [TaskApiService.moveOnBoard](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L382).
+Direct domain delegate(s): [TaskApiService.moveOnBoard](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L385).
 
 ## Operation 9
 
@@ -153,7 +153,7 @@ Handler: [TaskController.moveInBacklog](../../../src/main/java/team/sprintory_ba
 | `taskId` | `Long` `@PathVariable` |
 | `request` | `ReorderBacklogRequest` — [ReorderBacklogRequest](../../../src/main/java/team/sprintory_backend/task/dto/ReorderBacklogRequest.java#L6) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [TaskApiService.moveInBacklog](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L484).
+Direct domain delegate(s): [TaskApiService.moveInBacklog](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L488).
 
 ## Operation 10
 
@@ -168,7 +168,7 @@ Handler: [TaskController.history](../../../src/main/java/team/sprintory_backend/
 | `order` | `String` `@RequestParam(required = false)` |
 | `page, size` | Spring Pageable (zero-based; default size 20, max 100). Check handler for explicit sort behavior. |
 
-Direct domain delegate(s): [TaskApiService.history](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L541).
+Direct domain delegate(s): [TaskApiService.history](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L546).
 
 ## Operation 11
 
@@ -181,7 +181,7 @@ Handler: [TaskController.restore](../../../src/main/java/team/sprintory_backend/
 | `projectId` | `Long` `@PathVariable` |
 | `taskId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [TaskApiService.restore](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L353).
+Direct domain delegate(s): [TaskApiService.restore](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L356).
 
 ## Operation 12
 
@@ -194,4 +194,4 @@ Handler: [TaskController.delete](../../../src/main/java/team/sprintory_backend/t
 | `projectId` | `Long` `@PathVariable` |
 | `taskId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [TaskApiService.delete](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L322).
+Direct domain delegate(s): [TaskApiService.delete](../../../src/main/java/team/sprintory_backend/task/services/TaskApiService.java#L324).

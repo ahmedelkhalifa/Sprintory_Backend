@@ -366,6 +366,7 @@ No new permission. The membership check is shared with the insights (`ProjectAcc
 | `AI_API_KEY` | The provider's API key. Only in the environment, never in code, the database, a log, an audit entry or a response. | empty |
 | `AI_MODEL` | The provider's model name. The team uses **`gpt-6-luna`**. **No default**: set it next to the key. | empty |
 | `AI_REASONING_EFFORT` | How much the model reasons before it answers. **Keep `none` for `gpt-6-luna`**: in the Chat Completions API, which Spring AI uses, it accepts tools only with `none`. Never set it empty. | `none` |
+| `AI_ORDER_REASONING_EFFORT` | The same for the AI task order (§12.12), which sends no tools and may therefore reason: `none`, `low`, `medium` or `high`. Never set it empty. | `low` |
 | `AI_SERVER_MONTHLY_TOKENS` | Token limit for the whole server per calendar month (UTC) | `5000000` |
 | `AI_WORKSPACE_MONTHLY_TOKENS` | Maximum per workspace per month; an admin may only lower it (§11.8) | `1000000` |
 
@@ -538,7 +539,7 @@ Both lists are sorted by `totalTokens`, highest first. Projects deleted since sh
 | `get_progress_report` | optional `from`, `to` | `VIEW_WORK` | `ProgressReportService.progress` | the Progress report's summary, breakdowns and milestones |
 | `get_time_report` | optional `from`, `to`, `userId`, `taskId`, `sprintId` | `VIEW_WORK` | `TimeReportService.forProject` | totals by person, task and day, never single entries or their notes; everyone's time for `TIME_VIEW_ALL` (PM, PO, SM), only the caller's otherwise |
 | `list_insights` | optional `type` | `VIEW_WORK` | `InsightService.list` | the caller's current undismissed insights, most severe first, in a short form to save tokens: type, severity, score, title, subject, the factors that changed the score (without weights) and the labels of the allowed actions. One source per insight, its subject. Workload insights only for PM, PO, SM |
-| `get_suggested_priorities` | optional `mismatchesOnly`, `page` | `VIEW_WORK` | `InsightService.priorities` | open tasks in suggested order with score, current and suggested priority, blocked hint and the factors that added points (§12.8) |
+| `get_suggested_priorities` | optional `mine`, `mismatchesOnly`, `page` (with `mismatchesOnly` only) | `VIEW_WORK` | `PriorityOrderService.order`; with `mismatchesOnly`, `InsightService.priorities` | the AI order of the top 30 open tasks (§12.12) with reason, assignees, score, current and suggested priority, blocked hint and `assumedBlocker`, plus `orderedBy` (`AI` or `SCORE`); with `mismatchesOnly`, the tasks whose priority should be raised and the factors that added points (§12.8) |
 | `risks_and_bottlenecks` | none | `VIEW_WORK` | `InsightService.list` | compact delay-risk and bottleneck rows, subject citations (§13.5) |
 
 Each result follows §6.3 (sources, 50 items, project-bound ids). The sources link to the existing pages: task, sprint, milestone, board, reports, workload. The write tools are in §15.4 and §16; additional management read lookups are in §16.4.
@@ -592,7 +593,7 @@ Each result follows §6.3 (sources, 50 items, project-bound ids). The sources li
 
 The assistant scores every open task from facts the project already has, suggests a higher priority where those facts justify it, and gives a suggested order. Every score explains itself ("Why?"). It is advisory: nothing changes until a user acts, and looking at the suggested order never changes the stored backlog order.
 
-No LLM is involved, so this works with `AI_PROVIDER=none` and with the assistant turned off for the workspace. No workload data is used, so every role sees the same scores.
+No LLM is involved in the scores, so they work with `AI_PROVIDER=none` and with the assistant turned off for the workspace; only the AI order of §12.12 calls the model, and it falls back to the score order. No workload data is used, so every role sees the same scores.
 
 ### 12.1 Which tasks are scored
 
@@ -602,9 +603,9 @@ No LLM is involved, so this works with `AI_PROVIDER=none` and with the assistant
 
 Scrum and Kanban alike. Kanban has no sprints, so its sprint factor is always 0.
 
-### 12.2 The score (rule version `priority-v1`)
+### 12.2 The score (rule version `priority-v2`)
 
-Each factor gives 0–100 points, multiplied by its weight. The score is the sum, rounded half up to a whole number from 0 to 100.
+Each of the first seven factors gives 0–100 points, multiplied by its weight. Their sum, rounded half up to a whole number from 0 to 100, is the task's **own score**. The eighth factor then lifts a blocker to the own score of the most urgent open task it blocks (§12.4); the score is the own score plus that lift.
 
 | Factor (`label`) | Weight | Points | `value` in the response |
 | --- | --- | --- | --- |
@@ -615,11 +616,12 @@ Each factor gives 0–100 points, multiplied by its weight. The score is the sum
 | `Sprint` | 0.10 | in the active sprint 50; 100 when its burndown is Behind; otherwise 0 | `"Sprint 4 (Behind)"`, `"Sprint 4"`, or `"Not in the active sprint"` |
 | `Type` | 0.10 | Bug 100; Story 50; Task 30 | `"BUG"` |
 | `Days since created` | 0.05 | 100 at 30 days or more, scaled down evenly to 0 for a task created today | the number |
+| `Urgency of a task it blocks` | 1 | the own score of the most urgent open task it blocks minus this task's own score; 0 when none is higher | `"MOB-51 (64)"` (that task and the resulting score), or `"None"` |
 
 - **Days** are calendar days from the response's "today", the server's date, like the other insights.
 - **Open tasks it blocks** counts the open tasks that wait for this one, directly or through other open tasks. A done task in between ends the chain: when A blocks B, B is done, and B blocks C, A does not block C.
 - **Milestone status** comes from the milestones feature, and **Behind** is the label of the Burndown page (points, working days, UTC), so the assistant never contradicts those pages. A sprint without committed points has no label and counts as not Behind.
-- All seven factors are always returned, in this order, including those with 0 points. `contribution` is rounded to 2 decimals, and the score is the rounded sum of the contributions shown.
+- All eight factors are always returned, in this order, including those with 0 points. `contribution` is rounded to 2 decimals, and the score is the rounded sum of the contributions shown.
 - Weights, points and bands are constants in one class, `PriorityRule`. **Changing any of them raises the rule version**, which brings dismissed suggestions back.
 
 ### 12.3 The suggested priority
@@ -640,11 +642,13 @@ A task is a **mismatch** when the suggested priority is higher than the current 
 
 ### 12.4 Blocked tasks
 
-A task with an open blocker keeps its score, suggestion and actions, and is marked `blocked: true` with its open blockers and a `hint`: "Finish MOB-29 first.", or "Finish MOB-29 and 2 more first." for several. The blocker itself scores higher because of what it blocks. The hint is also part of the insight's title: "Raise MOB-42 to Highest. Finish MOB-29 first."
+A task with an open blocker keeps its score, suggestion and actions, and is marked `blocked: true` with its open blockers and a `hint`: "Finish MOB-29 first.", or "Finish MOB-29 and 2 more first." for several. The hint is also part of the insight's title: "Raise MOB-42 to Highest. Finish MOB-29 first."
+
+**A blocker is never less urgent than what waits for it.** It scores points for the number of tasks it blocks, and it also takes over the own score of the most urgent open task it blocks, directly or through other open tasks (the eighth factor; the nearest one on a tie). Its suggested priority follows from that score, so the blocker of a task that should be Highest is suggested Highest too. Tasks left in an ended sprint have no score and lift nothing.
 
 ### 12.5 The suggested order
 
-Score, highest first; then due date, earliest first and tasks without one last; then the current backlog rank; then id. The stored rank never changes.
+Score, highest first; then fewer open blockers first, so a blocker always comes before the tasks waiting for it; then due date, earliest first and tasks without one last; then the current backlog rank; then id. The stored rank never changes.
 
 ### 12.6 Endpoint
 
@@ -684,7 +688,8 @@ Score, highest first; then due date, earliest first and tasks without one last; 
           { "label": "Current priority", "value": "MEDIUM", "weight": 0.15, "contribution": 7.5 },
           { "label": "Sprint", "value": "Sprint 4 (Behind)", "weight": 0.1, "contribution": 10.0 },
           { "label": "Type", "value": "BUG", "weight": 0.1, "contribution": 10.0 },
-          { "label": "Days since created", "value": 12, "weight": 0.05, "contribution": 2.0 }
+          { "label": "Days since created", "value": 12, "weight": 0.05, "contribution": 2.0 },
+          { "label": "Urgency of a task it blocks", "value": "None", "weight": 1.0, "contribution": 0.0 }
         ],
         "sources": [
           { "type": "TASK", "id": 42, "label": "MOB-42 Login fails on Safari", "link": "/workspaces/7/projects/12/tasks/42" },
@@ -693,7 +698,7 @@ Score, highest first; then due date, earliest first and tasks without one last; 
           { "type": "TASK", "id": 53, "label": "MOB-53 Settings page", "link": "/workspaces/7/projects/12/tasks/53" },
           { "type": "SPRINT", "id": 4, "label": "Sprint 4 burndown", "link": "/workspaces/7/projects/12/sprints/4" }
         ],
-        "ruleVersion": "priority-v1"
+        "ruleVersion": "priority-v2"
       },
       "suggestedActions": [
         { "label": "Set priority to Highest", "type": "SET_PRIORITY", "parameters": { "taskId": 42, "priority": "HIGHEST" }, "requiredPermission": "EDIT_TASKS" }
@@ -747,7 +752,7 @@ Dismiss and undo use the insight endpoints (§3.2) with `insightKey`. A dismisse
 
 The days since creation are **not** one of these facts. They grow every day, so a dismissed suggestion would otherwise come back every morning. The title, assignees and story points do not matter either.
 
-**Agent tool:** `get_suggested_priorities` (§11.9) answers "what should we work on next?" from the same scores. It returns all scored tasks by default, or only mismatches with `mismatchesOnly: true`, 50 per page, with the tasks as sources.
+**Agent tool:** `get_suggested_priorities` (§11.9) answers "what should we work on next?" with the AI order of §12.12, the same one the Priorities page shows (`mine: true` for "what should I work on?"). With `mismatchesOnly: true` it returns the not-dismissed mismatches instead, 50 per page, with the tasks as sources.
 
 ### 12.9 Frontend
 
@@ -768,6 +773,7 @@ The days since creation are **not** one of these facts. They grow every day, so 
 | Open tasks left in an ended sprint count as blockers and blocked tasks, but are not scored | The task page shows them as blockers too; the story scores only the backlog, planned and active sprints |
 | Own endpoint next to the insights | It lists every scored task with paging; the insights hold mismatches only |
 | Scores are calculated on request, never stored | As for every insight (§4); they always match the current facts |
+| 22 Dec 2026, `priority-v2`: a blocker takes over the urgency of what it blocks and is ordered before it | With v1 a blocked task could rank above its own blocker, which is an order nobody can follow |
 
 ### 12.11 Implementation status
 
@@ -777,10 +783,89 @@ The days since creation are **not** one of these facts. They grow every day, so 
 | Facts and shared helpers (`InsightContextLoader`, `DependencyGraph.reachable`, `SprintService.activeSprintStatus`) | Done 19 Dec 2026 |
 | `PriorityRule` | Done 19 Dec 2026 |
 | `GET …/ai/priorities` and the actions | Done 19 Dec 2026 (`PriorityController`, `InsightService.priorities`) |
-| Agent tool `get_suggested_priorities` | Done 19 Dec 2026 |
+| Agent tool `get_suggested_priorities` | Done 19 Dec 2026; uses the AI order since 22 Dec 2026 |
 | Tests | Done 19 Dec 2026 (`PriorityRuleTest`, `PriorityIntegrationTest` with 1,000 open tasks, `DependencyGraphTest`, `AgentIntegrationTest`) |
 | Frontend (§12.9) | To do |
 | Applying the actions | `SET_PRIORITY`: PMP-200 (§15.6); `REPRIORITIZE_TASK`: PMP-201 |
+| `priority-v2` (blocker first) and the AI order (§12.12) | Done 22 Dec 2026 (`PriorityRule`, `PriorityOrderService`, `PriorityOrderModel`, V43; tests in `PriorityRuleTest`, `PriorityOrderServiceTest`, `AgentIntegrationTest`); frontend to do; to try with the real key on 20–30 realistic tasks |
+
+### 12.12 The AI order
+
+The score cannot read: it only sees dates, recorded links, milestones, priority, sprint, type and age, so its order is only as good as what people entered. The AI order adds the assistant's judgement: one model call reads the top 30 tasks of the score order with their titles and short descriptions, and orders them for work, a reason per task.
+
+`GET /api/v1/projects/{projectId}/ai/priorities/ai-order?mine=false`
+
+| Query | Meaning |
+| --- | --- |
+| `mine` | `true`: only the caller's own tasks (assigned to them). Default `false`: the whole project. |
+
+`200`:
+
+```json
+{
+  "source": "AI",
+  "fallback": null,
+  "orderedAt": "2026-12-22T09:15:00Z",
+  "today": "2026-12-22",
+  "rows": [
+    {
+      "position": 1,
+      "scorePosition": 2,
+      "taskId": 29,
+      "key": "MOB-29",
+      "title": "Session API",
+      "statusName": "To Do",
+      "assignees": ["Ali Kaya"],
+      "dueDate": null,
+      "score": 64,
+      "currentPriority": "MEDIUM",
+      "suggestedPriority": "HIGHEST",
+      "blocked": false,
+      "hint": null,
+      "reason": "The login fix and the profile page both need the session API.",
+      "assumedBlocker": null
+    },
+    {
+      "position": 2,
+      "scorePosition": 1,
+      "taskId": 42,
+      "key": "MOB-42",
+      "title": "Login fails on Safari",
+      "statusName": "To Do",
+      "assignees": [],
+      "dueDate": "2026-12-20",
+      "score": 64,
+      "currentPriority": "MEDIUM",
+      "suggestedPriority": "HIGHEST",
+      "blocked": false,
+      "hint": null,
+      "reason": "Overdue bug, but it uses the new session API.",
+      "assumedBlocker": { "id": 29, "key": "MOB-29", "title": "Session API" }
+    }
+  ]
+}
+```
+
+| Field | Contract |
+| --- | --- |
+| `source` | `AI`: the model's order. `SCORE`: the score order of §12.5, because of `fallback`, or because there are no open tasks. |
+| `fallback` | `null` with `AI`. Otherwise `AI_OFF` (assistant off for the workspace), `UNAVAILABLE` (no provider configured), `BUDGET` (monthly budget used up) or `FAILED` (the provider failed, or its reply was not a valid order). |
+| `orderedAt` | When the model made this order; `null` with `SCORE`. |
+| `rows` | At most 30, in the order to work on them. Fields as in §12.6; `position` is the place in this order, `scorePosition` the place in the score order of the same tasks. |
+| `reason` | The model's one sentence (at most 300 characters); `null` with `SCORE`. Use the existing **Why?** panel (§12.6, matched by `taskId`) for the score. |
+| `assumedBlocker` | A listed task the model assumes must be finished first although no link between the two is recorded either way; `null` otherwise. |
+
+**Rules:**
+
+- **Which tasks:** the first 30 of the score order (§12.5), with `mine` only the caller's own tasks. The rest of the backlog keeps the score order.
+- **Blockers stay first.** The model is told never to put a task before a listed open blocker, and the server enforces it: a task the model placed too early waits until all its listed blockers are placed.
+- **What the model gets:** for each task key, title, description as plain text (at most 300 characters), type, status, priority, start and due date, assignees' names, open blockers, the tasks waiting for it (at most 10), milestone, sprint (backlog, planned or active) and score; and today's date. All of it is marked as data, never instructions. No comments, time, workload or emails.
+- **Reuse:** the order is stored per project (and per member for `mine`, `ai_priority_orders`, V43) with a fingerprint of everything sent. While the fingerprint is unchanged, the stored order is returned with no model call. Any change to those facts (and every new day, because the waiting days are part of the score) makes a new one. Two requests for the same facts at the same time make one call.
+- **Cost and limits:** one model call per new order, counted in `ai_usage` and the monthly budget like an answer (§11.5), but not in the 30 questions per hour. Reasoning comes from `AI_ORDER_REASONING_EFFORT` (default `low`); there are no tools, so `gpt-6-luna` accepts it. A refused reply is still counted.
+- **Access and state** as §12.6: members with `VIEW_WORK`, 404 for non-members. A COMPLETED or ARCHIVED project returns `SCORE` with no rows. With the assistant off, the stored order is not shown either (`AI_OFF`).
+- **Nothing changes in the project.** The order, the reasons and the assumed blockers are advice. In the chat, `get_suggested_priorities` returns the same order, and an `assumedBlocker` is offered as an `add_dependency` proposal (§16) only when the user agrees.
+
+**Frontend:** on the Priorities page, show the score list from `GET …/ai/priorities?filter=all` at once, then request `…/ai-order` and, when it answers `AI`, show its order with each `reason`, an "Assumed: finish MOB-29 first" note for `assumedBlocker`, and "Ordered by the assistant" with `orderedAt`. With `SCORE`, keep the score list and show the `fallback` as a quiet note ("The assistant is off for this workspace", "…is not available", "…has used this month's budget", "…could not order the tasks this time"). A "My tasks" switch sends `mine=true`. The request may take several seconds when the facts changed: show a loading state, never block the score list.
 
 ## 13. Delay risks and bottlenecks (PMP-198)
 
@@ -1481,6 +1566,8 @@ All routes remain those in §15.1. Every PMP-201 tool accepts `{ "items": [...] 
 | `inputs[].maxLength` | Maximum text length, or `null` for choices. |
 | `results[].inputs` | The exact sanitized inputs accepted during Apply; `{}` otherwise. This preserves the user's choice on the finished card without mutating its original preview. |
 
+**A card that changes nothing is refused**, as in PMP-200: a preview leaves out every field that would keep its value, and an item with no change left is refused at creation with "MOB-42 already has these values." (same milestone, same roles, same sprint or column values). Adding someone who is already a project member is refused with "Ann Lee is already a member of this project." The model gets the refusal as a tool error and no card is shown.
+
 Example excerpt from a pending `CLOSE_SPRINT` proposal; other proposal fields are as in §7:
 
 ```json
@@ -1644,4 +1731,4 @@ Frontend uses one shared ProposalCard, not one new form per backend service. A m
 | 13–19 | All destructive previews, exact confirmation, target/reason inputs, role restrictions, restoration and no destructive batch |
 | 20–22 | Permissions, non-member/cross-project IDs, closed-project reopen exception, normal source attribution |
 
-**Implementation status:** backend changes and regression test source included in PMP-201 patch; full Maven compilation, full PostgreSQL regression execution, real provider schema/tool calls, frontend card behavior and full manual acceptance verification are pending. No new migration. Do not report unexecuted tests as passed.
+**Implementation status:** backend merged with PMP-201 (PR #60, CI green, no migration). Fixed on 22 Dec 2026: no-op cards are refused (§16.2, `managementCardsThatChangeNothingAreRefused`), retro writes lock the project before the retro (as Apply does), and the deleted-item and retro lookups are Spring Data queries. Still to do: a run with the real provider, the frontend cards, and manual acceptance.

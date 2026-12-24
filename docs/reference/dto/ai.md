@@ -355,6 +355,54 @@ Record — [team.sprintory_backend.ai.dto.InsightResponse](../../../src/main/jav
 | `suggestedActions` | `List<SuggestedAction>` | — |
 | `dismissed` | `boolean` | — |
 
+## PriorityOrderResponse
+
+Record — [team.sprintory_backend.ai.dto.PriorityOrderResponse](../../../src/main/java/team/sprintory_backend/ai/dto/PriorityOrderResponse.java#L16).
+
+| Field | Java type | Declared annotations |
+| --- | --- | --- |
+| `source` | `Source` | — |
+| `fallback` | `Fallback` | — |
+| `orderedAt` | `Instant` | — |
+| `today` | `LocalDate` | — |
+| `rows` | `List<Row>` | — |
+
+`fallback` is `null` when the source is `AI`. `orderedAt` is `null` when the source is `SCORE`.
+
+## PriorityOrderResponse.Fallback
+
+Enum — [team.sprintory_backend.ai.dto.PriorityOrderResponse.Fallback](../../../src/main/java/team/sprintory_backend/ai/dto/PriorityOrderResponse.java#L21).
+
+Values: `AI_OFF`, `UNAVAILABLE`, `BUDGET`, `FAILED`.
+
+## PriorityOrderResponse.Row
+
+Record — [team.sprintory_backend.ai.dto.PriorityOrderResponse.Row](../../../src/main/java/team/sprintory_backend/ai/dto/PriorityOrderResponse.java#L28).
+
+| Field | Java type | Declared annotations |
+| --- | --- | --- |
+| `position` | `int` | — |
+| `scorePosition` | `int` | — |
+| `taskId` | `long` | — |
+| `key` | `String` | — |
+| `title` | `String` | — |
+| `statusName` | `String` | — |
+| `assignees` | `List<String>` | — |
+| `dueDate` | `LocalDate` | — |
+| `score` | `int` | — |
+| `currentPriority` | `TaskPriority` | — |
+| `suggestedPriority` | `TaskPriority` | — |
+| `blocked` | `boolean` | — |
+| `hint` | `String` | — |
+| `reason` | `String` | — |
+| `assumedBlocker` | `TaskRef` | — |
+
+## PriorityOrderResponse.Source
+
+Enum — [team.sprintory_backend.ai.dto.PriorityOrderResponse.Source](../../../src/main/java/team/sprintory_backend/ai/dto/PriorityOrderResponse.java#L19).
+
+Values: `AI`, `SCORE`.
+
 ## SuggestedPriorityResponse
 
 Record — [team.sprintory_backend.ai.dto.SuggestedPriorityResponse](../../../src/main/java/team/sprintory_backend/ai/dto/SuggestedPriorityResponse.java#L20).

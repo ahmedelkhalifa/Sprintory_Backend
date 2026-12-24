@@ -1,3 +1,9 @@
-# Historical documentation archive
+# Detailed working documentation
 
-These files were moved here from the previous documentation layout at source revision 14e14822c67fe06fd5b8be4847a615ff77b76944. They include original feature proposals, decisions, historical implementation notes, requirements, project-specific examples and the former root CLAUDE.md. They are preserved for provenance, not updated developer contracts. Some contain stale statements, section references or links based on the old directory location. Do not use their commands or example host values without rechecking the current source and deployment. Use the [canonical guide index](../README.md) instead.
+These are the development team's detailed contracts, one per feature: every rule, error code, frontend flow and decision, with the history behind them. They were written while the features were being built, so they include dates, ticket numbers and progress notes.
+
+- **To learn about the project, start with the [documentation index](../README.md) instead.** It is shorter and written for new readers.
+- **When you change the code, use these files.** Section numbers in code comments, such as `ai-docs.md §12`, refer to the files in this folder. Update the contract here together with the matching guide in `docs/` and the page in `docs/reference/`.
+- Links between contracts work. Some links to source files were written for the old location and may not open.
+- For deployment, CI/CD, tests, S3 storage and local setup, use the current guides in `docs/`.
+- `CLAUDE.md` here is a saved copy. The one in use is in the root of the repository.

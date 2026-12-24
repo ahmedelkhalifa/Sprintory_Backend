@@ -1,6 +1,6 @@
 # Projects — REST reference
 
-10 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+10 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -79,7 +79,7 @@ Handler: [ProjectController.board](../../../src/main/java/team/sprintory_backend
 | --- | --- |
 | `projectId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [ProjectBoardService.get](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L60).
+Direct domain delegate(s): [ProjectBoardService.get](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L65).
 
 ## Operation 6
 

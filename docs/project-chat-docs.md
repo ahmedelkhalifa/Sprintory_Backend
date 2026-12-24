@@ -1,29 +1,119 @@
-# Project chat and channels
+# Project chat
 
-## Channels and authorization
-Every project has permanent General; V42 backfilled all existing messages and initialized old history as read. New projects and new membership cursors are maintained by database triggers. All actual project members with VIEW_WORK see channels; workspace admin alone is insufficient. EDIT_SETTINGS plus actual membership creates/renames/archives/restores channels in a writable project. Names are trimmed, single-line, case-insensitively unique per project, max 60; archived names remain reserved. General cannot be renamed or archived. Archived channels are read-only, not deleted. COMMENT grants posting/editing one's own messages; COMMENT with MODERATE_COMMENTS permits deleting other users' messages, never editing them. Closed-project state blocks content writes.
+## Overview
 
-## REST and live messages
-The channel list includes permissions, default ID, unread count and last-read cursor. Read history by channel with before=message ID for older pages (limit 1–100); use at=message ID for an inclusive historical anchor, not both. The single-message endpoint includes deleted tombstones. Legacy REST without channel ID resolves only to General. Mark read with throughMessageId from that channel; cursor advances monotonically and excludes own/deleted messages from unread. Archived channels do not count in active totals; restore retains cursor. Rejoining begins with a fresh cursor. Privacy and scope are enforced server-side.
+Every project has a chat for quick conversations that don't belong to one task. Messages appear immediately for everyone who has the chat open.
 
-1. POST /api/v1/chat/socket-token to obtain a short-lived 120-second purpose-limited JWT for STOMP CONNECT.
-2. Native /ws/chat endpoint under the API host; send Authorization: Bearer token in STOMP CONNECT. Request a fresh token for each reconnect.
-3. Subscribe /topic/projects/{projectId}/chat/channels/{channelId} for committed channel events, /topic/projects/{projectId}/chat/channels for metadata invalidation, /user/queue/errors for your own rejected actions.
-4. Send to /app/projects/{projectId}/chat/channels/{channelId}.send with content (TipTap JSON); .edit with messageId/content; .delete with messageId. Mutations are authorized in ChatService and broadcast only AFTER_COMMIT.
-5. The event has type CREATED/EDITED/DELETED, projectId, channelId, defaultChannel and message. Metadata CHANNEL_CHANGED contains IDs only. Legacy topic /topic/projects/{projectId}/chat and .send/.edit/.delete are General only. Membership and channel scope rechecked on subscription and outbound delivery. Broker is ephemeral: REST reload after reconnect, deduplicate by message ID.
+The chat is divided into channels. The **General** channel always exists, and a project can add more, for example "Design" or "Releases". All channels are open to every project member; there are no private channels or direct messages.
 
-## Notifications and unread
-Bell mentions carry CHAT target with channel and message IDs; opening rechecks current access and supports deleted message tombstones. Older notifications with no snapshots retain PROJECT target. Unread cursor is personal and independent of bell notification read state. Meta events tell clients to refetch counts; never broadcast another user's counts. Historical anchor navigation does not imply later content has been read. No private channels, DMs, Slack chat sync, hard deletion or AI chat in this module.
+## Who can do what
 
-## Implementation reference
+| Action | Who |
+| --- | --- |
+| Read channels and messages | Every project member |
+| Send messages, edit and delete your own | Every project member except Viewers |
+| Delete someone else's message | Project Manager |
+| Create, rename, archive or restore a channel | Project Manager, and workspace admins who are members of the project |
 
-- REST: [Chat](reference/api/chat.md).
-- [chat DTOs and enums](reference/dto/chat.md).
-- [ChatChannelService](../src/main/java/team/sprintory_backend/chat/services/ChatChannelService.java).
-- [ChatService](../src/main/java/team/sprintory_backend/chat/services/ChatService.java).
-- [ChatStompController](../src/main/java/team/sprintory_backend/chat/controllers/ChatStompController.java).
-- [ChatStompSecurityInterceptor](../src/main/java/team/sprintory_backend/chat/websocket/ChatStompSecurityInterceptor.java).
-- [ChatEventBroadcaster](../src/main/java/team/sprintory_backend/chat/events/ChatEventBroadcaster.java).
-- [ChatReadRepository](../src/main/java/team/sprintory_backend/chat/repositories/ChatReadRepository.java).
-- Related: [mentions-docs](mentions-docs.md), [notifications-docs](notifications-docs.md), [realtime-work-docs](realtime-work-docs.md).
-- [Source and test map](reference/implementation.md) · [Error codes](reference/errors.md).
+Nobody can edit another person's message. A workspace admin who is not in the project cannot read its chat.
+
+## How it works
+
+### Channels
+
+General cannot be renamed, archived or deleted. Other channels can be archived when they are no longer needed. An archived channel can still be read, and it can be restored later. Channels are never deleted.
+
+### Messages
+
+Messages use the shared [rich text format](mentions-docs.md) and can mention people and teams. An edited message shows that it was edited. A deleted message stays as a placeholder without its text.
+
+### Unread messages
+
+The server remembers, for each person and channel, the last message they have read. Messages from others after that point are unread. The position only moves forward. Your own messages, deleted messages and archived channels do not count.
+
+Unread chat messages are separate from the notification bell. Only a mention creates a notification.
+
+### Receiving messages live
+
+Live messages use a WebSocket connection with the STOMP protocol. History and channel management use ordinary REST requests.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: POST /api/v1/chat/socket-token
+    S-->>C: Token, valid for 2 minutes
+    C->>S: Connect to /ws/chat with the token
+    C->>S: Subscribe to a channel
+    C->>S: Send a message
+    S-->>C: Message created (to everyone subscribed)
+```
+
+1. Request a socket token. It is used only to open the connection. Ask for a new one before every reconnect.
+2. Connect to `/ws/chat` and send `Authorization: Bearer <token>` in the STOMP `CONNECT` frame.
+3. Subscribe to the topics below.
+4. After a reconnect, load the latest messages through REST, because missed messages are not sent again.
+
+| Purpose | Address |
+| --- | --- |
+| Receive new, edited and deleted messages | `/topic/projects/{projectId}/chat/channels/{channelId}` |
+| Learn that the channel list changed | `/topic/projects/{projectId}/chat/channels` |
+| Receive errors about your own messages | `/user/queue/errors` |
+| Send, edit or delete a message | `/app/projects/{projectId}/chat/channels/{channelId}.send`, `.edit` or `.delete` |
+
+## Rules and limits
+
+- A message can have at most 10,000 characters.
+- A channel name can have at most 60 characters and must be unique in the project, ignoring upper and lower case. Names of archived channels stay reserved.
+- The chat is read-only in a completed or archived project and in an archived workspace. Reading positions still move.
+- History is loaded in pages of up to 100 messages. Use `before` for older messages, or `at` to open the page around one message, but not both.
+- The older chat addresses without a channel still work, but only for General.
+
+## Main endpoints
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/v1/projects/{projectId}/chat/channels` | List the channels with their unread counts |
+| `POST /api/v1/projects/{projectId}/chat/channels` | Create a channel |
+| `PATCH /api/v1/projects/{projectId}/chat/channels/{channelId}` | Rename a channel |
+| `POST /api/v1/projects/{projectId}/chat/channels/{channelId}/archive` | Archive a channel |
+| `POST /api/v1/projects/{projectId}/chat/channels/{channelId}/restore` | Restore a channel |
+| `GET /api/v1/projects/{projectId}/chat/channels/{channelId}/messages` | Load a page of messages |
+| `POST /api/v1/projects/{projectId}/chat/channels/{channelId}/read` | Mark messages as read |
+| `GET /api/v1/chat/unread-counts?workspaceId=` | Unread counts for the projects of a workspace |
+| `POST /api/v1/chat/socket-token` | Get a token for the live connection |
+
+Example: mark everything up to message 981 as read.
+
+```http
+POST /api/v1/projects/12/chat/channels/5/read
+Content-Type: application/json
+
+{ "throughMessageId": 981 }
+```
+
+All chat endpoints and fields are in the [chat reference](reference/api/chat.md).
+
+## Common errors
+
+The same codes are used for REST requests and for errors sent over the live connection.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `INVALID_RICH_TEXT` | The message is empty, too long or not a valid document |
+| 400 | `INVALID_MENTION` | Someone mentioned is not in the project |
+| 403 | `ACCESS_DENIED` | You are not a member of the project, or your role does not allow this |
+| 404 | `RESOURCE_NOT_FOUND` | The project, channel or message does not exist, or you cannot see it |
+| 409 | `CONFLICT` | The channel name is taken, the channel is archived or is General, or the project is read-only |
+| 409 | `WORKSPACE_ARCHIVED` | The workspace is archived |
+
+## For developers
+
+- **Where the rules are:** [ChatService](../src/main/java/team/sprintory_backend/chat/services/ChatService.java) for messages and [ChatChannelService](../src/main/java/team/sprintory_backend/chat/services/ChatChannelService.java) for channels. [ChatStompController](../src/main/java/team/sprintory_backend/chat/controllers/ChatStompController.java) only passes live messages on to them.
+- **Access on the live connection:** [ChatStompSecurityInterceptor](../src/main/java/team/sprintory_backend/chat/websocket/ChatStompSecurityInterceptor.java) checks the token, every subscription and every outgoing message, so a person removed from the project stops receiving messages.
+- **Sending:** [ChatEventBroadcaster](../src/main/java/team/sprintory_backend/chat/events/ChatEventBroadcaster.java) sends a message only after the database transaction has been committed.
+- **Created by the database:** triggers create the General channel of a new project and the reading positions of a new member.
+- **One backend instance:** live messages are distributed in memory. Running several instances would need a shared message broker.
+- **Fields:** see the [chat DTOs](reference/dto/chat.md).
+
+**Related guides:** [Rich text and mentions](mentions-docs.md) · [Notifications](notifications-docs.md) · [Live updates](realtime-work-docs.md)

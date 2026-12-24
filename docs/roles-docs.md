@@ -1,41 +1,158 @@
-# Authorization, roles and lifecycle gates
+# Roles and permissions
 
-Workspace membership carries WORKSPACE_ADMIN or WORKSPACE_MEMBER; user accounts themselves have no global role. WorkspaceAccess.requireMember/requireAdmin enforce visibility and management, active variants reject archived workspaces. ProjectAccess.requireVisible requires a project member or the project's workspace admin. Its require method enforces an effective ProjectPermission, requireMember additionally requires actual project membership (404 when absent), and requireActive checks project/workspace writeability. Some modules have their own membership/owner-specific gates; check each guide and service. Visible but forbidden returns 403, missing/invisible 404. Completed/archived projects and archived workspaces normally reject writes with 409.
+## Overview
 
-The matrix below is extracted from ProjectRole and ProjectPermission.WORKSPACE_ADMIN at the documented revision. Permissions union across project roles, and the admin supplement is added for workspace admins. Viewer cannot be combined. Scrum offers all roles; Kanban offers PROJECT_MANAGER, MEMBER and VIEWER. MEMBER is displayed as Developer in Scrum. A workspace admin who is not a member does not gain VIEW_WORK or private work/report/chat/assistant access. For example, CONFIGURE_BOARD permits reading column metadata even without work permissions; ALLOCATION_MANAGE permits allocation administration, not the team workload view. Ownership, actual membership, template, lifecycle and resource-scoped checks still apply.
+Roles decide what a person can see and do. Sprintory has two levels:
 
-## Permission matrix
+- **One role per workspace:** Admin or Member.
+- **One or more roles per project:** for example Scrum Master in one project and Viewer in another.
 
-| ProjectPermission | PM | PO | SM | Member | Viewer | Workspace admin supplement |
+A role is a set of permissions. Someone with several roles in a project has all their permissions together. An account itself has no role, so everything depends on the workspace and the project.
+
+## Roles
+
+### In a workspace
+
+| Role | What it is for |
+| --- | --- |
+| Admin (`WORKSPACE_ADMIN`) | Manages the workspace, its people and teams, and can manage every project in it |
+| Member (`WORKSPACE_MEMBER`) | Can create projects and be added to projects and teams |
+
+The person who creates a workspace is its first admin. People who accept an invitation join as members.
+
+### In a project
+
+| Role | Available in | What it is for |
+| --- | --- | --- |
+| Project Manager (`PROJECT_MANAGER`) | Scrum, Kanban | Manages the project: settings, people, roles, board, allocations |
+| Product Owner (`PRODUCT_OWNER`) | Scrum | Decides what is built and in which order |
+| Scrum Master (`SCRUM_MASTER`) | Scrum | Plans, starts and closes sprints |
+| Member (`MEMBER`) | Scrum, Kanban | Works on tasks. Shown as "Developer" in Scrum projects |
+| Viewer (`VIEWER`) | Scrum, Kanban | Can look, but not change anything |
+
+The creator of a project becomes its Project Manager. People who are added later start as Members.
+
+## Who can do what
+
+| Action | Project Manager | Product Owner | Scrum Master | Member | Viewer | Workspace admin* |
 | --- | --- | --- | --- | --- | --- | --- |
-| VIEW_PROJECT | Yes | Yes | Yes | Yes | Yes | Yes |
-| VIEW_WORK | Yes | Yes | Yes | Yes | Yes | — |
-| EDIT_SETTINGS | Yes | — | — | — | — | Yes |
-| ARCHIVE_PROJECT | Yes | — | — | — | — | Yes |
-| MANAGE_MEMBERS | Yes | — | — | — | — | Yes |
-| MANAGE_ROLES | Yes | — | — | — | — | Yes |
-| CONFIGURE_BOARD | Yes | — | — | — | — | Yes |
-| MANAGE_BACKLOG | — | Yes | — | — | — | — |
-| MANAGE_SPRINTS | — | — | Yes | — | — | — |
-| CANCEL_SPRINTS | Yes | Yes | — | — | — | — |
-| EDIT_TASKS | Yes | Yes | Yes | Yes | — | — |
-| COMMENT | Yes | Yes | Yes | Yes | — | — |
-| MODERATE_COMMENTS | Yes | — | — | — | — | — |
-| EDIT_CHARTER | Yes | Yes | — | — | — | — |
-| LOG_TIME | Yes | Yes | Yes | Yes | — | — |
-| TIME_VIEW_ALL | Yes | Yes | Yes | — | — | — |
-| RETRO_MANAGE | Yes | Yes | Yes | — | — | — |
-| RETRO_CONTRIBUTE | Yes | Yes | Yes | Yes | — | — |
-| DEPENDENCY_MANAGE | Yes | Yes | Yes | Yes | — | — |
-| MILESTONE_MANAGE | Yes | Yes | — | — | — | — |
-| MILESTONE_LINK | Yes | Yes | Yes | Yes | — | — |
-| ALLOCATION_MANAGE | Yes | — | — | — | — | Yes |
-| ALLOCATION_VIEW_ALL | Yes | Yes | Yes | — | — | — |
-| ALLOCATION_VIEW_OWN | Yes | Yes | Yes | Yes | — | — |
-| INTEGRATION_MANAGE | Yes | — | — | — | — | Yes |
-| CALENDAR_FEED | Yes | Yes | Yes | Yes | — | — |
+| See the project and its members | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| See tasks, sprints, reports and other work | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| Create, edit and delete tasks | ✓ | ✓ | ✓ | ✓ | | |
+| Comment and chat | ✓ | ✓ | ✓ | ✓ | | |
+| Log time | ✓ | ✓ | ✓ | ✓ | | |
+| Order the backlog | | ✓ | | | | |
+| Plan, start and close sprints | | | ✓ | | | |
+| Cancel a sprint | ✓ | ✓ | | | | |
+| Run retrospectives | ✓ | ✓ | ✓ | | | |
+| Manage milestones | ✓ | ✓ | | | | |
+| Edit the charter | ✓ | ✓ | | | | |
+| See everyone's logged time | ✓ | ✓ | ✓ | | | |
+| Plan allocations | ✓ | | | | | ✓ |
+| Change settings, people, roles and board columns | ✓ | | | | | ✓ |
+| Connect GitHub or Slack | ✓ | | | | | ✓ |
+| Complete or archive the project | ✓ | | | | | ✓ |
+| Delete other people's comments, messages and files | ✓ | | | | | |
 
-## Membership changes
-Protect the last workspace admin and last project manager under row locks. Add project members only from the same workspace; validate role combinations against the project template. Removing a member or role eligibility cleans up affected assignees, watchers, allocations and calendar feeds; membership foreign keys also remove assistant dismissals/conversations/proposals and chat read state. Never rely on frontend visibility or JWT role claims; permissions are looked up at request time.
+\* What a workspace admin can do in every project, even without being in it. An admin who should also see the work must be added to the project.
 
-Source: [ProjectRole](../src/main/java/team/sprintory_backend/project/models/ProjectRole.java), [ProjectPermission](../src/main/java/team/sprintory_backend/project/models/ProjectPermission.java), [ProjectTemplate](../src/main/java/team/sprintory_backend/project/models/ProjectTemplate.java), [ProjectAccess](../src/main/java/team/sprintory_backend/project/services/ProjectAccess.java), [WorkspaceAccess](../src/main/java/team/sprintory_backend/workspace/services/WorkspaceAccess.java). [Security architecture](architecture.md) · [workspace guide](workspaces-docs.md) · [project lifecycle](project-lifecycle-docs.md).
+For example, a Project Manager who also needs to start sprints adds the Scrum Master role to themselves.
+
+## Rules and limits
+
+- A workspace always has at least one admin, and a project always has at least one Project Manager.
+- Every project member has at least one role.
+- Viewer can't be combined with another role.
+- Product Owner and Scrum Master exist only in Scrum projects.
+- Setting a member's roles replaces all their earlier roles in that project.
+- A member who becomes a Viewer loses their allocations, because Viewers can't be allocated.
+- Which role has which permission is fixed and can't be configured.
+
+## Main endpoints
+
+| Method and path | What it does |
+| --- | --- |
+| `PATCH /api/v1/workspaces/{workspaceId}/members/{userId}` | Change a member's workspace role |
+| `PUT /api/v1/projects/{projectId}/members/{userId}/roles` | Set a member's project roles |
+| `GET /api/v1/projects/{projectId}` | Shows the person's own `roles` and `permissions` in the project |
+
+Example: make someone Product Owner and Scrum Master.
+
+```http
+PUT /api/v1/projects/21/members/7/roles
+Content-Type: application/json
+
+{
+  "roles": ["PRODUCT_OWNER", "SCRUM_MASTER"]
+}
+```
+
+A client should show or hide buttons by checking `permissions`, not `roles`. The backend checks every request again either way.
+
+All fields are in the [workspaces reference](reference/api/workspaces.md) and the [projects reference](reference/api/projects.md).
+
+## Common errors
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `INVALID_PROJECT_ROLES` | No role was chosen, Viewer was combined with another role, or the project's template does not have the role. |
+| 403 | `ACCESS_DENIED` | The person can see the project or workspace, but their role does not allow this action. |
+| 404 | `RESOURCE_NOT_FOUND` | The project, workspace or member does not exist, or the person can't see it. |
+| 409 | `LAST_WORKSPACE_ADMIN` | The workspace would be left without an admin. |
+| 409 | `LAST_PROJECT_MANAGER` | The project would be left without a Project Manager. |
+
+**403 or 404?** Someone who can't see a project gets 404, so they don't learn that it exists. Someone who can see it but may not do the action gets 403.
+
+## For developers
+
+### Full permission table
+
+The code checks these permissions. PM, PO and SM stand for Project Manager, Product Owner and Scrum Master.
+
+| Permission | PM | PO | SM | Member | Viewer | Workspace admin |
+| --- | --- | --- | --- | --- | --- | --- |
+| `VIEW_PROJECT` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `VIEW_WORK` | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| `EDIT_SETTINGS` | ✓ | | | | | ✓ |
+| `ARCHIVE_PROJECT` | ✓ | | | | | ✓ |
+| `MANAGE_MEMBERS` | ✓ | | | | | ✓ |
+| `MANAGE_ROLES` | ✓ | | | | | ✓ |
+| `CONFIGURE_BOARD` | ✓ | | | | | ✓ |
+| `MANAGE_BACKLOG` | | ✓ | | | | |
+| `MANAGE_SPRINTS` | | | ✓ | | | |
+| `CANCEL_SPRINTS` | ✓ | ✓ | | | | |
+| `EDIT_TASKS` | ✓ | ✓ | ✓ | ✓ | | |
+| `COMMENT` | ✓ | ✓ | ✓ | ✓ | | |
+| `MODERATE_COMMENTS` | ✓ | | | | | |
+| `EDIT_CHARTER` | ✓ | ✓ | | | | |
+| `LOG_TIME` | ✓ | ✓ | ✓ | ✓ | | |
+| `TIME_VIEW_ALL` | ✓ | ✓ | ✓ | | | |
+| `RETRO_MANAGE` | ✓ | ✓ | ✓ | | | |
+| `RETRO_CONTRIBUTE` | ✓ | ✓ | ✓ | ✓ | | |
+| `DEPENDENCY_MANAGE` | ✓ | ✓ | ✓ | ✓ | | |
+| `MILESTONE_MANAGE` | ✓ | ✓ | | | | |
+| `MILESTONE_LINK` | ✓ | ✓ | ✓ | ✓ | | |
+| `ALLOCATION_MANAGE` | ✓ | | | | | ✓ |
+| `ALLOCATION_VIEW_ALL` | ✓ | ✓ | ✓ | | | |
+| `ALLOCATION_VIEW_OWN` | ✓ | ✓ | ✓ | ✓ | | |
+| `INTEGRATION_MANAGE` | ✓ | | | | | ✓ |
+| `CALENDAR_FEED` | ✓ | ✓ | ✓ | ✓ | | |
+
+### In the code
+
+- **Where the table is:** [ProjectRole](../src/main/java/team/sprintory_backend/project/models/ProjectRole.java) lists each role's permissions, and [ProjectPermission](../src/main/java/team/sprintory_backend/project/models/ProjectPermission.java) holds the workspace admin's set. [ProjectTemplate](../src/main/java/team/sprintory_backend/project/models/ProjectTemplate.java) decides which roles a project offers.
+- **Checking a permission:** call [ProjectAccess](../src/main/java/team/sprintory_backend/project/services/ProjectAccess.java), and never compare role names:
+
+  | Method | Refuses with |
+  | --- | --- |
+  | `requireVisible` | 404 when the person can't see the project |
+  | `require` | also 403 without the permission |
+  | `requireMember` | as `require`, but 404 for a workspace admin who is not in the project |
+  | `requireActive` | also 409 when the project or workspace is read-only |
+
+- **Workspace checks** go through [WorkspaceAccess](../src/main/java/team/sprintory_backend/workspace/services/WorkspaceAccess.java).
+- **Roles are read on every request.** Login tokens contain no roles, so a role change works immediately and Spring's `hasRole` never matches.
+- **Locking:** the "at least one admin" and "at least one Project Manager" checks run while the workspace or project row is locked.
+- **Adding a role** needs a database migration, because the allowed values are also checked there. Adding a permission needs only code and tests.
+
+**Related guides:** [Workspaces](workspaces-docs.md) · [Projects](projects-docs.md) · [API conventions](api-conventions.md) · [Architecture](architecture.md)

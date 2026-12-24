@@ -1,14 +1,14 @@
 # Chat — REST reference
 
-11 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+11 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
 | GET | `/api/v1/projects/{projectId}/chat/channels` | [List project chat channels and own unread counts](#operation-1) | 200 |
-| POST | `/api/v1/projects/{projectId}/chat/channels` | [Create a project chat channel](#operation-2) | 201 |
-| PATCH | `/api/v1/projects/{projectId}/chat/channels/{channelId}` | [Rename an active chat channel](#operation-3) | 200 |
-| POST | `/api/v1/projects/{projectId}/chat/channels/{channelId}/archive` | [Archive a chat channel, keeping its history](#operation-4) | 200 |
-| POST | `/api/v1/projects/{projectId}/chat/channels/{channelId}/restore` | [Restore an archived chat channel](#operation-5) | 200 |
+| POST | `/api/v1/projects/{projectId}/chat/channels` | [Create a project chat channel [EDIT_SETTINGS]](#operation-2) | 201 |
+| PATCH | `/api/v1/projects/{projectId}/chat/channels/{channelId}` | [Rename an active chat channel [EDIT_SETTINGS]](#operation-3) | 200 |
+| POST | `/api/v1/projects/{projectId}/chat/channels/{channelId}/archive` | [Archive a chat channel, keeping its history [EDIT_SETTINGS]](#operation-4) | 200 |
+| POST | `/api/v1/projects/{projectId}/chat/channels/{channelId}/restore` | [Restore an archived chat channel [EDIT_SETTINGS]](#operation-5) | 200 |
 | POST | `/api/v1/projects/{projectId}/chat/channels/{channelId}/read` | [Advance own channel read position](#operation-6) | 200 |
 | GET | `/api/v1/chat/unread-counts` | [List own project chat unread counts in a workspace](#operation-7) | 200 |
 | GET | `/api/v1/projects/{projectId}/chat/messages` | [List chat messages, going back from the newest](#operation-8) | 200 |
@@ -30,7 +30,7 @@ Direct domain delegate(s): [ChatChannelService.list](../../../src/main/java/team
 
 ## Operation 2
 
-**POST `/api/v1/projects/{projectId}/chat/channels`** — Create a project chat channel.
+**POST `/api/v1/projects/{projectId}/chat/channels`** — Create a project chat channel [EDIT_SETTINGS].
 
 Handler: [ChatChannelController.create](../../../src/main/java/team/sprintory_backend/chat/controllers/ChatChannelController.java#L26). Return declaration: `ChatChannelResponse` — [ChatChannelResponse](../../../src/main/java/team/sprintory_backend/chat/dto/ChatChannelResponse.java#L6). Success status: 201 (explicit code/annotation, or default response for plain DTO).
 
@@ -43,7 +43,7 @@ Direct domain delegate(s): [ChatChannelService.create](../../../src/main/java/te
 
 ## Operation 3
 
-**PATCH `/api/v1/projects/{projectId}/chat/channels/{channelId}`** — Rename an active chat channel.
+**PATCH `/api/v1/projects/{projectId}/chat/channels/{channelId}`** — Rename an active chat channel [EDIT_SETTINGS].
 
 Handler: [ChatChannelController.rename](../../../src/main/java/team/sprintory_backend/chat/controllers/ChatChannelController.java#L34). Return declaration: `ChatChannelResponse` — [ChatChannelResponse](../../../src/main/java/team/sprintory_backend/chat/dto/ChatChannelResponse.java#L6). Success status: 200 (explicit code/annotation, or default response for plain DTO).
 
@@ -57,7 +57,7 @@ Direct domain delegate(s): [ChatChannelService.rename](../../../src/main/java/te
 
 ## Operation 4
 
-**POST `/api/v1/projects/{projectId}/chat/channels/{channelId}/archive`** — Archive a chat channel, keeping its history.
+**POST `/api/v1/projects/{projectId}/chat/channels/{channelId}/archive`** — Archive a chat channel, keeping its history [EDIT_SETTINGS].
 
 Handler: [ChatChannelController.archive](../../../src/main/java/team/sprintory_backend/chat/controllers/ChatChannelController.java#L42). Return declaration: `ChatChannelResponse` — [ChatChannelResponse](../../../src/main/java/team/sprintory_backend/chat/dto/ChatChannelResponse.java#L6). Success status: 200 (explicit code/annotation, or default response for plain DTO).
 
@@ -70,7 +70,7 @@ Direct domain delegate(s): [ChatChannelService.archive](../../../src/main/java/t
 
 ## Operation 5
 
-**POST `/api/v1/projects/{projectId}/chat/channels/{channelId}/restore`** — Restore an archived chat channel.
+**POST `/api/v1/projects/{projectId}/chat/channels/{channelId}/restore`** — Restore an archived chat channel [EDIT_SETTINGS].
 
 Handler: [ChatChannelController.restore](../../../src/main/java/team/sprintory_backend/chat/controllers/ChatChannelController.java#L49). Return declaration: `ChatChannelResponse` — [ChatChannelResponse](../../../src/main/java/team/sprintory_backend/chat/dto/ChatChannelResponse.java#L6). Success status: 200 (explicit code/annotation, or default response for plain DTO).
 

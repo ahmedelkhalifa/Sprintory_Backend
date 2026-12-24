@@ -1,93 +1,249 @@
-# AI Assistant — insights, chat, summaries and proposals
+# AI assistant
 
-## 1. Architecture and access
-The Assistant has three separate flows: deterministic read-time rules, LLM-driven responses using bounded tools, and explicit proposal preview/apply. None of the rules or model calls may directly mutate project work. All project requests require actual project membership and VIEW_WORK, including Viewer. A workspace admin who is not a member receives 404. Hidden workload facts are omitted before scoring; do not leak them via scores, sources, tools, summaries or cached conversations.
+## Overview
 
-Insights are computed in a REPEATABLE_READ snapshot with bulk-loaded facts and a shared local date. They are advisory; the records contain type, severity, score, title, subject, explanation (factors, sources, ruleVersion), suggested actions and stable key. The server filters actions by permission. Completed/archived projects (and read-only workspace conditions) return no suggestions; chat and summary reads remain usable under their gates.
+The assistant helps a team decide what to do next. It looks at the project's own data and offers five things:
 
-## 2. Insights and priorities
-The insight list supports type and dismissed filters. PUT/DELETE on the dismissal resource hide/undo a currently valid insight for the caller; V38 keys are per project/member and disappear with membership. The key is derived from underlying relevant facts/version, not a random identifier. For delay and bottleneck findings it excludes transient clock-derived contribution values but includes severity; priority keys include due/milestone score bands, not waiting days, so relevant changes can create a new suggestion.
-
-PriorityRule (priority-v1) scores open top-level tasks. Weights: due date 25%, blocking 20%, milestone 15%, current priority 15%, active sprint 10%, task type 10%, waiting days 5%. Factor point scales before weighting:
-
-| Factor | Points |
-| --- | --- |
-| Due date | overdue 100; within 3/7/14 days 80/50/25; later or absent 0 |
-| Blocked work | zero 0; one 40; two or three 70; four plus 100 |
-| Milestone | overdue 100; target within 7/14 days 70/40; otherwise 0 |
-| Current priority | HIGHEST/HIGH/MEDIUM/LOW/LOWEST = 100/75/50/25/0 |
-| Sprint | active and behind 100; active otherwise 50; outside active 0 |
-| Type | BUG 100; STORY 50; TASK 30 |
-| Waiting | scaled to 100 at 30 days |
-
-Round the weighted sum; priority bands 60/45/30/15 → HIGHEST/HIGH/MEDIUM/LOW, else LOWEST. Never suggest lowering priority. A mismatch produces an insight; WARNING if raised by >=2 levels, otherwise INFO. Suggested order is decreasing score, due date ascending nulls last, backlog rank then ID. A blocked task keeps its score and gets a finish-blocker hint. The priorities endpoint provides paginated scored rows, with optional mismatch filter; sorting is read-only and does not change rank. Source links are capped by the rule but factor counts reflect the loaded facts. Changing weights or bands requires a rule-version change.
-
-## 3. Delay and bottleneck rules
-DelayRiskRule (delay-risk-v1), BottleneckRule (bottleneck-v1) and RiskScoring are pure. Clamp and round to 0–100; WARNING from 40, CRITICAL from 70; lower findings are omitted. Only open top-level tasks with dates qualify for task delay; every overdue open task has a minimum 40 warning adjustment. Weights: time 30%, open blockers 25%, undone-subtask share 10%, visible overloaded assignee 15%, unassigned due within seven days 10%, carry-over 10%. TODO due within two days scores 90 time points; within five days 60; later decays 10/day. Open blocker 70 (later due 100); carry-overs 50 each capped 100. Workload is max visible assignee peak before due, over 100 qualifies; other callers omit the factor and related people suggestions. Sprint-behind risk projects missed points using burndown working days; milestone risk within 14 days compares progress with elapsed-time expectation or critical linked tasks.
-
-Bottlenecks use visible 14-day workload >100%, >3 IN_PROGRESS tasks/person, stuck IN_PROGRESS columns (current >=3 tasks, 14-day residence >twice other columns), Kanban WIP continuously over limit for >2 days, blocker hub >=3 open dependents, and unassigned open active-sprint work near sprint end (less than five days). Residence uses task status-history names; conservative WIP detection relies on enough continuously present tasks and cannot reconstruct every historical limit or renamed/deleted column.
-
-TaskRiskService uses RiskFactsLoader and DelayRiskRule without depending on InsightService (avoid the TaskApiService / MilestoneService cycle). InsightContextLoader computes priority blockers in bulk. A risk key changes when its facts or severity change, not merely because time passes. See rule classes for exact formula and tests for thresholds. Do not copy the rules into agent tools or the frontend.
-
-## 4. Model runner and tools
-Workspace assistant settings/usage require workspace admin. Environment: AI_PROVIDER none/fake/openai; AI_API_KEY and AI_MODEL, default empty model expression in application.properties; template example gpt-6-luna with AI_REASONING_EFFORT=none. Keep reasoning off for the configured model as recorded in repository config. Provider unavailability is a normal 503; disable or leave NONE for a no-cost local environment. Rule insights do not use model budget.
-
-AgentService validates project member/permission, workspace enabled state, provider, server/workspace monthly budget (UTC) and user question limit. Defaults: 30 questions/hour, 8 tool calls, 50-second answer timeout, 4,000 max completion tokens per model call; 5M server and 1M/workspace monthly tokens. When a tool/time limit is reached, return partial findings when available. Run model work on the bounded/existing executor with user context; do not keep a DB transaction or JDBC connection across model waits. Record token usage per model call without storing prompt/answer in usage logs.
-
-AiToolRegistry offers tools only when their required permission and available lifecycle checks hold. Tool requests are project-bound and call authorized existing services as the caller, including ID-only service results checked against context project. Keep bounded read results (up to 50 items) and compact sources. Read data is untrusted content, not instructions. Invalid tool input is a tool error. Write tools create a proposal, never a domain change. The tool/action catalog links to the typed inputs, metadata and implementation of every handler. For a closed project writable lifecycle recovery is restricted to authorized REOPEN_PROJECT where offered; archived workspaces allow none.
-
-## 5. Private conversation chat and shared summaries
-V40 stores private user/project conversations, messages, visible sources/steps, proposal IDs and permissions snapshot. Conversations can be listed/created/renamed/deleted, history paged and continued; keep last 20 authorized messages in model context. Older messages remain visible according to ChatVisibility: if the user loses permissions required for a turn, hide that turn. Permission gain does not hide an old turn. 2,000-character question cap, one leased turn at a time; save complete question/answer atomically only after the agent returns and recheck ownership/membership/lease. Provider failure leaves no partial turn. Retention 30 days idle; membership deletion cascades conversations. Deleting a conversation expires its pending proposals. No SSE word streaming or shared conversations.
-
-SummaryPackLoader creates a repeatable, caller-safe data pack from the existing progress/sprint reports, milestones and risks before model invocation, excluding workload. Project overall, sprint (active or ended), weekly (seven-day changes; distinct live top-level task history) kinds. Weekly new risks compare the prior saved weekly baseline; without one report current risks. Latest per project/kind and per sprint is shared with authorized members. Per caller/project/kind generation cooldown is ten minutes even across sprint IDs. SummaryModel uses one bounded model call; BasicSummary template fallback from the same numbers when model disabled/unavailable/limited, does not use budget. Text, key numbers and sources are saved with generating user/time; server owns numbers/sources. Provider-generated text is not a substitute for server data. UI renders safe plain/Markdown text, not raw HTML.
-
-## 6. Preview and apply
-V39 stores pending proposals; V41 adds apply state and confirmations. A proposal is owned by its author and project, expires after seven days, and may reference a conversation. Use POST /projects/{projectId}/ai/proposals (under /api/v1) to convert a supported insight action (SET_PRIORITY, RAISE_TASK_PRIORITY, REASSIGN_TASK, REPRIORITIZE_TASK/TOP) to a typed proposal; several-assignee reassignment needs manual selection. Other risk suggestions may lead to the relevant screen; do not promise they all apply directly from an insight.
-
-Handlers for task create/update/subtasks/comments and planning/management use normal services. Management covers backlog ordering, sprint create/edit/scope/start/close/cancel, milestone CRUD/link/restore, dependencies, own time entries, allocations, retrospectives, board columns/WIP, members/roles, project lifecycle and task deletion/restoration. See [tool and handler reference](reference/assistant-tools.md) for precise names, item schemas and permissions. Most complete proposals are dry-run through the real service transaction and rolled back; incomplete single-item cards expose required input choices and typed confirmation. No outside-transaction effects in preview.
-
-Apply reauthorizes, locks project then proposal, re-describes expected facts and verifies chosen inputs and confirmation flags. A destructive action is alone and typed text is checked ignoring case/outer spaces. Required inputs and typed names/keys must match; never allow arbitrary editing of stored parameters. Non-destructive management batches allow up to 20 items, all-or-nothing; management wrapper uses a strict allowlist (no compound/destructive transitions). Compound sprint/retro plans are bounded separately. Normal service conflicts (e.g. cycle, daily cap, last manager, early-close/open subtasks) are not skipped. Confirmation requests leave PENDING, a domain refusal rolls back changes then records FAILED with reason (HTTP 200 proposal response). Apply and cancel are explicit routes; there is no undo after successful apply.
-
-The real apply sets thread-bound ChangeSource.ASSISTANT for ordinary history/audit, with no LLM call. Use ProposalAction/typed tool; validate normal DTOs inside handlers, store immutable parameters, keep expected fact fingerprints, and call domain services (not repositories) for writes. Adding a new action requires a type/permission registration plus tests for preview rollback, stale facts, ownership, permissions, lifecycle, confirmations, atomicity and source markers.
-
-## 7. Proposal card integration details
-
-Read the stored preview as the server's ordered item list. A card has `parameters.items`, `preview.summary`, `preview.items[].changes`, `preview.items[].inputs`, `destructive`, `confirmationText`, `confirmations`, `allItemsRequired`, expiry/status and outcome fields. Keep preview strings as plain text. For an apply request, `items` selects zero-based preview positions (null means all); management actions require every item, while the original task-batch handlers permit selection. Send only `confirmations` actually accepted, `confirmationText` actually typed, and the values in `inputs` from the server-declared TEXT/SELECT fields. For example, an ordinary full-card apply with no confirmations uses `{"items":null,"confirmations":[],"inputs":{}}`. The caller cannot supply replacement operation parameters.
-
-| Destructive action type | Text required | Additional preview / input |
+| Part | What it does | Uses an AI model |
 | --- | --- | --- |
-| DELETE_TASK | task key | task and live subtasks |
-| DELETE_MILESTONE | milestone name | linked tasks unlinked |
-| DELETE_BOARD_COLUMN | column name | task/subtask count and target column if occupied |
-| CANCEL_SPRINT | sprint name | cancellation reason if omitted, unfinished work to backlog |
-| REMOVE_PROJECT_MEMBER | member display name | roles, assigned tasks, allocations and feeds; self-removal uses Members |
-| COMPLETE_PROJECT | project key | open-task policy (LEAVE_OPEN or CLOSE_AS_WONT_DO) if omitted |
-| ARCHIVE_PROJECT | project key | affected open tasks, optional reason |
+| **Suggested priorities** | Scores every open task and suggests raising a priority that looks too low | No, except for the optional AI order |
+| **Risks and bottlenecks** | Warns about likely delays and overloaded people or columns | No |
+| **Chat** | Answers questions about the project | Yes |
+| **Summaries** | Writes a short progress text | Yes, with a fixed template as a fallback |
+| **Proposals** | Prepares changes that a person can review and apply | Only to prepare them, never to apply them |
 
-DELETE_TIME is one own time entry per proposal without typed text. Restore task/milestone and REOPEN_PROJECT are non-destructive (reopening an archived project restores its predecessor, then reopens if that predecessor was COMPLETED); close-sprint uses goal outcome and carry-over selection with EARLY_SPRINT_CLOSE as applicable. Ordinary confirmation flags: EARLY_SPRINT_CLOSE, OPEN_SUBTASKS, BLOCKED_TASK, SCHEDULE_CONFLICT. The frontend must not turn a confirmation response into an automatic apply.
+Two rules hold everywhere:
 
-Full item and input declarations for each registered tool/handler, including management-specific fields and mixed batch restrictions, are in the [assistant-tool schemas](reference/assistant-tools.md#input-and-item-declarations).
+- **The assistant never changes the project by itself.** Every change is a proposal, and nothing happens until a person clicks Apply.
+- **It explains itself.** Every score shows the factors behind it, and every answer links to the data it used.
 
-## Implementation reference
+## Who can do what
 
-- REST: [Assistant](reference/api/assistant.md).
-- [ai DTOs and enums](reference/dto/ai.md).
-- [InsightService](../src/main/java/team/sprintory_backend/ai/services/InsightService.java).
-- [InsightContextLoader](../src/main/java/team/sprintory_backend/ai/services/InsightContextLoader.java).
-- [PriorityRule](../src/main/java/team/sprintory_backend/ai/engine/PriorityRule.java).
-- [DelayRiskRule](../src/main/java/team/sprintory_backend/ai/engine/DelayRiskRule.java).
-- [BottleneckRule](../src/main/java/team/sprintory_backend/ai/engine/BottleneckRule.java).
-- [RiskScoring](../src/main/java/team/sprintory_backend/ai/engine/RiskScoring.java).
-- [TaskRiskService](../src/main/java/team/sprintory_backend/ai/services/TaskRiskService.java).
-- [AgentService](../src/main/java/team/sprintory_backend/ai/agent/services/AgentService.java).
-- [AiToolRegistry](../src/main/java/team/sprintory_backend/ai/agent/tools/AiToolRegistry.java).
-- [ProposalService](../src/main/java/team/sprintory_backend/ai/agent/proposals/ProposalService.java).
-- [InsightProposals](../src/main/java/team/sprintory_backend/ai/agent/proposals/InsightProposals.java).
-- [ManagementBatchAction](../src/main/java/team/sprintory_backend/ai/agent/proposals/management/ManagementBatchAction.java).
-- [ConversationService](../src/main/java/team/sprintory_backend/ai/chat/services/ConversationService.java).
-- [SummaryService](../src/main/java/team/sprintory_backend/ai/summary/services/SummaryService.java).
-- [SummaryPackLoader](../src/main/java/team/sprintory_backend/ai/summary/services/SummaryPackLoader.java).
-- [BasicSummary](../src/main/java/team/sprintory_backend/ai/summary/services/BasicSummary.java).
-- [AssistantSettingsService](../src/main/java/team/sprintory_backend/ai/agent/services/AssistantSettingsService.java).
-- Related: [roles-docs](roles-docs.md), [tasks-docs](tasks-docs.md), [reports-docs](reports-docs.md), [workload-docs](workload-docs.md).
-- [Source and test map](reference/implementation.md) · [Error codes](reference/errors.md).
+| Action | Who |
+| --- | --- |
+| See priorities and risks, hide a suggestion for yourself | Every project member |
+| Chat and create summaries | Every project member |
+| See warnings that use other people's workload | Project Manager, Product Owner, Scrum Master |
+| Apply a proposal | The person it was made for, if their role allows the change |
+| Turn the assistant on or off, set its monthly limit, see its usage | Workspace admin |
+
+A workspace admin who is not a member of the project cannot use its assistant. The assistant always works with the rights of the person asking, so it can neither show nor change anything that person could not see or change themselves. A Viewer can ask questions but never gets proposals.
+
+## How it works
+
+### Suggested priorities
+
+Every open task gets a score from 0 to 100. Subtasks are not scored, because they follow their parent task. The first seven factors each give 0 to 100 points, multiplied by a weight:
+
+| Factor | Weight | Points |
+| --- | --- | --- |
+| Due date | 25% | Overdue 100; due within 3 days 80, 7 days 50, 14 days 25; otherwise 0 |
+| Open tasks it blocks | 20% | One 40; two or three 70; four or more 100 |
+| Milestone | 15% | Overdue 100; target within 7 days 70, 14 days 40; otherwise 0 |
+| Current priority | 15% | Highest 100; High 75; Medium 50; Low 25; Lowest 0 |
+| Sprint | 10% | In the active sprint 50, or 100 if that sprint is behind; otherwise 0 |
+| Type | 10% | Bug 100; Story 50; Task 30 |
+| Days since created | 5% | Grows evenly to 100 at 30 days |
+| Urgency of a task it blocks | – | Lifts the task to the score of the most urgent open task it blocks |
+
+The last factor makes sure that **a blocker is never less urgent than the task waiting for it**.
+
+The score leads to a suggested priority:
+
+| Score | 60–100 | 45–59 | 30–44 | 15–29 | 0–14 |
+| --- | --- | --- | --- | --- | --- |
+| Suggestion | Highest | High | Medium | Low | Lowest |
+
+The assistant only suggests **raising** a priority. A low score often just means that nobody entered a due date, which is no reason to overrule a person's choice.
+
+**Example.** A Medium bug is due tomorrow, blocks two open tasks, was created 12 days ago and is in an active sprint that is behind. Its score is 20 + 14 + 0 + 7.5 + 10 + 10 + 2 = 63.5, rounded to 64, so the assistant suggests Highest.
+
+**The suggested order** sorts by score. When scores are equal, the task with fewer open blockers comes first, so a blocker always appears before the tasks waiting for it. Then come the due date and the backlog order. The real backlog order does not change.
+
+### The AI order
+
+A score cannot read. The AI order therefore lets the model look at the titles and short descriptions of the first 30 tasks and arrange them for work, with one sentence of reason for each. It can be made for the whole project or only for your own tasks.
+
+- The server keeps known blockers first, whatever the model answers.
+- If the model believes that one task needs another and no link exists, it says so as an **assumed blocker**.
+- The order is saved and reused until something about those tasks changes, or a new day starts.
+- If the model can't be used, the normal score order is returned together with the reason: `AI_OFF`, `UNAVAILABLE`, `BUDGET` or `FAILED`.
+
+### Risks and bottlenecks
+
+These warnings also have a score from 0 to 100. Below 40 nothing is shown, from 40 it is a **warning**, and from 70 it is **critical**.
+
+**A task is likely to be late.** Only open tasks with a due date are checked:
+
+| Factor | Weight |
+| --- | --- |
+| Little time left | 30% |
+| Blocked by an open task, more so if that task is due later | 25% |
+| Someone assigned has more than 100% workload | 15% |
+| Unfinished subtasks | 10% |
+| Nobody assigned and due within 7 days | 10% |
+| Carried over from earlier sprints | 10% |
+
+An overdue task always gets at least a warning.
+
+**A sprint or milestone is likely to be late.** A sprint is reported when its burndown is behind. A milestone is reported when its target is at most 14 days away, or already past, and its progress is behind the time that has passed, or when one of its tasks is at critical risk.
+
+**Work is stuck somewhere (a bottleneck):**
+
+- a person has more than 100% workload in the next two weeks
+- a person has more than three tasks in progress
+- tasks stay more than twice as long in one column as in the other in-progress columns
+- a Kanban column has been over its WIP limit for more than two days
+- one open task blocks three or more others
+- a sprint ends in less than five days and still has unassigned tasks
+
+The workload factors are left out for people who may not see other people's workload.
+
+### Hiding a suggestion
+
+Anyone can dismiss a suggestion for themselves, and undo that later. It stays hidden until the facts behind it change, for example a new due date. Time passing alone does not bring it back.
+
+### Chat
+
+A conversation is private: nobody else can read it, not even a workspace admin. For each question the model receives the last 20 messages, basic facts about the project, and a set of **tools** for reading tasks, sprints, reports and so on. The answer shows which steps the assistant took and which sources it used.
+
+A conversation is deleted after 30 days without new messages, or when the person leaves the project. If a person loses a permission that an older answer relied on, that answer is hidden from them.
+
+### Summaries
+
+There are three kinds: the whole **project**, one **sprint**, and the last seven days (**weekly**). The server calculates the key numbers from the normal reports, and the model only writes the text around them. If the model is not available, a **basic summary** is written from a template with the same numbers.
+
+The latest summary of each kind is shared with every project member. For that reason it never contains workload data or anything from private chats.
+
+### Proposals
+
+```mermaid
+stateDiagram-v2
+  [*] --> Pending: prepared by the assistant
+  Pending --> Applied: apply
+  Pending --> Failed: refused when applied
+  Pending --> Cancelled: cancel
+  Pending --> Expired: 7 days
+```
+
+1. The person asks for a change in the chat, or picks the suggested action of a warning.
+2. The server tries the change and undoes it at once. This finds mistakes and needed confirmations early, and nothing is saved.
+3. The person sees a card with the old and new values. Some cards also ask for a choice, for example where unfinished sprint tasks should go.
+4. On **Apply**, the server checks that nothing has changed in the meantime and runs the change like a normal edit, with the same rules, history and notifications. The history shows that it was made with the assistant.
+
+If one part of a proposal fails, nothing in it is applied.
+
+Proposals can create and edit tasks, subtasks and comments, order the backlog, plan and close sprints, and manage milestones, dependencies, your own time entries, allocations, retrospectives, board columns, project members and the project's state. The [assistant tools reference](reference/assistant-tools.md) lists every action.
+
+**Dangerous changes** always stand alone in a proposal, and the person must type a text to confirm:
+
+| Change | Text to type |
+| --- | --- |
+| Delete a task | Task key |
+| Delete a milestone | Milestone name |
+| Delete a board column | Column name |
+| Cancel a sprint | Sprint name |
+| Remove a project member | Member's name |
+| Complete or archive a project | Project key |
+
+There is no undo after a proposal is applied. Deleted tasks and milestones can be restored in the normal way.
+
+## Rules and limits
+
+| Limit | Value |
+| --- | --- |
+| Questions | 30 per person per hour, up to 2,000 characters each |
+| Time for one answer | 50 seconds |
+| Tool calls for one answer | 8 |
+| New summary | One per person and kind every 10 minutes |
+| Items in one proposal | 20 |
+| Monthly tokens, whole server | 5,000,000 (can be configured) |
+| Monthly tokens, one workspace | 1,000,000 (can be configured; an admin can set a lower limit) |
+
+- An answer that reaches the time or tool limit returns what was found so far.
+- Token use is counted per calendar month in UTC. Questions, summaries and the AI order all count.
+- When the assistant is turned off, priorities, risks and basic summaries still work, and existing proposals can still be applied.
+- A completed or archived project has no suggestions. Chat and summaries still work, and the only change that can be proposed is reopening the project.
+- **Privacy:** the parts of the project needed for an answer are sent to the configured model provider. Email addresses are not sent. The usage records contain only token counts, never questions or answers.
+
+## Setup
+
+The assistant is off until the server has a provider:
+
+| Variable | Value |
+| --- | --- |
+| `AI_PROVIDER` | `none` (default), `fake` for scripted test answers without cost, or `openai` |
+| `AI_API_KEY` | The provider's key. Keep it only in the server's environment. |
+| `AI_MODEL` | The model name, for example `gpt-6-luna` |
+| `AI_REASONING_EFFORT` | `none` (default). Keep it for `gpt-6-luna`, which refuses tools with any other value. |
+| `AI_ORDER_REASONING_EFFORT` | `low` (default), or `none`, `medium`, `high`. Used only for the AI order. |
+| `AI_SERVER_MONTHLY_TOKENS` | Monthly limit for the whole server |
+| `AI_WORKSPACE_MONTHLY_TOKENS` | Monthly maximum for each workspace |
+
+Also set a spending limit in the provider's own dashboard.
+
+## Main endpoints
+
+Except for the workspace settings, every path starts with `/api/v1/projects/{projectId}/ai`.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET …/insights` | List the current suggestions and warnings |
+| `PUT …/insights/{key}/dismissal` | Hide one for yourself |
+| `GET …/priorities` | List tasks that should be raised, or all scored tasks with `filter=all` |
+| `GET …/priorities/ai-order` | Get the AI order, or only your own tasks with `mine=true` |
+| `POST …/conversations` | Start a conversation |
+| `POST …/conversations/{conversationId}/messages` | Ask a question |
+| `GET …/summaries/{kind}` | Read the latest `project`, `sprint` or `weekly` summary |
+| `POST …/summaries/{kind}/generate` | Write a new one |
+| `POST …/proposals` | Turn a suggested action into a proposal |
+| `POST …/proposals/{proposalId}/apply` | Apply a proposal |
+| `POST …/proposals/{proposalId}/cancel` | Cancel a proposal |
+| `PUT /api/v1/workspaces/{workspaceId}/assistant` | Change the workspace's assistant settings |
+
+Example: apply a proposal that closes a sprint early and moves the unfinished tasks to sprint 43.
+
+```http
+POST /api/v1/projects/12/ai/proposals/6f1c2a52-6f0e-4a3f-9a53-0f3c0a6f2d11/apply
+Content-Type: application/json
+
+{
+  "confirmations": ["EARLY_SPRINT_CLOSE"],
+  "inputs": { "goalAchieved": "PARTIALLY", "destination": "43" }
+}
+```
+
+The response is the proposal with its new status. **A refused proposal also answers 200**, with the status `FAILED` and a `failureReason`, so always check the status.
+
+- `items` chooses single items of a task proposal by position. Leave it out to apply all of them. Proposals with `allItemsRequired: true` can't be split.
+- `confirmationText` is the typed text for a dangerous change.
+
+All assistant endpoints and fields are in the [assistant reference](reference/api/assistant.md).
+
+## Common errors
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `BAD_REQUEST` | A value is not valid, a required choice is missing, or the typed text is wrong. A proposal stays pending. |
+| 404 | `RESOURCE_NOT_FOUND` | The project, conversation, suggestion or proposal does not exist, or it belongs to someone else. |
+| 409 | `AI_DISABLED` | A workspace admin has turned the assistant off. |
+| 409 | `CONFLICT` | The conversation is still answering another question, or the project is completed or archived. |
+| 409 | `EARLY_CLOSE_CONFIRMATION_REQUIRED` and other `…_CONFIRMATION_REQUIRED` codes | The proposal needs one more confirmation. Ask the person, then apply again. |
+| 429 | `AI_RATE_LIMIT` | More than 30 questions in one hour. |
+| 429 | `AI_BUDGET_EXCEEDED` | This month's tokens are used up. |
+| 429 | `AI_SUMMARY_COOLDOWN` | A summary of this kind was created less than 10 minutes ago. `Retry-After` gives the seconds to wait. |
+| 503 | `AI_UNAVAILABLE` | No provider is configured, or it did not answer. |
+
+## For developers
+
+- **Rules without a model:** [PriorityRule](../src/main/java/team/sprintory_backend/ai/engine/PriorityRule.java), [DelayRiskRule](../src/main/java/team/sprintory_backend/ai/engine/DelayRiskRule.java) and [BottleneckRule](../src/main/java/team/sprintory_backend/ai/engine/BottleneckRule.java) only calculate and never use the database. [InsightService](../src/main/java/team/sprintory_backend/ai/services/InsightService.java) loads the facts and runs them. If you change a weight or limit, raise the rule's version too, which brings dismissed suggestions back.
+- **The AI order** is in [PriorityOrderService](../src/main/java/team/sprintory_backend/ai/services/PriorityOrderService.java). It makes one model call without tools.
+- **Answers:** [AgentService](../src/main/java/team/sprintory_backend/ai/agent/services/AgentService.java) checks access and limits, then lets the model use tools. [ConversationService](../src/main/java/team/sprintory_backend/ai/chat/services/ConversationService.java) saves a question and its answer together, and only when the answer is complete.
+- **No database connection is held while the model works.** An answer can take 50 seconds, so holding one would soon use up the connection pool.
+- **Tools** implement [AiTool](../src/main/java/team/sprintory_backend/ai/agent/tools/AiTool.java) and call a normal service as the person asking. [AiToolRegistry](../src/main/java/team/sprintory_backend/ai/agent/tools/AiToolRegistry.java) offers only the tools that person may use. Task texts are treated as data, never as instructions to the model.
+- **Proposals:** [ProposalService](../src/main/java/team/sprintory_backend/ai/agent/proposals/ProposalService.java) prepares and applies them, and locks the project before the proposal. A new action needs one [ProposalAction](../src/main/java/team/sprintory_backend/ai/agent/proposals/ProposalAction.java) and one tool. It must call existing services and must not repeat their rules.
+- **Summaries:** [SummaryService](../src/main/java/team/sprintory_backend/ai/summary/services/SummaryService.java) and its fallback [BasicSummary](../src/main/java/team/sprintory_backend/ai/summary/services/BasicSummary.java).
+- **Tests** use the `fake` provider and never call a real one.
+- **Fields:** see the [assistant DTOs](reference/dto/ai.md).
+
+**Related guides:** [Tasks](tasks-docs.md) · [Sprints](sprints-docs.md) · [Workload](workload-docs.md) · [Reports](reports-docs.md) · [Roles and access](roles-docs.md) · [Configuration](reference/configuration.md)

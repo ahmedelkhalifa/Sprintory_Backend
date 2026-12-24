@@ -1,6 +1,6 @@
 # Retrospectives — REST reference
 
-9 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+9 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Handler: [RetroController.open](../../../src/main/java/team/sprintory_backend/re
 | --- | --- |
 | `sprintId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [RetroService.open](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L108).
+Direct domain delegate(s): [RetroService.open](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L110).
 
 ## Operation 2
 
@@ -36,7 +36,7 @@ Handler: [RetroController.get](../../../src/main/java/team/sprintory_backend/ret
 | --- | --- |
 | `retroId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [RetroService.get](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L131).
+Direct domain delegate(s): [RetroService.get](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L133).
 
 ## Operation 3
 
@@ -49,7 +49,7 @@ Handler: [RetroController.addItem](../../../src/main/java/team/sprintory_backend
 | `retroId` | `Long` `@PathVariable` |
 | `request` | `RetroItemRequest` — [RetroItemRequest](../../../src/main/java/team/sprintory_backend/retro/dto/RetroItemRequest.java#L11) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [RetroService.addItem](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L143).
+Direct domain delegate(s): [RetroService.addItem](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L145).
 
 ## Operation 4
 
@@ -62,7 +62,7 @@ Handler: [RetroController.editItem](../../../src/main/java/team/sprintory_backen
 | `itemId` | `Long` `@PathVariable` |
 | `request` | `CommentRequest` — [CommentRequest](../../../src/main/java/team/sprintory_backend/comment/dto/CommentRequest.java#L9) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [RetroService.editItem](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L167).
+Direct domain delegate(s): [RetroService.editItem](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L168).
 
 ## Operation 5
 
@@ -74,7 +74,7 @@ Handler: [RetroController.deleteItem](../../../src/main/java/team/sprintory_back
 | --- | --- |
 | `itemId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [RetroService.deleteItem](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L198).
+Direct domain delegate(s): [RetroService.deleteItem](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L199).
 
 ## Operation 6
 
@@ -86,7 +86,7 @@ Handler: [RetroController.vote](../../../src/main/java/team/sprintory_backend/re
 | --- | --- |
 | `itemId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [RetroService.vote](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L219).
+Direct domain delegate(s): [RetroService.vote](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L220).
 
 ## Operation 7
 
@@ -99,7 +99,7 @@ Handler: [RetroController.createAction](../../../src/main/java/team/sprintory_ba
 | `retroId` | `Long` `@PathVariable` |
 | `request` | `RetroActionRequest` — [RetroActionRequest](../../../src/main/java/team/sprintory_backend/retro/dto/RetroActionRequest.java#L12) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [RetroService.createAction](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L260).
+Direct domain delegate(s): [RetroService.createAction](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L261).
 
 ## Operation 8
 
@@ -123,4 +123,4 @@ Handler: [RetroController.unvote](../../../src/main/java/team/sprintory_backend/
 | --- | --- |
 | `itemId` | `Long` `@PathVariable` |
 
-Direct domain delegate(s): [RetroService.unvote](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L240).
+Direct domain delegate(s): [RetroService.unvote](../../../src/main/java/team/sprintory_backend/retro/services/RetroService.java#L241).

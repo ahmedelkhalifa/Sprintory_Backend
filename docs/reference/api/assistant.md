@@ -1,6 +1,6 @@
 # Assistant — REST reference
 
-19 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+20 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -21,8 +21,9 @@
 | PUT | `/api/v1/projects/{projectId}/ai/insights/{key}/dismissal` | [Dismiss a current insight for yourself [VIEW_WORK]](#operation-15) | 204 |
 | DELETE | `/api/v1/projects/{projectId}/ai/insights/{key}/dismissal` | [Undo your insight dismissal [VIEW_WORK]](#operation-16) | 204 |
 | GET | `/api/v1/projects/{projectId}/ai/priorities` | [List open tasks in the suggested order, or only those that should be raised [VIEW_WORK]](#operation-17) | 200 |
-| GET | `/api/v1/projects/{projectId}/ai/summaries/{kind}` | [Read the latest shared progress summary](#operation-18) | 200 |
-| POST | `/api/v1/projects/{projectId}/ai/summaries/{kind}/generate` | [Generate or regenerate a shared progress summary](#operation-19) | 200 |
+| GET | `/api/v1/projects/{projectId}/ai/priorities/ai-order` | [Order the top 30 open tasks with the assistant's judgement, or the score order when it cannot [VIEW_WORK]](#operation-18) | 200 |
+| GET | `/api/v1/projects/{projectId}/ai/summaries/{kind}` | [Read the latest shared progress summary](#operation-19) | 200 |
+| POST | `/api/v1/projects/{projectId}/ai/summaries/{kind}/generate` | [Generate or regenerate a shared progress summary](#operation-20) | 200 |
 
 ## Operation 1
 
@@ -240,7 +241,7 @@ Direct domain delegate(s): [InsightService.undo](../../../src/main/java/team/spr
 
 **GET `/api/v1/projects/{projectId}/ai/priorities`** — List open tasks in the suggested order, or only those that should be raised [VIEW_WORK].
 
-Handler: [PriorityController.list](../../../src/main/java/team/sprintory_backend/ai/controllers/PriorityController.java#L25). Return declaration: `PageResponse<SuggestedPriorityResponse>` — [PageResponse](../../../src/main/java/team/sprintory_backend/common/dto/PageResponse.java#L11), [SuggestedPriorityResponse](../../../src/main/java/team/sprintory_backend/ai/dto/SuggestedPriorityResponse.java#L20). Success status: 200 (explicit code/annotation, or default response for plain DTO).
+Handler: [PriorityController.list](../../../src/main/java/team/sprintory_backend/ai/controllers/PriorityController.java#L28). Return declaration: `PageResponse<SuggestedPriorityResponse>` — [PageResponse](../../../src/main/java/team/sprintory_backend/common/dto/PageResponse.java#L11), [SuggestedPriorityResponse](../../../src/main/java/team/sprintory_backend/ai/dto/SuggestedPriorityResponse.java#L20). Success status: 200 (explicit code/annotation, or default response for plain DTO).
 
 | Parameter | Declaration / binding |
 | --- | --- |
@@ -251,6 +252,19 @@ Handler: [PriorityController.list](../../../src/main/java/team/sprintory_backend
 Direct domain delegate(s): [InsightService.priorities](../../../src/main/java/team/sprintory_backend/ai/services/InsightService.java#L65).
 
 ## Operation 18
+
+**GET `/api/v1/projects/{projectId}/ai/priorities/ai-order`** — Order the top 30 open tasks with the assistant's judgement, or the score order when it cannot [VIEW_WORK].
+
+Handler: [PriorityController.aiOrder](../../../src/main/java/team/sprintory_backend/ai/controllers/PriorityController.java#L42). Return declaration: `PriorityOrderResponse` — [PriorityOrderResponse](../../../src/main/java/team/sprintory_backend/ai/dto/PriorityOrderResponse.java#L16). Success status: 200 (explicit code/annotation, or default response for plain DTO).
+
+| Parameter | Declaration / binding |
+| --- | --- |
+| `projectId` | `long` `@PathVariable` |
+| `mine` | `boolean` `@RequestParam(defaultValue = "false")` |
+
+Direct domain delegate(s): [PriorityOrderService.order](../../../src/main/java/team/sprintory_backend/ai/services/PriorityOrderService.java#L103).
+
+## Operation 19
 
 **GET `/api/v1/projects/{projectId}/ai/summaries/{kind}`** — Read the latest shared progress summary.
 
@@ -264,7 +278,7 @@ Handler: [SummaryController.latest](../../../src/main/java/team/sprintory_backen
 
 Direct domain delegate(s): [SummaryService.latest](../../../src/main/java/team/sprintory_backend/ai/summary/services/SummaryService.java#L69).
 
-## Operation 19
+## Operation 20
 
 **POST `/api/v1/projects/{projectId}/ai/summaries/{kind}/generate`** — Generate or regenerate a shared progress summary.
 

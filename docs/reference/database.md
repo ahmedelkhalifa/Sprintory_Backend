@@ -1,6 +1,8 @@
 # Database migration reference
 
-PostgreSQL 16 is the compose and integration-test baseline. Flyway executes versioned SQL; Hibernate validates entities. Never edit a deployed migration. Table definitions, indexes, constraints and backfills live in the linked SQL.
+The backend uses PostgreSQL 16, in production and in the tests. The tables are created and changed by the numbered SQL files below. Flyway runs the missing ones at startup, and then Hibernate checks that the tables match the code.
+
+Never edit a file that has already been merged, because Flyway would then refuse to start. Columns, indexes and rules are in the linked files.
 
 | Version / SQL | Tables created | Tables altered |
 | --- | --- | --- |
@@ -46,7 +48,15 @@ PostgreSQL 16 is the compose and integration-test baseline. Flyway executes vers
 | [V40__ai_chat_and_summaries.sql](../../src/main/resources/db/migration/V40__ai_chat_and_summaries.sql) | `ai_conversations`, `ai_messages`, `ai_saved_summaries`, `ai_summary_generation` | — |
 | [V41__ai_proposal_apply.sql](../../src/main/resources/db/migration/V41__ai_proposal_apply.sql) | — | `ai_proposals`, `task_history`, `audit_log_entries` |
 | [V42__project_chat_channels.sql](../../src/main/resources/db/migration/V42__project_chat_channels.sql) | `project_chat_channels`, `project_chat_read_states` | `project_chat_messages`, `notifications` |
+| [V43__ai_priority_orders.sql](../../src/main/resources/db/migration/V43__ai_priority_orders.sql) | `ai_priority_orders` | — |
+| [V44__audit_log_gaps.sql](../../src/main/resources/db/migration/V44__audit_log_gaps.sql) | — | `audit_log_entries` |
 
-## Persistence review
+## Seeing the current schema
 
-The migration list is a history, not a flattened schema. For the live schema, inspect the last migration that changes a given table, the entity mapping, and a disposable migrated PostgreSQL instance. Native SQL must include soft-delete predicates explicitly; JPA restrictions do not apply to native queries. Database uniqueness and foreign-key checks remain the race-condition backstop.
+The list above is a history, so one table can be changed by several files. To see how a table looks today, start the backend with an empty local database and look at it there.
+
+## Working with the database
+
+- Add a new file for every change, with the next free number. A changed entity without a migration stops the startup.
+- A new value of an enum that is stored in the database usually needs a migration too, because the column only accepts known values.
+- Handwritten SQL must filter deleted rows itself. The automatic filter works only for normal JPA queries.

@@ -1,47 +1,105 @@
-# Requirements-to-implementation map
+# Requirements
 
-The original requirements, scope and sprint forecasts are preserved in [archive/requirements.md](archive/requirements.md). This index maps their identifiers to current backend documentation. It does not certify every product requirement or frontend/operational acceptance criterion. For example, the backend time entries are not proof of a frontend timer; deliverables map to milestones rather than assuming a standalone release module; responsive UI belongs to the frontend. The current API reference and domain services define actual capabilities.
+Sprintory was designed from 41 requirements, numbered R01 to R41. This page lists them and shows which guide describes each one.
 
-| Requirement | Original topic | Developer guide(s) |
+These are the requirements of the **whole product**. Some of them belong partly or completely to the frontend, which is a separate application. Where that matters, the last section explains what the backend covers.
+
+## 1. Identity and access
+
+| | The system must provide | Guides |
 | --- | --- | --- |
-| R01 | Registration, login, and password reset | [auth-endpoints](auth-endpoints.md) |
-| R02 | Workspaces, teams, and project membership | [workspaces-docs](workspaces-docs.md), [teams-docs](teams-docs.md), [projects-docs](projects-docs.md) |
-| R03 | Roles and permissions (e.g., Admin, Project Manager, Product Owner, Scrum Master, Member, Viewer) | [roles-docs](roles-docs.md) |
-| R04 | Access control at workspace and project level | [roles-docs](roles-docs.md), [architecture](architecture.md) |
-| R05 | Audit log of key actions | [audit-log-docs](audit-log-docs.md) |
-| R06 | Project creation and configuration (Scrum or Kanban template) | [projects-docs](projects-docs.md), [board-docs](board-docs.md) |
-| R07 | Project goals, scope, and stakeholders | [project-charter-docs](project-charter-docs.md) |
-| R08 | Project charter / brief | [project-charter-docs](project-charter-docs.md) |
-| R09 | Tasks/issues with type, priority, assignee, status, estimate, labels, and description | [tasks-docs](tasks-docs.md), [multiple-assignees-docs](multiple-assignees-docs.md) |
-| R10 | Subtasks, comments, and per-task activity history | [tasks-docs](tasks-docs.md), [comments-docs](comments-docs.md), [task-history-docs](task-history-docs.md) |
-| R11 | Task dependencies (blocks / blocked-by) with cycle prevention | [dependencies-docs](dependencies-docs.md) |
-| R12 | Milestones | [milestones-docs](milestones-docs.md) |
-| R13 | Product backlog with ordering and prioritization | [board-docs](board-docs.md), [tasks-docs](tasks-docs.md) |
-| R14 | Sprint planning (create sprint, set goal, pull items, capacity) | [sprints-docs](sprints-docs.md) |
-| R15 | Scrum board with sprint lifecycle (start, close, carry over unfinished work) | [sprints-docs](sprints-docs.md) |
-| R16 | Kanban board with configurable columns and optional WIP limits | [board-docs](board-docs.md) |
-| R17 | Burndown chart and velocity | [burndown-docs](burndown-docs.md) |
-| R18 | Gantt chart (timeline with dependencies) | [schedule-docs](schedule-docs.md) |
-| R19 | Time tracking (manual entries, timer, per-task and per-user logs) | [time-logging-docs](time-logging-docs.md), [time-reporting-docs](time-reporting-docs.md) |
-| R20 | Resource allocation (people assigned to projects or tasks with a time share) | [allocations-docs](allocations-docs.md) |
-| R21 | Workload monitoring (load per person, overallocation flags) | [workload-docs](workload-docs.md) |
-| R22 | Reports: progress, sprint, time, and workload | [reports-docs](reports-docs.md), [time-reporting-docs](time-reporting-docs.md) |
-| R23 | Report export | [report-exports-docs](report-exports-docs.md) |
-| R24 | Dashboards | [project-health-docs](project-health-docs.md) |
-| R25 | File attachments and sharing | [attachments-docs](attachments-docs.md), [project-files-docs](project-files-docs.md), [images-docs](images-docs.md) |
-| R26 | Communication: comments, @mentions, optional project chat | [comments-docs](comments-docs.md), [mentions-docs](mentions-docs.md), [project-chat-docs](project-chat-docs.md) |
-| R27 | Notifications (in-app and email) with user preferences | [notifications-docs](notifications-docs.md), [email-service](email-service.md) |
-| R28 | External integrations (GitHub, calendar and Slack) | [integrations-docs](integrations-docs.md), [slack-docs](slack-docs.md) |
-| R29 | Releases / deliverables tracking | [milestones-docs](milestones-docs.md) |
-| R30 | Project completion, archiving, and handover | [project-lifecycle-docs](project-lifecycle-docs.md) |
-| R31 | Sprint and project retrospective | [retrospectives-docs](retrospectives-docs.md) |
-| R32 | AI-assisted task prioritization | [ai-docs](ai-docs.md) |
-| R33 | Risk prediction: likely delays | [ai-docs](ai-docs.md) |
-| R34 | Workload bottleneck detection | [ai-docs](ai-docs.md) |
-| R35 | Corrective action suggestions (reassign, reschedule, reduce scope) | [ai-docs](ai-docs.md) |
-| R36 | Progress summaries (sprint or project, in natural language) | [ai-docs](ai-docs.md) |
-| R37 | Explainability: show why a risk or recommendation was flagged | [ai-docs](ai-docs.md) |
-| R38 | Security: role enforcement, data isolation between workspaces, secure file handling | [architecture](architecture.md), [roles-docs](roles-docs.md) |
-| R39 | Performance and responsiveness with large boards | [architecture](architecture.md), [integration-tests](integration-tests.md) |
-| R40 | Usability and responsive UI | [api-conventions](api-conventions.md) |
-| R41 | Reliability: backups and data integrity | [deployment](deployment.md), [reference/database](reference/database.md) |
+| R01 | Registration, login and password reset | [Authentication](auth-endpoints.md) |
+| R02 | Workspaces, teams and project membership | [Workspaces](workspaces-docs.md), [Teams](teams-docs.md), [Projects](projects-docs.md) |
+| R03 | Roles and permissions | [Roles and access](roles-docs.md) |
+| R04 | Access control for workspaces and projects | [Roles and access](roles-docs.md) |
+| R05 | An audit log of important actions | [Audit log](audit-log-docs.md) |
+
+## 2. Starting a project
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R06 | Projects with a Scrum or Kanban template | [Projects](projects-docs.md) |
+| R07 | Project goals, scope and stakeholders | [Project charter](project-charter-docs.md) |
+| R08 | A project charter | [Project charter](project-charter-docs.md) |
+
+## 3. Task management
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R09 | Tasks with type, priority, assignee, status, estimate, labels and description | [Tasks](tasks-docs.md), [Multiple assignees](multiple-assignees-docs.md) |
+| R10 | Subtasks, comments and a history for each task | [Tasks](tasks-docs.md), [Comments](comments-docs.md), [Task history](task-history-docs.md) |
+| R11 | Dependencies between tasks, without circles | [Dependencies](dependencies-docs.md) |
+| R12 | Milestones | [Milestones](milestones-docs.md) |
+
+## 4. Agile tools
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R13 | An ordered product backlog | [Tasks](tasks-docs.md) |
+| R14 | Sprint planning with a goal and capacity | [Sprints](sprints-docs.md) |
+| R15 | A Scrum board, and starting and closing sprints | [Sprints](sprints-docs.md), [Boards](board-docs.md) |
+| R16 | A Kanban board with own columns and WIP limits | [Boards](board-docs.md) |
+| R17 | Burndown chart and velocity | [Burndown and velocity](burndown-docs.md) |
+
+## 5. Schedule and time
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R18 | A Gantt chart with dependencies | [Timeline](schedule-docs.md) |
+| R19 | Time tracking for each task and person | [Time logging](time-logging-docs.md), [Time reports](time-reporting-docs.md) |
+
+## 6. Resources and reports
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R20 | Planning people's time for projects and tasks | [Allocations](allocations-docs.md) |
+| R21 | Workload for each person, with warnings | [Workload](workload-docs.md) |
+| R22 | Progress, sprint, time and workload reports | [Reports](reports-docs.md), [Time reports](time-reporting-docs.md) |
+| R23 | Report export | [Report exports](report-exports-docs.md) |
+| R24 | Dashboards | [Project health](project-health-docs.md), [Reports](reports-docs.md) |
+
+## 7. Collaboration
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R25 | File attachments and sharing | [Task attachments](attachments-docs.md), [Project files](project-files-docs.md), [Avatars and logos](images-docs.md) |
+| R26 | Comments, @mentions and project chat | [Comments](comments-docs.md), [Mentions](mentions-docs.md), [Project chat](project-chat-docs.md) |
+| R27 | Notifications in the app and by email, with preferences | [Notifications](notifications-docs.md), [Email](email-service.md) |
+| R28 | Connections to GitHub, calendars and Slack | [GitHub and calendar](integrations-docs.md), [Slack](slack-docs.md) |
+
+## 8. Delivery and closing
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R29 | Tracking of releases and deliverables | [Milestones](milestones-docs.md) |
+| R30 | Completing, archiving and handing over a project | [Project lifecycle](project-lifecycle-docs.md) |
+| R31 | Retrospectives for sprints and projects | [Retrospectives](retrospectives-docs.md), [Project lifecycle](project-lifecycle-docs.md) |
+
+## 9. AI assistant
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R32 | Suggested task priorities | [AI assistant](ai-docs.md#suggested-priorities) |
+| R33 | Warnings about likely delays | [AI assistant](ai-docs.md#risks-and-bottlenecks) |
+| R34 | Detection of workload bottlenecks | [AI assistant](ai-docs.md#risks-and-bottlenecks) |
+| R35 | Suggestions for solving these problems | [AI assistant](ai-docs.md#proposals) |
+| R36 | Progress summaries in plain language | [AI assistant](ai-docs.md#summaries) |
+| R37 | An explanation for every warning and suggestion | [AI assistant](ai-docs.md) |
+
+## 10. Quality
+
+| | The system must provide | Guides |
+| --- | --- | --- |
+| R38 | Security: roles, separate workspaces and safe files | [Architecture](architecture.md#security), [Roles and access](roles-docs.md) |
+| R39 | Good speed with large boards | [Architecture](architecture.md) |
+| R40 | A usable interface on every screen size | Frontend |
+| R41 | Backups and correct data | [Deployment](deployment.md#backups), [Architecture](architecture.md#keeping-data-correct) |
+
+## What the backend covers
+
+- **R19, timer:** the backend stores finished time entries. A running timer is a frontend feature.
+- **R24, dashboards:** the backend delivers the numbers, and the frontend draws the dashboard.
+- **R29, releases:** a release or deliverable is tracked as a milestone. There is no separate release object.
+- **R31, projects:** a retrospective belongs to a sprint. For a whole project, the lessons learned are recorded when it is completed.
+- **R40, interface:** this belongs completely to the frontend.
+- **R41, backups:** the backend protects the data with transactions and database rules. Regular backups must be set up on the server.

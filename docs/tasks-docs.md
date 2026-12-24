@@ -1,34 +1,151 @@
-# Tasks, subtasks, ordering and filters
+# Tasks
 
-## Core model
-The task counter is per project and increments under a project lock; keys never get reused. Task types are TASK, STORY and BUG; status points at a board column; priority is HIGHEST through LOWEST. Top-level tasks hold estimates (points), sprint and milestone; subtasks share the task table, link one level deep, inherit sprint/milestone context and use estimateMinutes. List and board queries exclude children and soft-deleted tasks. Task descriptions are validated rich text; old stored plain text is tolerated.
+## Overview
 
-VIEW_WORK permits reading. EDIT_TASKS permits creation, editing, board movement, soft deletion and restoration; MANAGE_BACKLOG permits ordering the Scrum backlog. Task mutations honor project/workspace read-only state, cross-project scope and assignee eligibility. Create/update can accept multiple assignee IDs; the older singular field is retained for compatibility. See [assignees](multiple-assignees-docs.md) for semantics. Task start and due date are paired; date patches that introduce a conflict require explicit confirmation.
+A task is one piece of work in a project: a story, a general task or a bug. It says what has to be done, who does it, how important it is and how far it has got.
 
-## Updates and moves
-PATCH uses nullable fields plus explicit clear flags (do not confuse omitted fields with the request to clear a value). For a move, use the board position endpoint, not a client-calculated stored rank. A move of a blocked task can return BLOCKED_TASK_CONFIRMATION_REQUIRED. Moving a parent to DONE with unfinished children can return OPEN_SUBTASKS_CONFIRMATION_REQUIRED. Date edits can return SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED. Confirm the exact situation using the supported body flags and retry only if the user agrees. All confirmations are rechecked server-side.
+Every task has a short key such as `MOB-42`, made from the project key and a number. People use the key to talk about the task, search for it and link GitHub pull requests to it.
 
-A parent's deletion marks its currently live children using deleted_with_parent_id; restoring the parent restores exactly those children, not previously deleted ones. Do not query deleted rows through ordinary JPA; native read/restore paths filter explicitly. Status/field/assignee history and domain events are recorded on real changes. The TaskResponse includes computed riskLevel (where applicable), dependency/blocked information and subtask counts; read these instead of recomputing from UI columns.
+A task can be split into subtasks. Almost everything else in a project builds on tasks: the board, sprints, milestones, the timeline, time logging and reports.
 
-## Client filters
-List parameters cover text/key, type/priority, status, assignees (optionally include subtask assignees), labels, sprint/milestone (including explicit noSprint/noMilestone), blockedOnly, overdueOnly and order. The endpoint is paged; use server order and independent filter parameters, not generic sort. Lookup by numeric ID still requires project authorization. Use the exact request and response DTOs in the reference below.
+## Who can do what
 
-## Request examples
+| Action | Who |
+| --- | --- |
+| See, list and search tasks, and read their history | Every project member |
+| Create, edit, delete and restore tasks and subtasks | Every project member except Viewers |
+| Move tasks on the board | Every project member except Viewers |
+| Reorder the backlog of a Scrum project | Product Owner |
 
-- Create: `POST /api/v1/projects/{projectId}/tasks` with `{"title":"Fix login","type":"BUG","priority":"HIGH"}`. Omit type/priority for TASK/MEDIUM; backend chooses the key and initial column. Date values are ISO local dates; supply start and due together when setting a date range.
-- Update: `PATCH /api/v1/projects/{projectId}/tasks/{taskId}` with `{"priority":"HIGHEST"}`. Omitted/null fields remain unchanged. Examples of clearing are `{"clearEstimate":true}`, `{"clearDescription":true}`, `{"clearDates":true}` and `{"assigneeIds":[],"labels":[]}`. Do not send both singular and plural assignees or set and clear the same field.
-- Board ordering: `PUT /api/v1/projects/{projectId}/tasks/{taskId}/position`; Scrum backlog ordering: `PUT /api/v1/projects/{projectId}/tasks/{taskId}/backlog-rank`. Use the corresponding request declarations, not the numeric ranks from responses.
-- After an explicit user confirmation, supported task-update flags are `confirmBlocked`, `confirmOpenSubtasks` and `confirmScheduleConflict`. All default to false. Do not set these pre-emptively.
+A workspace admin who is not a member of the project can't see or change its tasks.
 
-## Implementation reference
+## How it works
 
-- REST: [Tasks](reference/api/tasks.md).
-- [task DTOs and enums](reference/dto/task.md).
-- [TaskApiService](../src/main/java/team/sprintory_backend/task/services/TaskApiService.java).
-- [SubtaskService](../src/main/java/team/sprintory_backend/task/services/SubtaskService.java).
-- [TaskRanks](../src/main/java/team/sprintory_backend/task/services/TaskRanks.java).
-- [TaskStatusHistoryService](../src/main/java/team/sprintory_backend/task/services/TaskStatusHistoryService.java).
-- [TaskAssignees](../src/main/java/team/sprintory_backend/task/services/TaskAssignees.java).
-- [TaskSpecifications](../src/main/java/team/sprintory_backend/task/repositories/TaskSpecifications.java).
-- Related: [board-docs](board-docs.md), [dependencies-docs](dependencies-docs.md), [schedule-docs](schedule-docs.md), [task-history-docs](task-history-docs.md), [multiple-assignees-docs](multiple-assignees-docs.md), [ai-docs](ai-docs.md).
-- [Source and test map](reference/implementation.md) · [Error codes](reference/errors.md).
+### What a task contains
+
+| Field | Rules |
+| --- | --- |
+| Key | Given by the system. It never changes and is never used again, even after the task is deleted. |
+| Title | Required, up to 255 characters |
+| Type | `STORY`, `TASK` (default) or `BUG` |
+| Priority | `HIGHEST`, `HIGH`, `MEDIUM` (default), `LOW` or `LOWEST` |
+| Status | The board column the task is in. A new task starts in the first column. |
+| Assignees | Any number of project members, see [Multiple assignees](multiple-assignees-docs.md) |
+| Estimate | Story points, a whole number from 0 |
+| Start and due date | Both or neither, see [Timeline](schedule-docs.md) |
+| Labels | Up to 20 free-text tags of up to 50 characters each |
+| Description | Formatted text that can [mention](mentions-docs.md) people and teams |
+
+### The backlog
+
+New tasks start in the backlog. What that means depends on the project:
+
+- **Scrum:** the backlog is the list of tasks that are in no sprint. The Product Owner sorts it by importance.
+- **Kanban:** the backlog is simply the first column of the board, called "Backlog".
+
+### Editing and moving
+
+An edit changes only the fields that are sent. To empty a field, the request uses a clear flag such as `clearEstimate` or `clearDates`.
+
+Changing the status in an edit puts the task last in the new column. To drop it at an exact place, as in a drag and drop, use the position endpoint.
+
+### Confirmations
+
+Some changes are allowed but probably not intended. The system then answers with status 409 and changes nothing. After the person confirms, the same request is sent again with the matching flag:
+
+| Situation | Flag to add |
+| --- | --- |
+| The task moves to a Done column while subtasks are still open | `confirmOpenSubtasks` |
+| The task moves forward while another task [blocks](dependencies-docs.md) it | `confirmBlocked` |
+| New dates create a [schedule conflict](schedule-docs.md) | `confirmScheduleConflict` |
+
+One request can need more than one confirmation. Keep the flags that were already confirmed when sending it again.
+
+### Subtasks
+
+A subtask is a small step of a task. It has its own key, status, assignees, labels, description and history, but:
+
+- its estimate is in minutes, not story points
+- it can't have subtasks of its own
+- it is not a card on the board and does not appear in the task list
+- it follows its parent's sprint and milestone
+
+The parent shows its progress, for example 3 of 5 subtasks done.
+
+### Deleting and restoring
+
+A deleted task disappears from every list, but it is kept in the database and can be restored with its old key. Deleting a task also deletes its subtasks. Restoring it brings back exactly those subtasks, and not the ones that had been deleted earlier.
+
+If the task's column no longer exists, the restored task goes to the first column.
+
+## Rules and limits
+
+- An assignee must be a member of the project.
+- Labels that differ only in upper and lower case count as the same label.
+- A subtask can't be restored while its parent is deleted.
+- Tasks that belong to an ended sprint can't be edited, moved or deleted, and neither can their subtasks. Comments, attachments and time logging still work.
+- In a completed or archived project, or an archived workspace, tasks can only be read.
+
+## Main endpoints
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/v1/projects/{projectId}/tasks` | List and search tasks |
+| `POST /api/v1/projects/{projectId}/tasks` | Create a task |
+| `GET /api/v1/projects/{projectId}/tasks/{taskId}` | Read a task |
+| `PATCH /api/v1/projects/{projectId}/tasks/{taskId}` | Edit a task |
+| `DELETE /api/v1/projects/{projectId}/tasks/{taskId}` | Delete a task or subtask |
+| `POST /api/v1/projects/{projectId}/tasks/{taskId}/restore` | Restore a deleted task or subtask |
+| `PUT /api/v1/projects/{projectId}/tasks/{taskId}/position` | Move a task on the board |
+| `PUT /api/v1/projects/{projectId}/tasks/{taskId}/backlog-rank` | Reorder the Scrum backlog |
+| `POST /api/v1/projects/{projectId}/tasks/{parentId}/subtasks` | Create a subtask |
+| `PATCH /api/v1/projects/{projectId}/tasks/{parentId}/subtasks/{subtaskId}` | Edit a subtask |
+
+The task list can be filtered by text, type, priority, status, assignee, label, sprint and milestone, and can show only blocked or only overdue tasks. The `order` parameter is `newest` (default), `board` or `backlog`.
+
+Example: create a bug for one person.
+
+```http
+POST /api/v1/projects/8/tasks
+Content-Type: application/json
+
+{
+  "title": "Login fails on Safari",
+  "type": "BUG",
+  "priority": "HIGH",
+  "assigneeIds": [7],
+  "estimate": 3,
+  "labels": ["backend"]
+}
+```
+
+All task endpoints and fields are in the [tasks reference](reference/api/tasks.md).
+
+## Common errors
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | A field is missing or not valid, for example an empty title. |
+| 400 | `BAD_REQUEST` | A value does not fit this project, for example an assignee who is not a member or a column of another board. |
+| 400 | `INVALID_RICH_TEXT` | The description is not in the expected format. |
+| 400 | `INVALID_MENTION` | The description mentions someone who is not in the project. |
+| 403 | `ACCESS_DENIED` | The person's role does not allow this action. |
+| 404 | `RESOURCE_NOT_FOUND` | The task or project does not exist, was deleted, or can't be seen by this person. |
+| 409 | `OPEN_SUBTASKS_CONFIRMATION_REQUIRED` | The task has open subtasks. Confirm to continue. |
+| 409 | `BLOCKED_TASK_CONFIRMATION_REQUIRED` | The task is blocked. Confirm to continue. |
+| 409 | `SCHEDULE_CONFLICT_CONFIRMATION_REQUIRED` | The new dates create a conflict. Confirm to continue. |
+| 409 | `CONFLICT` | The task's sprint has ended, or the project is completed or archived. |
+| 409 | `WORKSPACE_ARCHIVED` | The workspace is archived. |
+
+## For developers
+
+- **Where the rules are:** [TaskApiService](../src/main/java/team/sprintory_backend/task/services/TaskApiService.java) for tasks, and for deleting and restoring subtasks. [SubtaskService](../src/main/java/team/sprintory_backend/task/services/SubtaskService.java) creates, lists and edits subtasks; the normal task edit refuses them.
+- **Deleted tasks:** `Task` has a filter that hides deleted rows from every JPA query. Native SQL does not get this filter and must check `deleted_at is null` itself.
+- **Keys:** the number comes from a counter on the project row, which never goes down. Raising the counter also locks the row, so two tasks never get the same key.
+- **Order:** board positions and backlog ranks are stored 1,000,000 apart, see [TaskRanks](../src/main/java/team/sprintory_backend/task/services/TaskRanks.java). A move takes the middle between two neighbours, so usually only one row changes. The list is renumbered when there is no room left.
+- **Locking:** creating, moving, and changing a status or dates happen under the project row lock. Read the last position of a column before the task joins it.
+- **History:** every change of column must go through [TaskStatusHistoryService](../src/main/java/team/sprintory_backend/task/services/TaskStatusHistoryService.java), which also triggers the notifications.
+- **Ended sprints:** new code that edits, moves or deletes tasks must call `TaskApiService.requireOpenSprint`.
+- **Fields:** see the [task DTOs](reference/dto/task.md).
+
+**Related guides:** [Boards](board-docs.md) · [Multiple assignees](multiple-assignees-docs.md) · [Dependencies](dependencies-docs.md) · [Sprints](sprints-docs.md) · [Task history](task-history-docs.md) · [Comments](comments-docs.md)

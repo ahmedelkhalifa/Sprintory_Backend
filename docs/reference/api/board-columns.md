@@ -1,6 +1,6 @@
 # Board columns — REST reference
 
-5 controller operations. Routes and parameter declarations come from the Java source at the documented revision. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
+5 controller operations. Routes and parameter declarations come from the Java source. See [API conventions](../../api-conventions.md) for auth, errors and paging; the service-layer checks can further restrict values and access.
 
 | Method | Route | Operation | Declared success |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ Handler: [ProjectBoardColumnController.add](../../../src/main/java/team/sprintor
 | `projectId` | `Long` `@PathVariable` |
 | `request` | `CreateBoardColumnRequest` — [CreateBoardColumnRequest](../../../src/main/java/team/sprintory_backend/project/dto/CreateBoardColumnRequest.java#L9) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [ProjectBoardService.add](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L108).
+Direct domain delegate(s): [ProjectBoardService.add](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L113).
 
 ## Operation 2
 
@@ -35,7 +35,7 @@ Handler: [ProjectBoardColumnController.update](../../../src/main/java/team/sprin
 | `columnId` | `Long` `@PathVariable` |
 | `request` | `UpdateBoardColumnRequest` — [UpdateBoardColumnRequest](../../../src/main/java/team/sprintory_backend/project/dto/UpdateBoardColumnRequest.java#L8) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [ProjectBoardService.update](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L133).
+Direct domain delegate(s): [ProjectBoardService.update](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L138).
 
 ## Operation 3
 
@@ -48,7 +48,7 @@ Handler: [ProjectBoardColumnController.reorder](../../../src/main/java/team/spri
 | `projectId` | `Long` `@PathVariable` |
 | `request` | `ReorderBoardColumnsRequest` — [ReorderBoardColumnsRequest](../../../src/main/java/team/sprintory_backend/project/dto/ReorderBoardColumnsRequest.java#L9) `@Valid @RequestBody` |
 
-Direct domain delegate(s): [ProjectBoardService.reorder](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L178).
+Direct domain delegate(s): [ProjectBoardService.reorder](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L183).
 
 ## Operation 4
 
@@ -62,7 +62,7 @@ Handler: [ProjectBoardColumnController.delete](../../../src/main/java/team/sprin
 | `columnId` | `Long` `@PathVariable` |
 | `request` | `DeleteBoardColumnRequest` — [DeleteBoardColumnRequest](../../../src/main/java/team/sprintory_backend/project/dto/DeleteBoardColumnRequest.java#L10) `@Valid @RequestBody(required = false)` |
 
-Direct domain delegate(s): [ProjectBoardService.delete](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L198).
+Direct domain delegate(s): [ProjectBoardService.delete](../../../src/main/java/team/sprintory_backend/project/services/ProjectBoardService.java#L203).
 
 ## Operation 5
 

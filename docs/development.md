@@ -1,61 +1,115 @@
 # Local development
 
-## Prerequisites
-- JDK 17 (check java -version), Bash or Windows terminal; use the checked-in Maven wrapper.
-- Docker running for disposable PostgreSQL integration tests. PostgreSQL 16 for a local development database. Local Mailpit is optional for startup but necessary to exercise email flows without sending real mail.
-- Separate frontend configured to the actual local API origin; default backend 8080, frontend origin http://localhost:5173. Ports can be overridden; keep both configs aligned.
+This guide takes you from a fresh copy of the repository to a running backend that you can log in to.
 
-## Start isolated dependencies
-Example commands use a new disposable local database and a generated local database password. Choose unused host ports; never point development/test at production.
-~~~bash
+## What you need
+
+- **Java 17** (JDK). Check it with `java -version`.
+- **Docker**, for the database, the test mailbox and the automated tests.
+- A Bash terminal. On Windows, Git Bash works.
+
+You don't need to install Maven, because the repository contains a wrapper (`mvnw`).
+
+## 1. Start the database and mailbox
+
+```bash
 export DB_PASSWORD="$(openssl rand -hex 24)"
-docker run --name sprintory-dev-db -d   -e POSTGRES_DB=sprintory_dev -e POSTGRES_USER=sprintory_dev   -e POSTGRES_PASSWORD="$DB_PASSWORD"   -p 127.0.0.1:5432:5432 postgres:16
-docker run --name sprintory-dev-mailpit -d   -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
-~~~
-Keep these containers for later local sessions or create new names/ports. If reusing an existing DB, manually set its matching username/password/URL; setting new container env does not alter existing users.
+echo "$DB_PASSWORD"   # keep it, you need it again in a new terminal
 
-## Run
-A shell .env file is not automatically read by Spring Boot. The template is intentionally blank and not a runnable environment. Omit optional keys to use defaults; export required values from a protected environment or load a trusted shell-compatible .env with set -a; source .env; set +a. Do not blindly source a file copied from production or one with non-shell syntax. For a fresh isolated dev DB:
-~~~bash
+docker run --name sprintory-dev-db -d \
+  -e POSTGRES_DB=sprintory_dev \
+  -e POSTGRES_USER=sprintory_dev \
+  -e POSTGRES_PASSWORD="$DB_PASSWORD" \
+  -p 127.0.0.1:5432:5432 postgres:16
+
+docker run --name sprintory-dev-mail -d \
+  -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
+```
+
+The mailbox (Mailpit) catches every email the backend sends, so nothing reaches real people. Open it at `http://localhost:8025`.
+
+The next time, start the same containers with `docker start sprintory-dev-db sprintory-dev-mail`.
+
+## 2. Set the configuration
+
+The backend reads its settings from environment variables. Run this in the same terminal:
+
+```bash
 export DB_URL=jdbc:postgresql://localhost:5432/sprintory_dev
 export DB_USERNAME=sprintory_dev
-# DB_PASSWORD must match the local DB created above
 export JWT_SECRET="$(openssl rand -hex 32)"
-export SPRING_PROFILES_ACTIVE=dev
-export COOKIE_SECURE=false
 export FRONTEND_URL=http://localhost:5173
 export SEED_ADMIN_EMAIL=developer@example.test
 export SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
-export AI_PROVIDER=none
-export ATTACHMENTS_STORAGE=local
-export SPRINTORY_JIRA_IMPORT_ENABLED=false
-export SPRINTORY_JIRA_FORMAT_REPAIR_ENABLED=false
+echo "$SEED_ADMIN_PASSWORD"   # the password of your first account
+```
 
+| Variable | What it is for |
+| --- | --- |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | The database connection |
+| `JWT_SECRET` | Signs the login tokens. At least 32 characters. |
+| `FRONTEND_URL` | The only browser address that may call the API |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | The first account, created at startup if it does not exist |
+
+Everything else has a default for local work: the development profile, the mailbox above, files in `./data/attachments`, and no Google, GitHub, Slack or AI model. The [configuration reference](reference/configuration.md) lists every setting.
+
+**About `.env` files:** the backend does not read a `.env` file by itself. [.env.example](../.env.example) is a list of the names. If you fill in your own `.env`, your IDE can load it (in IntelliJ with the EnvFile plugin), or Bash can:
+
+```bash
+set -a; source .env; set +a
+```
+
+Give every variable in the file a value or remove its line. An empty value replaces the default and can stop the startup.
+
+## 3. Run the backend
+
+```bash
 bash ./mvnw spring-boot:run
-~~~
-DevDataSeeder creates a verified account only if that email does not exist; keep the local seed password available securely. It does not update an existing account's password. The seeded account becomes workspace admin by creating a workspace. The default profile is dev unless overridden; never use dev on a remote/public host. Google dummy credentials allow startup but do not provide real login; Slack/GitHub blank config disables connecting. The model stays off.
+```
 
-Wait for Started SprintoryBackendApplication, then open http://localhost:8080/swagger-ui.html or use curl:
-~~~bash
-curl -sS -o /dev/null -w 'HTTP %{http_code}\n'   http://localhost:8080/api/v1/auth/me
-~~~
-A fresh anonymous request returns 401. Log in with local seed credentials through frontend/Swagger, create a workspace/project and exercise authorized endpoints. Mail inbox: http://localhost:8025.
+On Windows without Bash, use `mvnw.cmd spring-boot:run`. Flyway creates all tables on the first start. When you see `Started SprintoryBackendApplication`, check that it answers:
 
-## Commands
-~~~bash
-bash ./mvnw -B compile
-bash ./mvnw -B -Dtest=SomeTest test
-bash ./mvnw -B -Dtest=SomeTest#someMethod test
-bash ./mvnw -B clean verify
-~~~
-On Windows use mvnw.cmd equivalents. Full verify needs Docker; CI installs report fonts. See [testing](integration-tests.md).
+```bash
+curl -i http://localhost:8080/api/v1/auth/me
+```
+
+**401 is the right answer** here, because you are not logged in yet.
+
+## 4. Try it
+
+1. Open `http://localhost:8080/swagger-ui.html`.
+2. Log in with the seed email and password, using the login endpoint.
+3. Create a workspace. You become its admin.
+4. Create a project in it and try the other endpoints.
+
+To use the frontend, start it separately at the address in `FRONTEND_URL`.
+
+## Useful commands
+
+| Command | What it does |
+| --- | --- |
+| `bash ./mvnw -B compile` | Compile |
+| `bash ./mvnw -B test` | Run the tests |
+| `bash ./mvnw -B -Dtest=SomeTest test` | Run one test class |
+| `bash ./mvnw -B -Dtest=SomeTest#someMethod test` | Run one test method |
+| `bash ./mvnw -B clean verify` | The full build, as in CI |
+
+Tests need Docker, see [tests](integration-tests.md).
 
 ## Common problems
-- JWT_SECRET unresolved / invalid: export nonempty key of sufficient length; the code uses UTF-8 bytes for HMAC.
-- Invalid boolean or number: blank env values defeat property defaults.
-- Port already used: identify the listener and use an unused backend port via SERVER_PORT; update frontend URL/API proxy. If curl returns an Apache page, that is not Sprintory.
-- DB connection or Flyway checksum/schema failure: confirm DB_URL and PostgreSQL are correct, inspect flyway_schema_history. Never repair/drop a shared DB automatically; only recreate an explicitly disposable local database when appropriate.
-- Login fails: verify the backend is listening; cookie origin, HttpOnly cookie and credentialed CORS; dev seed email and initial password; registration requires usable SMTP.
-- No Swagger in prod: expected; use development profile on an isolated local instance.
 
-Configuration: [template](../.env.example), [property reference](reference/configuration.md), [authentication](auth-endpoints.md), [deployment](deployment.md).
+| Problem | Solution |
+| --- | --- |
+| `Could not resolve placeholder 'JWT_SECRET'` or another name | The variable is not set in this terminal. |
+| A value can't be converted to a boolean or number | The variable is set but empty. Give it a value or remove it. |
+| `JAVA_HOME is not defined correctly` | Set `JAVA_HOME` to the folder of your JDK 17. |
+| The port is already in use | Set `SERVER_PORT` to another port and update the frontend's API address. |
+| Flyway refuses the database | The database was not created by these migrations, or a migration file was edited. For a local database without important data, remove the container and start again from step 1. |
+| Registration answers 503 | The mailbox is not running, so the confirmation email can't be sent. |
+| The seed password does not work | The account already existed. Changing the variable does not change its password. |
+| Login works, but the next request answers 401 | The frontend does not send cookies, or its address differs from `FRONTEND_URL`. |
+| Swagger is not found | The production profile is active. Use `dev`. |
+
+Use the development profile only on your own computer, never on a public server.
+
+**Related guides:** [Architecture](architecture.md) · [API conventions](api-conventions.md) · [Tests](integration-tests.md) · [Deployment](deployment.md)

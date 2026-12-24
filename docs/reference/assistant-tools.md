@@ -1,16 +1,21 @@
 # Assistant tools and proposal handlers
 
-These are source declarations, not authorization grants. Registry availability and the normal domain services enforce permissions, membership and lifecycle. Some management tools derive metadata through their base handler. Input and item types link to handler source; do not treat tool outputs as permission to execute a write.
+This page lists everything the [assistant](../ai-docs.md) can read and every change it can propose.
+
+- A **tool** is something the AI model can call. Read tools have only a tool name, such as `get_task`.
+- An **action** is a change that a proposal can contain. Its row also shows the action type, such as `CREATE_TASKS`. A tool that changes something only creates a proposal; nothing changes until a person applies it.
+- The **permission** is the project permission that the person asking needs. The normal services check it again, together with membership and the state of the project. `management_batch` is offered when at least one of the actions it can combine is allowed, and each action still needs its own permission.
+- The **input** is what the model sends, and the **item** is what the proposal stores.
 
 | Implementation | Tool name / action type | Declared permission | Input / item type |
 | --- | --- | --- | --- |
-| [AddCommentAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/AddCommentAction.java#L18) | `inherited / see source` / `"ADD_COMMENT"` | `inherited / see source` | `inherited / see source` / `Item.class` |
-| [CreateSubtasksAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/CreateSubtasksAction.java#L18) | `inherited / see source` / `"CREATE_SUBTASKS"` | `inherited / see source` | `inherited / see source` / `Item.class` |
-| [CreateTasksAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/CreateTasksAction.java#L19) | `inherited / see source` / `"CREATE_TASKS"` | `inherited / see source` | `inherited / see source` / `Item.class` |
-| [UpdateTasksAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/UpdateTasksAction.java#L28) | `inherited / see source` / `"UPDATE_TASKS"` | `inherited / see source` | `inherited / see source` / `Item.class` |
+| [AddCommentAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/AddCommentAction.java#L18) | `"add_comment"` / `"ADD_COMMENT"` | `ProjectPermission.COMMENT` | `AddCommentTool.Input` / `Item.class` |
+| [CreateSubtasksAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/CreateSubtasksAction.java#L18) | `"create_subtasks"` / `"CREATE_SUBTASKS"` | `ProjectPermission.EDIT_TASKS` | `CreateSubtasksTool.Input` / `Item.class` |
+| [CreateTasksAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/CreateTasksAction.java#L19) | `"create_tasks"` / `"CREATE_TASKS"` | `ProjectPermission.EDIT_TASKS` | `CreateTasksTool.Input` / `Item.class` |
+| [UpdateTasksAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/UpdateTasksAction.java#L28) | `"update_tasks"` / `"UPDATE_TASKS"` | `ProjectPermission.EDIT_TASKS` | `UpdateTasksTool.Input` / `Item.class` |
 | [AddColumnAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddColumnAction.java#L18) | `"add_board_column"` / `"ADD_BOARD_COLUMN"` | `ProjectPermission.CONFIGURE_BOARD` | `Input.class` / `Item.class` |
 | [AddDependencyAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddDependencyAction.java#L16) | `"add_dependency"` / `"ADD_DEPENDENCY"` | `ProjectPermission.DEPENDENCY_MANAGE` | `Input.class` / `Item.class` |
-| [AddMemberAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddMemberAction.java#L16) | `"add_project_members"` / `"ADD_PROJECT_MEMBERS"` | `ProjectPermission.MANAGE_MEMBERS` | `Input.class` / `Item.class` |
+| [AddMemberAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddMemberAction.java#L17) | `"add_project_members"` / `"ADD_PROJECT_MEMBERS"` | `ProjectPermission.MANAGE_MEMBERS` | `Input.class` / `Item.class` |
 | [AddRetroCardAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddRetroCardAction.java#L19) | `"add_retro_cards"` / `"ADD_RETRO_CARDS"` | `ProjectPermission.RETRO_CONTRIBUTE` | `Input.class` / `Item.class` |
 | [ArchiveProjectAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/ArchiveProjectAction.java#L18) | `"archive_project"` / `"ARCHIVE_PROJECT"` | `ProjectPermission.ARCHIVE_PROJECT` | `Input.class` / `Item.class` |
 | [CancelSprintAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/CancelSprintAction.java#L17) | `"cancel_sprint"` / `"CANCEL_SPRINT"` | `ProjectPermission.CANCEL_SPRINTS` | `Input.class` / `Item.class` |
@@ -28,7 +33,7 @@ These are source declarations, not authorization grants. Registry availability a
 | [EditAllocationAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditAllocationAction.java#L18) | `"edit_allocation"` / `"EDIT_ALLOCATION"` | `ProjectPermission.ALLOCATION_MANAGE` | `Input.class` / `Item.class` |
 | [EditColumnAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditColumnAction.java#L18) | `"edit_board_column"` / `"EDIT_BOARD_COLUMN"` | `ProjectPermission.CONFIGURE_BOARD` | `Input.class` / `Item.class` |
 | [EditMilestoneAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditMilestoneAction.java#L18) | `"edit_milestone"` / `"EDIT_MILESTONE"` | `ProjectPermission.MILESTONE_MANAGE` | `Input.class` / `Item.class` |
-| [EditSprintAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditSprintAction.java#L18) | `"edit_sprint"` / `"EDIT_SPRINT"` | `ProjectPermission.MANAGE_SPRINTS` | `Input.class` / `Item.class` |
+| [EditSprintAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditSprintAction.java#L20) | `"edit_sprint"` / `"EDIT_SPRINT"` | `ProjectPermission.MANAGE_SPRINTS` | `Input.class` / `Item.class` |
 | [EditTimeAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditTimeAction.java#L18) | `"edit_time"` / `"EDIT_TIME"` | `ProjectPermission.LOG_TIME` | `Input.class` / `Item.class` |
 | [LinkMilestoneAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/LinkMilestoneAction.java#L17) | `"link_milestone_tasks"` / `"LINK_MILESTONE_TASKS"` | `ProjectPermission.MILESTONE_LINK` | `Input.class` / `Item.class` |
 | [LogTimeAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/LogTimeAction.java#L18) | `"log_time"` / `"LOG_TIME"` | `ProjectPermission.LOG_TIME` | `Input.class` / `Item.class` |
@@ -44,36 +49,36 @@ These are source declarations, not authorization grants. Registry availability a
 | [RestoreMilestoneAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/RestoreMilestoneAction.java#L15) | `"restore_milestone"` / `"RESTORE_MILESTONE"` | `ProjectPermission.MILESTONE_MANAGE` | `Input.class` / `Item.class` |
 | [RestoreTaskAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/RestoreTaskAction.java#L15) | `"restore_task"` / `"RESTORE_TASK"` | `ProjectPermission.EDIT_TASKS` | `Input.class` / `Item.class` |
 | [StartSprintAction](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/StartSprintAction.java#L18) | `"start_sprint"` / `"START_SPRINT"` | `ProjectPermission.MANAGE_SPRINTS` | `Input.class` / `Item.class` |
-| [FindDeletedMilestonesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindDeletedMilestonesTool.java#L17) | `"find_deleted_milestones"` / `inherited / see source` | `ProjectPermission.MILESTONE_MANAGE` | `Input.class` / `inherited / see source` |
-| [FindDeletedTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindDeletedTasksTool.java#L17) | `"find_deleted_tasks"` / `inherited / see source` | `ProjectPermission.EDIT_TASKS` | `Input.class` / `inherited / see source` |
-| [FindMemberTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindMemberTool.java#L17) | `"find_member"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [FindWorkspaceMembersTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindWorkspaceMembersTool.java#L17) | `"find_workspace_members"` / `inherited / see source` | `ProjectPermission.MANAGE_MEMBERS` | `Input.class` / `inherited / see source` |
-| [GetBoardTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetBoardTool.java#L22) | `"get_board"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `NoInput.class` / `inherited / see source` |
-| [GetBurndownTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetBurndownTool.java#L21) | `"get_burndown"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetProgressReportTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetProgressReportTool.java#L19) | `"get_progress_report"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetProjectContextTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetProjectContextTool.java#L25) | `"get_project_context"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `NoInput.class` / `inherited / see source` |
-| [GetRetrospectiveTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetRetrospectiveTool.java#L17) | `"get_retrospective"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetScheduleConflictsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetScheduleConflictsTool.java#L24) | `"get_schedule_conflicts"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetSprintTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetSprintTool.java#L20) | `"get_sprint"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetSuggestedPrioritiesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetSuggestedPrioritiesTool.java#L20) | `"get_suggested_priorities"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetTaskDependenciesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTaskDependenciesTool.java#L25) | `"get_task_dependencies"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetTaskTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTaskTool.java#L33) | `"get_task"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetTimeReportTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTimeReportTool.java#L21) | `"get_time_report"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetVelocityTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetVelocityTool.java#L19) | `"get_velocity"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [GetWorkloadTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetWorkloadTool.java#L19) | `"get_workload"` / `inherited / see source` | `ProjectPermission.ALLOCATION_VIEW_OWN` | `Input.class` / `inherited / see source` |
-| [ListInsightsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListInsightsTool.java#L22) | `"list_insights"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [ListMembersTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListMembersTool.java#L22) | `"list_members"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `NoInput.class` / `inherited / see source` |
-| [ListMilestonesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListMilestonesTool.java#L19) | `"list_milestones"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `NoInput.class` / `inherited / see source` |
-| [ListOwnTimeEntriesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListOwnTimeEntriesTool.java#L15) | `"list_own_time_entries"` / `inherited / see source` | `ProjectPermission.LOG_TIME` | `Input.class` / `inherited / see source` |
-| [ListProjectAllocationsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListProjectAllocationsTool.java#L13) | `"list_project_allocations"` / `inherited / see source` | `ProjectPermission.ALLOCATION_MANAGE` | `NoInput.class` / `inherited / see source` |
-| [ListSprintsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListSprintsTool.java#L24) | `"list_sprints"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `NoInput.class` / `inherited / see source` |
-| [ListTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListTasksTool.java#L25) | `"list_tasks"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [RisksAndBottlenecksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/RisksAndBottlenecksTool.java#L10) | `"risks_and_bottlenecks"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `NoInput.class` / `inherited / see source` |
-| [SearchTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/SearchTasksTool.java#L23) | `"search_tasks"` / `inherited / see source` | `ProjectPermission.VIEW_WORK` | `Input.class` / `inherited / see source` |
-| [AddCommentTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/AddCommentTool.java#L21) | `"add_comment"` / `inherited / see source` | `ProjectPermission.COMMENT` | `Input.class` / `inherited / see source` |
-| [CreateSubtasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/CreateSubtasksTool.java#L23) | `"create_subtasks"` / `inherited / see source` | `ProjectPermission.EDIT_TASKS` | `Input.class` / `inherited / see source` |
-| [CreateTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/CreateTasksTool.java#L22) | `"create_tasks"` / `inherited / see source` | `ProjectPermission.EDIT_TASKS` | `Input.class` / `inherited / see source` |
-| [UpdateTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/UpdateTasksTool.java#L28) | `"update_tasks"` / `inherited / see source` | `ProjectPermission.EDIT_TASKS` | `Input.class` / `inherited / see source` |
+| [FindDeletedMilestonesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindDeletedMilestonesTool.java#L17) | `"find_deleted_milestones"` | `ProjectPermission.MILESTONE_MANAGE` | `Input.class` |
+| [FindDeletedTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindDeletedTasksTool.java#L17) | `"find_deleted_tasks"` | `ProjectPermission.EDIT_TASKS` | `Input.class` |
+| [FindMemberTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindMemberTool.java#L17) | `"find_member"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [FindWorkspaceMembersTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/FindWorkspaceMembersTool.java#L17) | `"find_workspace_members"` | `ProjectPermission.MANAGE_MEMBERS` | `Input.class` |
+| [GetBoardTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetBoardTool.java#L22) | `"get_board"` | `ProjectPermission.VIEW_WORK` | `NoInput.class` |
+| [GetBurndownTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetBurndownTool.java#L21) | `"get_burndown"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetProgressReportTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetProgressReportTool.java#L19) | `"get_progress_report"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetProjectContextTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetProjectContextTool.java#L25) | `"get_project_context"` | `ProjectPermission.VIEW_WORK` | `NoInput.class` |
+| [GetRetrospectiveTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetRetrospectiveTool.java#L17) | `"get_retrospective"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetScheduleConflictsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetScheduleConflictsTool.java#L24) | `"get_schedule_conflicts"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetSprintTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetSprintTool.java#L20) | `"get_sprint"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetSuggestedPrioritiesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetSuggestedPrioritiesTool.java#L26) | `"get_suggested_priorities"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetTaskDependenciesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTaskDependenciesTool.java#L25) | `"get_task_dependencies"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetTaskTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTaskTool.java#L33) | `"get_task"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetTimeReportTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTimeReportTool.java#L19) | `"get_time_report"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetVelocityTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetVelocityTool.java#L19) | `"get_velocity"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [GetWorkloadTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetWorkloadTool.java#L19) | `"get_workload"` | `ProjectPermission.ALLOCATION_VIEW_OWN` | `Input.class` |
+| [ListInsightsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListInsightsTool.java#L22) | `"list_insights"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [ListMembersTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListMembersTool.java#L22) | `"list_members"` | `ProjectPermission.VIEW_WORK` | `NoInput.class` |
+| [ListMilestonesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListMilestonesTool.java#L19) | `"list_milestones"` | `ProjectPermission.VIEW_WORK` | `NoInput.class` |
+| [ListOwnTimeEntriesTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListOwnTimeEntriesTool.java#L15) | `"list_own_time_entries"` | `ProjectPermission.LOG_TIME` | `Input.class` |
+| [ListProjectAllocationsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListProjectAllocationsTool.java#L13) | `"list_project_allocations"` | `ProjectPermission.ALLOCATION_MANAGE` | `NoInput.class` |
+| [ListSprintsTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListSprintsTool.java#L24) | `"list_sprints"` | `ProjectPermission.VIEW_WORK` | `NoInput.class` |
+| [ListTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/ListTasksTool.java#L25) | `"list_tasks"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [RisksAndBottlenecksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/RisksAndBottlenecksTool.java#L10) | `"risks_and_bottlenecks"` | `ProjectPermission.VIEW_WORK` | `NoInput.class` |
+| [SearchTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/SearchTasksTool.java#L23) | `"search_tasks"` | `ProjectPermission.VIEW_WORK` | `Input.class` |
+| [AddCommentTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/AddCommentTool.java#L21) | `"add_comment"` | `ProjectPermission.COMMENT` | `Input.class` |
+| [CreateSubtasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/CreateSubtasksTool.java#L23) | `"create_subtasks"` | `ProjectPermission.EDIT_TASKS` | `Input.class` |
+| [CreateTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/CreateTasksTool.java#L22) | `"create_tasks"` | `ProjectPermission.EDIT_TASKS` | `Input.class` |
+| [UpdateTasksTool](../../src/main/java/team/sprintory_backend/ai/agent/tools/write/UpdateTasksTool.java#L28) | `"update_tasks"` | `ProjectPermission.EDIT_TASKS` | `Input.class` |
 
 ## Input and item declarations
 
@@ -175,13 +180,13 @@ Fields below are the typed Java records exposed as tool schemas or persisted pro
 
 ### AddMemberAction
 
-**AddMemberAction.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddMemberAction.java#L19).
+**AddMemberAction.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddMemberAction.java#L20).
 
 | Field | Type | Annotations |
 | --- | --- | --- |
 | `items` | `List<@NotNull @Valid Item>` | `@NotEmpty @Size(max = 20)` |
 
-**AddMemberAction.Item** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddMemberAction.java#L20).
+**AddMemberAction.Item** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/AddMemberAction.java#L21).
 
 | Field | Type | Annotations |
 | --- | --- | --- |
@@ -460,13 +465,13 @@ Fields below are the typed Java records exposed as tool schemas or persisted pro
 
 ### EditSprintAction
 
-**EditSprintAction.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditSprintAction.java#L21).
+**EditSprintAction.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditSprintAction.java#L23).
 
 | Field | Type | Annotations |
 | --- | --- | --- |
 | `items` | `List<@NotNull @Valid Item>` | `@NotEmpty @Size(max = 20)` |
 
-**EditSprintAction.Item** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditSprintAction.java#L22).
+**EditSprintAction.Item** — [source](../../src/main/java/team/sprintory_backend/ai/agent/proposals/management/EditSprintAction.java#L24).
 
 | Field | Type | Annotations |
 | --- | --- | --- |
@@ -825,12 +830,13 @@ No fields.
 
 ### GetSuggestedPrioritiesTool
 
-**GetSuggestedPrioritiesTool.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetSuggestedPrioritiesTool.java#L24).
+**GetSuggestedPrioritiesTool.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetSuggestedPrioritiesTool.java#L30).
 
 | Field | Type | Annotations |
 | --- | --- | --- |
-| `mismatchesOnly` | `Boolean` | `@ToolParam(required = false, description = "true for only the tasks whose priority should be raised; omit for every open task")` |
-| `page` | `Integer` | `@ToolParam(required = false, description = "Page number from 0; each page has up to 50 tasks") @PositiveOrZero` |
+| `mine` | `Boolean` | `@ToolParam(required = false, description = "true for only the asking user's own tasks (assigned to them)")` |
+| `mismatchesOnly` | `Boolean` | `@ToolParam(required = false, description = "true for only the tasks whose priority should be raised, with their scores, instead of the order of work")` |
+| `page` | `Integer` | `@ToolParam(required = false, description = "Page number from 0, only with mismatchesOnly; 50 tasks a page") @PositiveOrZero` |
 
 ### GetTaskDependenciesTool
 
@@ -850,7 +856,7 @@ No fields.
 
 ### GetTimeReportTool
 
-**GetTimeReportTool.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTimeReportTool.java#L25).
+**GetTimeReportTool.Input** — [source](../../src/main/java/team/sprintory_backend/ai/agent/tools/read/GetTimeReportTool.java#L23).
 
 | Field | Type | Annotations |
 | --- | --- | --- |
